@@ -2,13 +2,18 @@
 
 The project is delivered in 7 stages and 25 phases.
 
+Phase 1 was completed and approved before the remaining Phase 0 feasibility work. Phase 0 and Phase 1 are now completed and
+approved. Phase 2 engineering implementation is in progress; real-reference validation and final review remain outstanding.
+
 ## Stage 1 — Project Foundation
 
 ### Phase 0: Environment and feasibility analysis
-- Objective: Verify local hardware and software compatibility.
-- Deliverables: Environment report and blockers.
-- Dependencies: Windows, Python, Git, FFmpeg/FFprobe.
-- Acceptance: Findings are independently evidenced.
+- Objective: Verify environment and test the zero-cost, ARM64, multimedia and provider assumptions.
+- Deliverables: Hardware/software report, isolated FFmpeg and typography/image POCs, provider/license research, resource
+  estimates, failure fallbacks and `docs/FEASIBILITY.md`.
+- Dependencies: Windows, Python, Git, FFmpeg/FFprobe and official provider documentation.
+- Acceptance: Measurements are separated from estimates; external services without keys remain documented/conditional;
+  no reference media is uploaded and no production engine is implemented.
 
 ### Phase 1: Project initialization
 - Objective: Establish structure, environment, CLI and documentation.

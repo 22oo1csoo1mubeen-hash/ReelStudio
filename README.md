@@ -1,7 +1,8 @@
 # ReelStudio
 
 ReelStudio is a local-first Python system planned to generate premium, original Instagram Reels.
-This repository is in **Phase 1: Project Initialization**. Rendering and content generation are not implemented yet.
+Phase 0 — Environment and Feasibility Analysis and Phase 1 — Project Initialization are completed and approved. Phase 2
+reference-analysis engineering is in progress. Rendering and content generation are not implemented.
 
 ## Requirements
 
@@ -35,7 +36,16 @@ reel status
 .\\.venv\\Scripts\\python -m ruff format --check .
 ```
 
-Documentation is maintained in [docs/](docs/).
+Documentation:
+
+- [Project vision](docs/PROJECT.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Progress](docs/PROGRESS.md)
+- [Environment](docs/ENVIRONMENT.md)
+- [Technical feasibility](docs/FEASIBILITY.md)
+- [Style guide](docs/STYLE_GUIDE.md)
+- [Architecture decisions](docs/DECISIONS.md)
 
 ## Known limitations
 

@@ -35,7 +35,56 @@
 ## ADR-005: Windows ARM64 first environment check
 
 - Status: Accepted
-- Decision: Document Python 3.12 ARM64 findings and avoid assumptions about native support.
+- Decision: Retain Python 3.12 ARM64 as the development and validation baseline.
 - Rationale: The host is ARM64 and dependency binaries may differ.
 - Alternatives: None in this phase.
-- Unresolved: Later x64 emulation may be preferable if ARM64 packages lack support.
+- Unresolved: Check each future dependency against Python 3.12 ARM64 before adding it; use emulation only when
+  explicitly justified and tested.
+
+## ADR-006: CPU FFmpeg is the baseline
+
+- Status: Accepted for future rendering experiments
+- Decision: Use the verified x264 CPU path as the baseline; treat hardware paths as optional.
+- Rationale: Synthetic 1080x1920 static, animated-still and moving-video outputs succeeded. The available FFmpeg executable is
+  x64 under Windows emulation; listed hardware encoders do not prove Qualcomm hardware support.
+- Alternatives: Require an unverified GPU encoder.
+- Unresolved: Benchmark longer, real-world assets and power/thermal behavior in rendering phases.
+
+## ADR-007: Reuse installed ARM64 Edge for browser typography
+
+- Status: Accepted for future typography implementation
+- Decision: Prototype with Python Playwright controlling installed Edge (`channel="msedge"`), and avoid a separate browser download.
+- Rationale: Python ARM64 Playwright and Edge produced a transparent 1080x1920 screenshot with local Devanagari shaping.
+- Alternatives: Install Playwright's matching Chromium; use x64 browser emulation; use FFmpeg text drawing alone.
+- Unresolved: Compare premium bundled OFL fonts and verify final render quality/performance in Phase 4.
+
+## ADR-008: Keep image metrics lightweight
+
+- Status: Accepted
+- Decision: Start with Pillow and NumPy for image metadata, resizing and simple color/brightness/edge metrics; use OpenCV only
+  if a measured later-phase requirement justifies it.
+- Rationale: Both Pillow and NumPy had native ARM64 wheels and passed isolated runtime checks. OpenCV's ARM64 wheel is
+  documented but not needed to prove feasibility.
+- Alternatives: Install OpenCV and a machine-learning framework immediately.
+- Unresolved: Validate visual-composition metrics on an authorized, labelled reference set.
+
+## ADR-009: Keep hosted AI conditional and avoid heavy local models
+
+- Status: Accepted
+- Decision: Keep Gemini and Groq integration conditional on verifying actual account/model free-tier availability and
+  current terms. Do not require heavy local model inference, and never fall back silently to paid API usage.
+- Rationale: 16 GB-class RAM, slow prior local CPU inference and no verified native Windows ARM64 PyTorch stack make local
+  LLMs a poor baseline. Public free API limits are dynamic/conditional.
+- Alternatives: Download a large local model or enable a metered provider by default.
+- Unresolved: No provider integration until current account-level quota, region, privacy and billing conditions are
+  verified in the appropriate future phase.
+
+## ADR-010: Keep OCR optional
+
+- Status: Accepted
+- Decision: Do not make OCR a Phase 2 prerequisite. Consider a local OCR engine only after its Windows ARM64
+  compatibility, accuracy on authorized references and practical value are established.
+- Rationale: Tesseract executable compatibility on this host and Hindi accuracy were not verified; OCR cannot replace human interpretation of decorative or expressive Reel text.
+- Alternatives: Require OCR for every reference or upload references to a hosted model.
+- Unresolved: Evaluate only if Phase 2 analysis needs demonstrate measurable value; any installation or reference
+  sharing follows the Human-Assistance Protocol.

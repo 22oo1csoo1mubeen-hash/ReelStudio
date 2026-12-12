@@ -18,14 +18,22 @@
 
 ## Compatibility
 
-Python 3.12 ARM64 is used because no Python 3.11 ARM64 installation was verified. The project declares Python 3.11 or newer,
-but dependencies must be validated for ARM64. Native FFmpeg is available and no emulation dependency is known.
+The project virtual environment is Python 3.12.9 ARM64. Phase 1 runtime dependencies were installed as ARM64 wheels.
+Playwright 1.66.0 and its ARM64 driver were tested in an isolated temporary target with the machine's installed ARM64
+Microsoft Edge; no bundled browser was downloaded.
+
+The FFmpeg 9.1 executable is an x64/AMD64 PE binary, not an ARM64 build. It ran the required local synthetic-media tests
+successfully on Windows 11 ARM64, so it is operating under Windows x64 emulation. This is a working compatibility result,
+not native-ARM64 performance evidence. Edge and Chrome executables inspected are ARM64.
+
+Pillow 13.0.0 and NumPy 2.5.5 have `win_arm64` Python 3.12 wheels and passed isolated runtime checks. PyPI publishes
+Windows ARM64 wheels for OpenCV and ONNX Runtime, but neither was installed or runtime-tested. The current PyTorch
+release's Windows wheels are x64-only, so sentence-transformers is not a straightforward native ARM64 option.
 
 ## Missing prerequisites
 
-- No existing project virtual environment was present.
 - Python 3.11 was not explicitly verified.
-- No Phase 0 evidence was present.
+- No API credentials, OCR binary, embedding model or production AI/vision dependency was installed.
 
 ## Installed Phase 1 dependencies
 
@@ -37,8 +45,9 @@ but dependencies must be validated for ARM64. Native FFmpeg is available and no 
 - Supporting transitive packages: Pydantic, Rich, Shellingham, Pluggy, Iniconfig, Colorama,
   Packaging and Pygments
 
-Playwright and OpenCV are intentionally absent. No AI SDK, browser binary, embedding model or
-database dependency was installed in Phase 1.
+The project `.venv` remains unchanged by Phase 0 experiments. Pillow, NumPy and Playwright were installed only into an
+ignored disposable experiment directory and were removed after verification. OpenCV, Tesseract, AI SDKs, model weights
+and Playwright browser binaries were not installed.
 
 ## Reproducible setup
 
@@ -50,5 +59,6 @@ py -3.12-arm64 -m venv .venv
 
 ## Resource limitations
 
-The system is intended for a limited laptop with no dedicated GPU assumptions. Future model and browser downloads will remain
-deferred and ARM64 compatibility will be checked before installation.
+The system is intended for a limited laptop with no dedicated GPU assumptions. A synthetic FFmpeg proof peaked at roughly
+220–366 MiB working set per encode. Current free RAM fluctuates (4.29 GiB at the latest sample), so no local language model
+is recommended as a mandatory component. See [FEASIBILITY.md](FEASIBILITY.md) for measurements and estimates.

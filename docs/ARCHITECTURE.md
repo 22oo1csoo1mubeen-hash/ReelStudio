@@ -31,14 +31,19 @@ Temporary intermediates remain in `cache/`; final assets remain in `output/`.
 
 ## Dependency relationships
 
-Phase 1 must remain usable when Playwright, OpenCV, AI SDKs and large optional components are absent. Future modules will
-declare dependencies in their own phases rather than being installed by initialization.
+Phase 1 remains usable when optional components are absent. Feasibility tests verified Python Playwright with the installed
+ARM64 Edge browser, plus Pillow and NumPy on ARM64. FFmpeg currently runs as an x64 binary under Windows emulation.
+Future modules will declare dependencies in their own phases; do not add these experiments to runtime dependencies.
 
 ## Local-first and resource strategy
 
 SQLite and YAML/JSON hold project knowledge. FFmpeg and Pillow/OpenCV perform only needed local operations. Models and
 downloads must be optional, bounded, and selected for Windows ARM64/x64 compatibility. CPU and memory limits remain
 configuration-driven.
+
+Use the tested CPU-based `libx264` path as the baseline. Do not assume Qualcomm GPU acceleration from encoder/filter listings.
+For typography, the tested approach is Playwright with an existing ARM64 Edge browser and local fonts; avoid installing a
+separate browser until an explicit need is established.
 
 ## Failure handling
 

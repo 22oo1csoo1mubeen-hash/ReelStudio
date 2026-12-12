@@ -123,8 +123,8 @@ def status() -> None:
     typer.echo("Project: ReelStudio")
     typer.echo(f"Version: {settings.project.version}")
     typer.echo(f"Current development phase: {settings.project.development_phase}")
-    typer.echo("Completed phases: Phase 0 (verified environment inspection)")
-    typer.echo("Initialization status: Phase 1 approved; Phase 2 not started")
+    typer.echo("Completed phases: Phase 0 (approved), Phase 1 (approved)")
+    typer.echo("Phase 2 status: Reference-analysis engineering in progress")
     typer.echo(f"Daily Reel count: {settings.generation.daily_reel_count}")
     typer.echo(
         f"Resolution: {settings.generation.resolution_width}x"
