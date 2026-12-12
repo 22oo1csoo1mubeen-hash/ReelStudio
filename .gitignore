@@ -34,6 +34,14 @@ output/
 *.sqlite
 *.sqlite3
 *.sqlite-*
+*.sqlite3-*
+*.sqlite3-*
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.db-journal
+*.db-wal
+*.db-shm
 references/**
 !references/images/
 !references/images/.gitkeep
@@ -41,6 +49,8 @@ references/**
 !references/videos/.gitkeep
 !references/analysis/
 !references/analysis/.gitkeep
+!references/README.md
+!references/README.md
 assets/**
 !assets/images/
 !assets/images/.gitkeep

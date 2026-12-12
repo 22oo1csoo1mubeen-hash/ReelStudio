@@ -1,7 +1,9 @@
 import importlib.util
+import json
 import os
 import platform
 import shutil
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -10,8 +12,29 @@ import typer
 from reelstudio import __version__
 from reelstudio.config import ConfigurationError, load_settings
 from reelstudio.paths import ensure_project_directories, find_project_root
+from reelstudio.references.analysis import ReferenceAnalysisError, analyze_references
+from reelstudio.references.annotations import AnnotationValidationError, annotate_reference
+from reelstudio.references.database import ReferenceDatabaseError
+from reelstudio.references.reports import (
+    ReferenceReportError,
+    ReportFormat,
+    write_reference_report,
+)
+from reelstudio.references.service import get_reference as get_reference_record
+from reelstudio.references.service import list_references as list_reference_records
+from reelstudio.references.service import scan_references
 
 app = typer.Typer(add_completion=False, help="ReelStudio local content generation system")
+reference_app = typer.Typer(no_args_is_help=True, help="Manage local reference media")
+app.add_typer(reference_app, name="references")
+_REFERENCE_IDS_OPTION = typer.Option(
+    None, "--id", help="Analyze only this reference identifier; may be repeated."
+)
+_REPORT_OUTPUT_OPTION = typer.Option(
+    None,
+    "--output",
+    help="Optional path inside references/reports; defaults to a format-specific filename.",
+)
 
 
 @app.callback(invoke_without_command=True)
@@ -124,7 +147,7 @@ def status() -> None:
     typer.echo(f"Version: {settings.project.version}")
     typer.echo(f"Current development phase: {settings.project.development_phase}")
     typer.echo("Completed phases: Phase 0 (approved), Phase 1 (approved)")
-    typer.echo("Phase 2 status: Reference-analysis engineering in progress")
+    typer.echo("Phase 2 status: Reference collection and analysis completed and approved")
     typer.echo(f"Daily Reel count: {settings.generation.daily_reel_count}")
     typer.echo(
         f"Resolution: {settings.generation.resolution_width}x"
@@ -134,6 +157,173 @@ def status() -> None:
     typer.echo(f"Frame rate: {settings.generation.frame_rate} FPS")
     typer.echo(f"Languages: {', '.join(settings.generation.languages)}")
     typer.echo(f"Output directory: {root / settings.paths.output}")
+
+
+@reference_app.command("scan")
+def references_scan() -> None:
+    """Discover, validate and register local reference images and videos."""
+    root = find_project_root()
+    try:
+        summary = scan_references(root)
+    except (OSError, sqlite3.Error, ReferenceDatabaseError) as exc:
+        typer.echo(f"Could not scan references: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(f"Discovered files: {summary.discovered_count}")
+    typer.echo(f"Unique references: {summary.unique_count}")
+    typer.echo(f"Exact duplicates: {summary.duplicate_count}")
+    typer.echo(f"New references: {summary.new_count}")
+    typer.echo(f"Unchanged references: {summary.unchanged_count}")
+    typer.echo(f"Modified paths: {summary.modified_count}")
+    typer.echo(f"Failed files: {summary.failed_count}")
+    if not summary.discovered_count:
+        typer.echo(
+            "No supported reference media found. Add files under "
+            "references/images or references/videos."
+        )
+    if summary.unsupported:
+        typer.echo("Unsupported files:")
+        for path in summary.unsupported:
+            typer.echo(f"- {path}")
+    if summary.issues:
+        typer.echo("Per-file errors:", err=True)
+        for issue in summary.issues:
+            typer.echo(f"- {issue.relative_path}: {issue.message}", err=True)
+    if summary.failed_count:
+        raise typer.Exit(code=1)
+
+
+@reference_app.command("list")
+def references_list(
+    include_missing: bool = typer.Option(
+        False, "--include-missing", help="Include references whose source files are missing."
+    ),
+) -> None:
+    """List registered references and duplicate file locations."""
+    root = find_project_root()
+    try:
+        records = list_reference_records(root, include_missing=include_missing)
+    except (OSError, sqlite3.Error, ReferenceDatabaseError) as exc:
+        typer.echo(f"Could not read the reference inventory: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    if not records:
+        typer.echo("No references are registered. Run `reel references scan` after adding media.")
+        return
+    for record in records:
+        paths = (record["paths"] or "").splitlines()
+        typer.echo(
+            f"{record['reference_id']}  {record['media_type']}  "
+            f"{record['inventory_status']}  copies={record['copies'] or 0}"
+        )
+        for path in paths:
+            typer.echo(f"  {path}")
+        if record["last_error"]:
+            typer.echo(f"  Error: {record['last_error']}")
+
+
+@reference_app.command("inspect")
+def references_inspect(
+    reference_id: str = typer.Argument(
+        ..., help="Stable reference identifier from `references list`."
+    ),
+) -> None:
+    """Display locally stored technical observations for one reference."""
+    root = find_project_root()
+    try:
+        record = get_reference_record(root, reference_id)
+    except (OSError, sqlite3.Error, ReferenceDatabaseError) as exc:
+        typer.echo(f"Could not inspect reference: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    if record is None:
+        typer.echo(f"Reference not found: {reference_id}", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(json.dumps(record, ensure_ascii=False, indent=2))
+
+
+@reference_app.command("analyze")
+def references_analyze(
+    reference_ids: list[str] | None = _REFERENCE_IDS_OPTION,
+    limit: int | None = typer.Option(None, "--limit", min=1, help="Maximum references to analyze."),
+    force: bool = typer.Option(
+        False, "--force", help="Recompute even when cached analysis is current."
+    ),
+    max_frames: int = typer.Option(
+        5, "--max-frames", min=1, max=12, help="Maximum representative frames per video."
+    ),
+) -> None:
+    """Measure local visual properties and representative video-frame differences."""
+    root = find_project_root()
+    try:
+        summary = analyze_references(
+            root,
+            reference_ids=tuple(reference_ids) if reference_ids is not None else None,
+            limit=limit,
+            force=force,
+            max_frames=max_frames,
+        )
+    except (
+        OSError,
+        ValueError,
+        sqlite3.Error,
+        ReferenceAnalysisError,
+        ReferenceDatabaseError,
+    ) as exc:
+        typer.echo(f"Could not analyze references: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(f"Attempted: {summary.attempted_count}")
+    typer.echo(f"Completed: {summary.completed_count}")
+    typer.echo(f"Skipped (current): {summary.skipped_count}")
+    typer.echo(f"Failed: {summary.failed_count}")
+    for issue in summary.issues:
+        typer.echo(f"- {issue.relative_path}: {issue.message}", err=True)
+    if summary.failed_count:
+        raise typer.Exit(code=1)
+
+
+@reference_app.command("annotate")
+def references_annotate(
+    reference_id: str = typer.Argument(..., help="Identifier from `references list`."),
+    data: str = typer.Option(..., "--data", help="Manual annotation fields as a JSON object."),
+) -> None:
+    """Save explicit human annotations without calling an AI provider."""
+    root = find_project_root()
+    try:
+        values = json.loads(data)
+        result = annotate_reference(root, reference_id, values)
+    except json.JSONDecodeError as exc:
+        typer.echo(f"Annotation data is not valid JSON: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    except (OSError, sqlite3.Error, AnnotationValidationError, ReferenceDatabaseError) as exc:
+        typer.echo(f"Could not save annotations: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@reference_app.command("report")
+def references_report(
+    report_format: str = typer.Option(
+        "html", "--format", case_sensitive=False, help="Output format: html or json."
+    ),
+    output: Path | None = _REPORT_OUTPUT_OPTION,
+) -> None:
+    """Write a local-only JSON or HTML report under references/reports."""
+    normalized_format = report_format.lower()
+    if normalized_format not in {"html", "json"}:
+        typer.echo("Report format must be html or json.", err=True)
+        raise typer.Exit(code=2)
+    selected_format: ReportFormat = "html" if normalized_format == "html" else "json"
+    root = find_project_root()
+    try:
+        destination = write_reference_report(
+            root,
+            report_format=selected_format,
+            output=output,
+        )
+    except (OSError, sqlite3.Error, ReferenceReportError, ReferenceDatabaseError) as exc:
+        typer.echo(f"Could not write reference report: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Local report written: {destination}")
 
 
 def _tool_status(name: str) -> str:

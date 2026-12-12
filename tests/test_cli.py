@@ -1,5 +1,7 @@
+import shutil
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from reelstudio.cli import app
@@ -41,10 +43,68 @@ def test_status(project_root: Path, monkeypatch) -> None:
     assert "Project: ReelStudio" in result.output
     assert "Current development phase: 2" in result.output
     assert "Completed phases: Phase 0 (approved), Phase 1 (approved)" in result.output
-    assert "Phase 2 status: Reference-analysis engineering in progress" in result.output
+    assert (
+        "Phase 2 status: Reference collection and analysis completed and approved" in result.output
+    )
     assert "Daily Reel count: 2" in result.output
     assert "Resolution: 1080x1920" in result.output
     assert str(project_root / "output") in result.output
+
+
+def test_references_help() -> None:
+    result = runner.invoke(app, ["references", "--help"])
+
+    assert result.exit_code == 0
+    assert "scan" in result.output
+    assert "list" in result.output
+    assert "inspect" in result.output
+
+
+def test_references_scan_and_list_empty_library(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    scan = runner.invoke(app, ["references", "scan"])
+    listed = runner.invoke(app, ["references", "list"])
+
+    assert scan.exit_code == 0
+    assert "No supported reference media found" in scan.output
+    assert listed.exit_code == 0
+    assert "No references are registered" in listed.output
+
+
+def test_references_scan_and_inspect_synthetic_image(
+    tmp_path: Path, monkeypatch, synthetic_png
+) -> None:
+    if shutil.which("ffprobe") is None or shutil.which("ffmpeg") is None:
+        pytest.skip("FFprobe and FFmpeg are required for media validation")
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    image = tmp_path / "references" / "images" / "Hindi कहानी.png"
+    synthetic_png(image)
+    monkeypatch.chdir(tmp_path)
+
+    scan = runner.invoke(app, ["references", "scan"])
+    listed = runner.invoke(app, ["references", "list"])
+    reference_id = listed.output.split()[0]
+    inspected = runner.invoke(app, ["references", "inspect", reference_id])
+
+    assert scan.exit_code == 0
+    assert "Unique references: 1" in scan.output
+    assert listed.exit_code == 0
+    assert reference_id.startswith("ref_")
+    assert inspected.exit_code == 0
+    assert '"width": 3' in inspected.output
+    assert "Hindi कहानी.png" in inspected.output
+
+
+def test_references_inspect_reports_unknown_identifier(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, ["references", "inspect", "unknown"])
+
+    assert result.exit_code == 1
+    assert "Reference not found: unknown" in result.output
 
 
 def test_doctor_missing_ffmpeg(project_root: Path, monkeypatch) -> None:

@@ -35,6 +35,13 @@ release's Windows wheels are x64-only, so sentence-transformers is not a straigh
 - Python 3.11 was not explicitly verified.
 - No API credentials, OCR binary, embedding model or production AI/vision dependency was installed.
 
+## Phase 2 local dependencies
+
+- Pillow 13.0.0 and NumPy 2.5.5 are declared in the project virtual environment.
+- FFmpeg and FFprobe are used for validation and representative-frame extraction.
+- SQLite is stored at ignored `data/references.sqlite3`.
+- Cached frames are stored below ignored `cache/references/frames/`.
+
 ## Installed Phase 1 dependencies
 
 - ReelStudio: 0.1.0 editable install

@@ -3,7 +3,7 @@
 The project is delivered in 7 stages and 25 phases.
 
 Phase 1 was completed and approved before the remaining Phase 0 feasibility work. Phase 0 and Phase 1 are now completed and
-approved. Phase 2 engineering implementation is in progress; real-reference validation and final review remain outstanding.
+approved. Phase 2 Reference Collection and Analysis is completed and approved.
 
 ## Stage 1 — Project Foundation
 

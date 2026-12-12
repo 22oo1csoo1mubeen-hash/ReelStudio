@@ -10,6 +10,16 @@ Phase 1 provides:
 - Project directory resolution and local directory creation.
 - Phase documentation and automated tests.
 
+Phase 2 provides:
+
+- Recursive reference discovery, SHA-256 identity and exact duplicate inventory.
+- FFprobe/FFmpeg media validation and content-stable local SQLite storage.
+- Representative video-frame extraction with cache integrity checks.
+- Pillow/NumPy image measurements and sparse-frame low-confidence temporal comparisons.
+- Human annotation persistence and provenance.
+- Local JSON/HTML reference reports.
+- A provider-neutral semantic analyzer interface; no external AI provider is currently called.
+
 ## Planned modules
 
 - `core`: shared types, configuration and orchestration primitives.
