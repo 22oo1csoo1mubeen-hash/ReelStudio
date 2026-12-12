@@ -1,0 +1,14 @@
+typography:
+  allow_custom_fonts: true
+  font_size: flexible
+  text_placement: flexible
+  animation: flexible
+
+creative:
+  text_length: flexible
+  duration_seconds: flexible
+  visual_effects: subtle
+
+quality:
+  negative_space: generous
+  watermarks: false

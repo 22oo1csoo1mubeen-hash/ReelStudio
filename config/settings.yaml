@@ -1,0 +1,48 @@
+project:
+  name: ReelStudio
+  version: 0.1.0
+  development_phase: 1
+
+generation:
+  daily_reel_count: 2
+  resolution:
+    width: 1080
+    height: 1920
+  aspect_ratio: "9:16"
+  frame_rate: 30
+  languages:
+    - English
+    - Hindi
+    - Hinglish
+  categories:
+    - love
+    - heartbreak
+    - emotional thoughts
+    - humour
+    - motivation
+    - life lessons
+    - friendship
+    - nostalgia
+    - shayari
+  background_types:
+    - static_image
+    - animated_image
+    - moving_video
+
+paths:
+  output: output
+  cache: cache
+  logs: logs
+  data: data
+
+operation:
+  free_tier_only: true
+  scheduling:
+    enabled: false
+    preferred_time: "09:00"
+  ai_providers:
+    primary: gemini
+    fallback: groq
+  resource_limits:
+    max_cpu_percent: 80
+    max_memory_percent: 80

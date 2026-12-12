@@ -1,0 +1,23 @@
+# ReelStudio Development Instructions
+
+- Read the project documentation before implementing a phase.
+- Understand the current phase and its acceptance criteria.
+- Never implement future phases without explicit approval.
+- Preserve all project requirements.
+- Prioritize premium creative quality over generation speed.
+- Maintain the zero-cost software and service budget.
+- Optimize for limited hardware resources.
+- Avoid unnecessary dependencies.
+- Never introduce paid APIs without explicit approval.
+- Never hardcode secrets.
+- Never expose credentials in logs or reports.
+- Use clean, modular and maintainable Python.
+- Add appropriate type hints and error handling.
+- Test actual functionality.
+- Never fabricate successful test results.
+- Never present placeholder implementations as completed features.
+- Update project documentation after each phase.
+- Record important architectural decisions.
+- Report all known issues and limitations.
+- Never mark a phase complete solely because code was generated.
+- Wait for user approval before proceeding to the next phase.
