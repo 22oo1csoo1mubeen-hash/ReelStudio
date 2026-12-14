@@ -1,5 +1,9 @@
 # ReelStudio Project
 
+Phases 0–3 are completed and approved. Stage 1 Foundation is 100% complete; 4 of 25 phases are complete (16%). Phase 4,
+Premium Typography Engine, is the active phase under explicit owner authorization. The Creative Knowledge Base's
+implementation and privacy boundaries are documented in [`CREATIVE_KNOWLEDGE_BASE.md`](CREATIVE_KNOWLEDGE_BASE.md).
+
 ## Vision
 
 ReelStudio is a fully automated, local-first system that generates two premium-quality Instagram Reels every day.
@@ -32,9 +36,9 @@ them. ReelStudio will not publish to Instagram or attach music automatically.
 
 ## Scope and exclusions
 
-Phase 1 establishes initialization, configuration, CLI, documentation and verification only. Rendering, AI providers,
-copyright-safe media discovery, duplicate detection, trend research, music recommendation, scheduling and ranking are
-deferred to their approved roadmap phases.
+The project advances only within the explicitly active roadmap phase. Phase 4 currently implements typography overlays
+and their local evaluation; production backgrounds, full video rendering, AI content generation, copyright-safe media
+discovery, trend research, music recommendation, scheduling and ranking remain in their later phases.
 
 ## Final success criteria
 

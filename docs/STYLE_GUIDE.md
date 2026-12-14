@@ -33,4 +33,13 @@ ReelStudio targets premium, cinematic Instagram aesthetics rather than generic A
 - Copyright or source ambiguity.
 - Ineligible or unauthorized media.
 
-This guide is an initial Phase 1 policy and will be refined in Phase 2.
+## Evidence-backed creative knowledge (Phase 3)
+
+- Store reusable creative characteristics and relationships rather than reproducing reference wording or exact designs.
+- Keep categories and traits extensible; normalize only clear variants and retain the observed source forms.
+- Explain retrieved profiles with the traits that matched and the number of distinct references that support them.
+- Keep uncertainty visible. A relationship in the collection is an observed association, not proof that a design choice
+  causes engagement or quality.
+- Do not turn frequent examples into rigid templates. Preserve combinations, exceptions and alternative directions.
+- Never expose actual reference-derived wording, identities, paths, media or private database contents in public docs or
+  examples; use synthetic labels for tests.

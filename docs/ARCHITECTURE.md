@@ -35,10 +35,31 @@ references (49 unique images and 71 videos). Technical and semantic analysis cov
 contains 1,418 observations and 184 relationships. Preserve the ignored
 `data/references.sqlite3` database and associated private source/cache files as Phase 3 inputs.
 
+Phase 3 is completed and approved. The v6 SQLite migration adds private
+aggregate tables for normalized terms, recurring profiles, relationship patterns and build metadata. Phase 3 reads only
+complete, current, hash-matched semantic records whose reference remains present. It derives a deterministic SHA-256
+input fingerprint and atomically replaces the aggregate snapshot in one SQLite transaction. An unchanged input set is a
+no-op; a failed write preserves the previous snapshot. The original Phase 2 semantic rows remain untouched.
+
+The knowledge layer uses extensible `(dimension, attribute, canonical value)` terms and conservative, field-specific
+aliases. It preserves source variants, unique-reference support, model confidence labels and human-confirmation counts.
+Recurring profiles are frequent cross-dimension feature pairs with support from at least three unique references; their
+additional shared features and support counts explain variation. Relationship patterns aggregate only the structured
+source/target attribute and value pairs from the 184 Phase 2 relationships. Generated descriptions and evidence prose,
+visible text, meaning, creator identity and raw media are not copied into aggregate tables. All profile/reference
+associations are descriptive, not causal or effectiveness claims. Model confidence labels are uncalibrated and shown
+separately from support counts.
+
+`reel knowledge` provides deterministic build, status, profile list/inspection, multi-attribute retrieval, local report
+and validation commands. Retrieval is local and returns evidence support, matched filters, alternatives or explicit
+insufficient-evidence results. Reports are written only below ignored `references/reports/`; the database remains under
+ignored `data/`. No provider or network access is used by Phase 3.
+
 ## Planned modules
 
 - `core`: shared types, configuration and orchestration primitives.
-- `knowledge`: reference metadata and permanent creative knowledge.
+- `knowledge`: private normalized term aggregates, explainable profiles, relationship evidence and local retrieval
+(Phase 3 completed and approved).
 - `rendering`: typography and still/moving visual rendering.
 - `creativity`: multilingual and creative-direction intelligence.
 - `media`: authorized media discovery and processing.

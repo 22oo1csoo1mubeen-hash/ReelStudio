@@ -1,6 +1,6 @@
 # ReelStudio Progress
 
-## Current phase: Phase 2A and Phase 2B completed and approved; Phase 3 not started
+## Current phase: Phase 4 - Premium Typography Engine (in progress); Phases 0-3 completed and approved
 
 Phase 2A — Reference Collection and Technical Analysis (completed and approved)
 Phase 2B — Automated Semantic Reference Analysis (completed and approved)
@@ -78,8 +78,46 @@ emotion, narrative, typography meaning, or creative relationships.
 
 Phase 3 had not started at that checkpoint because technical measurements alone were insufficient. Phase 2B has since
 provided and validated meaningful, locally retained semantic observations with provenance, confidence, and relationships.
-The project owner has approved Phase 2A and Phase 2B. Keep the reference media and semantic database private. Phase 3
-remains unstarted until the user explicitly instructs the project to begin it.
+The project owner approved Phase 2A and 2B, then explicitly authorized Phase 3. Keep the reference media and semantic
+database private.
+
+## Phase 3 implementation status
+
+Implementation adds a version 6 SQLite aggregate schema, deterministic hash-matched snapshot builds with atomic
+replacement, extensible normalized terms, frequent cross-dimension profiles, structured relationship aggregation,
+local retrieval, validation and private reporting. The original Phase 2 rows are preserved. No external provider or
+model is used.
+
+### Phase 3 validation results (2026-12-14)
+
+- Upgraded the local SQLite database to schema v6; the Phase 2 semantic source rows were preserved.
+- Actual local audit: 120/120 unique references have present sources and hash-matched complete semantic records;
+  technical and visual status are complete for 120/120. The inventory remains 121 present files (50 image files and 71
+  videos), representing 49 unique images and 71 unique videos.
+- Revalidated all 1,418 semantic observations across seven dimensions: 1,257 high, 127 medium, 24 low, 10 unknown;
+  zero missing evidence, exact within-reference duplicates, schema errors, or fields with multiple values.
+- All 184 source relationship records were retained in the aggregate relationship patterns; 78 distinct structured
+  source/target attribute pair types were observed. Relationships remain descriptive associations.
+- Aggregate snapshot: 535 normalized terms and 16 recurring profiles. Support counts are unique-reference counts;
+  model confidence is not calibrated. Manual annotations remain zero in the real corpus and are supported by synthetic
+  tests.
+- Ten actual local retrieval examples: seven returned supported profile candidates and three returned explicit
+  insufficient-evidence results. No provider or network access was used.
+- Host-specific measurements on Python 3.12.9 ARM64: forced aggregate build 0.1626 s; peak traced Python memory
+  6,448,494 bytes; ten queries 0.0182 s total (0.00182 s mean); HTML report generation 0.0026 s; SQLite file size
+  2,818,048 bytes. These are measurements from this run, not performance guarantees.
+- Regression suite: 81 passed. `ruff check .`, `ruff format --check .`, and `git diff --check` passed. The complete suite
+  used the existing installed FFmpeg 9.1 tools; no project dependency was added.
+- Phase 3 aggregation and report generation ran locally without provider/API calls. No additional financial expenditure
+  was reported for Phase 3.
+- Private local outputs: `references/reports/creative-knowledge.html` and
+  `references/reports/phase3-validation-report.json`. The database and both reports are Git-ignored.
+- The project owner reviewed and approved Phase 3 on 2026-12-14. Stage 1 Foundation is 100% complete; 4 of 25
+  phases are complete (16%). Phase 4 is explicitly authorized and active.
+
+### Phase 3 Git checkpoint
+
+Commit and push details will be recorded after the authorized checkpoint is created.
 
 ## Phase 2B status
 
@@ -132,6 +170,7 @@ verification run: `74 passed`; Ruff lint, format and `git diff --check` passed.
 Current handover: root `AGENTS.md` establishes persistent Codex instructions and `.github/copilot-instructions.md` points
 to it. No commit has been made.
 
-## Next phase
+## Current phase boundary
 
-Phase 3 — Creative Knowledge Base; not started. Begin only when explicitly instructed by the user.
+Phase 4 - Premium Typography Engine is active under explicit owner authorization. Phase 5 remains
+unauthorized; do not begin it before Phase 4 validation and explicit owner approval.

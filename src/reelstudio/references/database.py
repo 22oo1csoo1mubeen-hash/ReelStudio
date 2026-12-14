@@ -1,7 +1,7 @@
 import sqlite3
 from pathlib import Path
 
-DATABASE_SCHEMA_VERSION = 5
+DATABASE_SCHEMA_VERSION = 6
 
 
 class ReferenceDatabaseError(RuntimeError):
@@ -186,6 +186,18 @@ def connect_database(project_root: Path) -> sqlite3.Connection:
                 f"Could not upgrade semantic analysis storage: {exc}"
             ) from exc
 
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    if version == 5:
+        try:
+            with connection:
+                _create_knowledge_tables(connection)
+                connection.execute("PRAGMA user_version = 6")
+        except sqlite3.DatabaseError as exc:
+            connection.close()
+            raise ReferenceDatabaseError(
+                f"Could not upgrade creative knowledge storage: {exc}"
+            ) from exc
+
     return connection
 
 
@@ -224,5 +236,70 @@ def _create_semantic_tables(connection: sqlite3.Connection) -> None:
             request_count INTEGER NOT NULL DEFAULT 0 CHECK (request_count >= 0),
             PRIMARY KEY (provider, usage_date)
         );
+        """
+    )
+
+
+def _create_knowledge_tables(connection: sqlite3.Connection) -> None:
+    """Create the private, rebuildable Phase 3 aggregate snapshot tables."""
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS knowledge_meta (
+            singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+            input_fingerprint TEXT NOT NULL,
+            built_at TEXT NOT NULL,
+            source_reference_count INTEGER NOT NULL CHECK (source_reference_count >= 0),
+            observation_count INTEGER NOT NULL CHECK (observation_count >= 0),
+            relationship_count INTEGER NOT NULL CHECK (relationship_count >= 0),
+            profile_count INTEGER NOT NULL CHECK (profile_count >= 0),
+            term_count INTEGER NOT NULL CHECK (term_count >= 0)
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS knowledge_terms (
+            dimension TEXT NOT NULL,
+            attribute TEXT NOT NULL,
+            canonical_value TEXT NOT NULL,
+            variants_json TEXT NOT NULL,
+            support_reference_ids_json TEXT NOT NULL,
+            support_count INTEGER NOT NULL CHECK (support_count >= 1),
+            confidence_counts_json TEXT NOT NULL,
+            human_confirmed_count INTEGER NOT NULL DEFAULT 0 CHECK (human_confirmed_count >= 0),
+            PRIMARY KEY (dimension, attribute, canonical_value)
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS knowledge_profiles (
+            profile_id TEXT PRIMARY KEY,
+            profile_type TEXT NOT NULL,
+            signature_json TEXT NOT NULL,
+            shared_features_json TEXT NOT NULL,
+            support_reference_ids_json TEXT NOT NULL,
+            support_count INTEGER NOT NULL CHECK (support_count >= 3),
+            confidence_level TEXT NOT NULL,
+            limitations_json TEXT NOT NULL
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS knowledge_relationship_patterns (
+            pattern_id TEXT PRIMARY KEY,
+            source_dimension TEXT NOT NULL,
+            source_attribute TEXT NOT NULL,
+            source_value TEXT NOT NULL,
+            target_dimension TEXT NOT NULL,
+            target_attribute TEXT NOT NULL,
+            target_value TEXT NOT NULL,
+            support_reference_ids_json TEXT NOT NULL,
+            support_count INTEGER NOT NULL CHECK (support_count >= 1),
+            record_count INTEGER NOT NULL CHECK (record_count >= support_count),
+            confidence_counts_json TEXT NOT NULL,
+            evidence_level TEXT NOT NULL
+        )
         """
     )

@@ -17,8 +17,13 @@ coverage, 1,418 semantic observations, 184 evidence-backed creative
 relationships, 74 passing tests, Gemini semantic analysis, and zero reported financial expenditure. Preserve the private
 semantic records in the ignored local SQLite database for Phase 3.
 
-Phase 3 — Creative Knowledge Base has not started. Begin it only after the user explicitly instructs you to do so; Phase
-2 approval does not authorize Phase 3.
+Phase 3 — Creative Knowledge Base was completed, validated and approved by the project owner on 2026-12-14. Its
+implementation is checkpointed separately. Phase 4 — Premium Typography Engine is explicitly authorized and is the
+current active phase. Implement only Phase 4 and its prerequisites. Keep private knowledge records, reference-derived
+guidance, fonts with non-redistributable terms, and generated galleries out of public Git.
+
+Stage 1 Foundation (Phases 0–3) is complete and approved. Overall progress is 4 of 25 phases (16%). The user authorized
+Phase 4 but has not approved its visual outputs; keep Phase 4 uncommitted until that review and do not begin Phase 5.
 
 ## Architecture and constraints
 
@@ -64,7 +69,7 @@ Wait for confirmation before dependent work. Continue independent work. Do not r
 
 ## Phase 3 boundary
 
-Phase 3 is the persistent, extensible, queryable Creative Knowledge Base: generalized profiles, relationships, retrieval, incremental learning, evidence, confidence and local reporting. It depends on meaningful Phase 2 observations, not merely resolution, duration, brightness or colour statistics. Verify actual private reference counts and semantic coverage before proceeding. Keep all actual reference-derived records private. Do not begin Phase 4 without explicit approval.
+Phase 3 is the persistent, extensible, queryable Creative Knowledge Base: generalized profiles, relationships, retrieval, incremental learning, evidence, confidence and local reporting. It depends on meaningful Phase 2 observations, not merely resolution, duration, brightness or colour statistics. Phase 3 was approved and checkpointed on 2026-12-14. Phase 4 is now explicitly authorized and active. Keep all actual reference-derived records private. Do not begin Phase 5 without explicit approval.
 
 Phase 2B is an authorized corrective subphase before Phase 3 and does not alter the seven-stage, 25-phase roadmap. It may add automated semantic analysis for local reference images and representative video frames. Cloud providers must remain opt-in for each run and must never receive private media until the user explicitly approves transmission. Pilot review is a hard gate before processing the full collection. Local models must not be downloaded without the user's approval.
 

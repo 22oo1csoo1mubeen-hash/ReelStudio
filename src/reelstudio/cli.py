@@ -11,6 +11,17 @@ import typer
 
 from reelstudio import __version__
 from reelstudio.config import ConfigurationError, load_settings
+from reelstudio.knowledge.base import (
+    KnowledgeError,
+    build_knowledge,
+    inspect_profile,
+    knowledge_status,
+    list_profiles,
+    query_knowledge,
+    run_benchmarks_and_write_report,
+    validate_knowledge,
+    validate_source_corpus,
+)
 from reelstudio.paths import ensure_project_directories, find_project_root
 from reelstudio.references.analysis import ReferenceAnalysisError, analyze_references
 from reelstudio.references.annotations import AnnotationValidationError, annotate_reference
@@ -40,7 +51,11 @@ from reelstudio.references.service import scan_references
 
 app = typer.Typer(add_completion=False, help="ReelStudio local content generation system")
 reference_app = typer.Typer(no_args_is_help=True, help="Manage local reference media")
+knowledge_app = typer.Typer(
+    no_args_is_help=True, help="Build and query the private creative knowledge base"
+)
 app.add_typer(reference_app, name="references")
+app.add_typer(knowledge_app, name="knowledge")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -160,8 +175,12 @@ def status() -> None:
     typer.echo("Project: ReelStudio")
     typer.echo(f"Version: {settings.project.version}")
     typer.echo(f"Current development phase: {settings.project.development_phase}")
-    typer.echo("Completed phases: Phase 0 (approved), Phase 1 (approved)")
+    typer.echo(
+        "Completed phases: Phase 0 (approved), Phase 1 (approved), Phase 2A and 2B (approved)"
+    )
     typer.echo("Phase 2 status: Reference collection and analysis completed and approved")
+    typer.echo("Phase 3 status: Creative Knowledge Base completed and approved")
+    typer.echo("Phase 4 status: Premium Typography Engine implementation in progress")
     typer.echo(f"Daily Reel count: {settings.generation.daily_reel_count}")
     typer.echo(
         f"Resolution: {settings.generation.resolution_width}x"
@@ -443,6 +462,140 @@ def references_semantic_report() -> None:
         typer.echo(f"Could not write semantic report: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(f"Private semantic report written: {destination}")
+
+
+@knowledge_app.command("build")
+def knowledge_build(
+    force: bool = typer.Option(
+        False, "--force", help="Rebuild even when source inputs are unchanged."
+    ),
+) -> None:
+    """Aggregate current local semantic records into an atomic knowledge snapshot."""
+    try:
+        result = build_knowledge(find_project_root(), force=force)
+    except (OSError, sqlite3.Error, KnowledgeError, ReferenceDatabaseError) as exc:
+        typer.echo(f"Could not build creative knowledge: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@knowledge_app.command("status")
+def knowledge_status_command() -> None:
+    """Show aggregate knowledge build coverage without exposing reference content."""
+    from reelstudio.references.database import connect_database
+
+    connection = connect_database(find_project_root())
+    try:
+        typer.echo(json.dumps(knowledge_status(connection), ensure_ascii=False, indent=2))
+    finally:
+        connection.close()
+
+
+@knowledge_app.command("profiles")
+def knowledge_profiles(
+    limit: int = typer.Option(25, "--limit", min=1, max=150),
+) -> None:
+    """List recurring evidence-backed creative profiles."""
+    try:
+        typer.echo(
+            json.dumps(
+                list_profiles(find_project_root(), limit=limit), ensure_ascii=False, indent=2
+            )
+        )
+    except (OSError, sqlite3.Error, ReferenceDatabaseError) as exc:
+        typer.echo(f"Could not list creative profiles: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@knowledge_app.command("inspect")
+def knowledge_inspect(
+    profile_id: str = typer.Argument(..., help="Profile ID from knowledge profiles."),
+) -> None:
+    """Inspect one profile, its supporting features, evidence level and limits."""
+    try:
+        profile = inspect_profile(find_project_root(), profile_id)
+    except (OSError, sqlite3.Error, ReferenceDatabaseError) as exc:
+        typer.echo(f"Could not inspect creative profile: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    if profile is None:
+        typer.echo("Profile not found.", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(json.dumps(profile, ensure_ascii=False, indent=2))
+
+
+@knowledge_app.command("query")
+def knowledge_query(
+    category: str | None = typer.Option(None, "--category"),
+    emotion: str | None = typer.Option(None, "--emotion"),
+    language: str | None = typer.Option(None, "--language"),
+    aesthetic: str | None = typer.Option(None, "--aesthetic"),
+    background: str | None = typer.Option(None, "--background"),
+    typography: str | None = typer.Option(None, "--typography"),
+    composition: str | None = typer.Option(None, "--composition"),
+    motion: str | None = typer.Option(None, "--motion"),
+    limit: int = typer.Option(10, "--limit", min=1, max=50),
+) -> None:
+    """Retrieve and explain profiles matching any combination of creative traits."""
+    filters = {
+        key: value
+        for key, value in {
+            "category": category,
+            "emotion": emotion,
+            "language": language,
+            "aesthetic": aesthetic,
+            "background": background,
+            "typography": typography,
+            "composition": composition,
+            "motion": motion,
+        }.items()
+        if value
+    }
+    if not filters:
+        typer.echo("Provide at least one filter such as --emotion or --category.", err=True)
+        raise typer.Exit(code=2)
+    try:
+        result = query_knowledge(find_project_root(), filters, limit=limit)
+    except (OSError, sqlite3.Error, ReferenceDatabaseError) as exc:
+        typer.echo(f"Could not query creative knowledge: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@knowledge_app.command("report")
+def knowledge_report() -> None:
+    """Benchmark, validate and write private local Phase 3 completion reports."""
+    try:
+        benchmark, report_json = run_benchmarks_and_write_report(find_project_root())
+    except (OSError, sqlite3.Error, KnowledgeError, ReferenceDatabaseError) as exc:
+        typer.echo(f"Could not write creative knowledge report: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    destination = find_project_root() / "references" / "reports" / "creative-knowledge.html"
+    typer.echo(f"Private local report written: {destination}")
+    typer.echo(f"Consolidated validation and benchmark report: {report_json}")
+    validation_passed = (
+        benchmark["source_audit"]["valid"] and benchmark["knowledge_validation"]["valid"]
+    )
+    typer.echo(f"Corpus validation: {'passed' if validation_passed else 'failed'}")
+    if not validation_passed:
+        raise typer.Exit(code=1)
+
+
+@knowledge_app.command("validate")
+def knowledge_validate() -> None:
+    """Check snapshot consistency and source fingerprint without exposing source data."""
+    try:
+        root = find_project_root()
+        result = {
+            "knowledge": validate_knowledge(root),
+            "source_corpus": validate_source_corpus(root),
+        }
+        result["valid"] = result["knowledge"]["valid"] and result["source_corpus"]["valid"]
+    except (OSError, sqlite3.Error, KnowledgeError, ReferenceDatabaseError) as exc:
+        typer.echo(f"Could not validate creative knowledge: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    if not result["valid"]:
+        raise typer.Exit(code=1)
 
 
 def _tool_status(name: str) -> str:

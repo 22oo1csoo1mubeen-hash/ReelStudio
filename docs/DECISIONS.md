@@ -13,11 +13,32 @@
   audio for this objective.
 - Never call providers in unit tests. Cloud data transmission requires explicit user authorization and the per-run CLI
   flag. The representative pilot passed quality review before processing the full collection.
-- Preserve all private semantic records locally for the approved future Phase 3; do not begin Phase 3 until explicitly
-  instructed.
+- Preserve all private semantic records locally as Phase 3 inputs. Phase 3 was separately authorized by the project owner
+  on 2026-12-14.
 - Final Phase 2 evidence: 121 reference files represent 120 unique references (49 unique images and 71 videos), with
   100% technical and semantic coverage, 1,418 observations, 184 relationships, 74 passing tests, and $0 reported
   financial expenditure.
+
+## ADR-015: Phase 3 builds deterministic local knowledge aggregates in SQLite
+
+- Status: Accepted; Phase 3 completed and approved by the project owner on 2026-12-14.
+- Use the existing SQLite database and a versioned migration, preserving original Phase 2 observations and provenance.
+- Build a deterministic snapshot only from complete semantic records with matching source hashes and a currently present
+  reference location. Fingerprint inputs and make a no-op on unchanged data; atomically replace derived tables so a
+  failed build retains the prior valid snapshot.
+- Normalize whitespace/case and only explicitly safe aliases. Store the observed variants. Keep dimensions, attributes
+  and values open-ended in data, so additional taxonomy values need no schema redesign.
+- Discover profiles as recurring cross-dimension pairs supported by at least three distinct references; aggregate
+  shared features and show support counts rather than a rigid creative template. Aggregate relationship records from
+  their structured endpoints, without copying model descriptions or evidence prose.
+- Exclude quotes/visible text, meaning, creator identities, watermarks and media from knowledge aggregates. Keep all
+  source-derived data and reports in Git-ignored local storage. Distinguish machine observations and manual corrections;
+  model confidence is qualitative and not a calibrated probability.
+- Provide local multi-attribute retrieval with matched-field explanations, alternatives and insufficient-evidence
+  responses. No network/provider, paid service or local-model download is part of Phase 3.
+- Limits: frequency describes this private collection and does not establish effectiveness, causation, trend status or
+  broad population preference. Current reference data has no manually entered annotations; schema retains support for
+  future human corrections.
 
 ## ADR-001: Standard src-layout package
 

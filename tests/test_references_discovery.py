@@ -47,7 +47,7 @@ def test_database_schema_is_versioned_and_local(tmp_path: Path) -> None:
     finally:
         connection.close()
 
-    assert version == 5
+    assert version == 6
     assert {
         "reference_assets",
         "reference_locations",
@@ -124,7 +124,7 @@ def test_database_schema_migrates_existing_frame_cache(tmp_path: Path, old_versi
     finally:
         migrated.close()
 
-    assert version == 5
+    assert version == 6
     assert "frame_sha256" in frame_columns
     assert {"visual_status", "motion_status", "provenance_json"} <= analysis_columns
     assert "reference_annotations" in table_names
