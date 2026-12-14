@@ -1,7 +1,7 @@
 import sqlite3
 from pathlib import Path
 
-DATABASE_SCHEMA_VERSION = 4
+DATABASE_SCHEMA_VERSION = 5
 
 
 class ReferenceDatabaseError(RuntimeError):
@@ -90,9 +90,31 @@ def connect_database(project_root: Path) -> sqlite3.Connection:
                     PRIMARY KEY (reference_id, source_sha256, timestamp_ms)
                 );
 
-                PRAGMA user_version = 4;
+                CREATE TABLE semantic_analyses (
+                    reference_id TEXT PRIMARY KEY REFERENCES reference_assets(reference_id),
+                    source_sha256 TEXT NOT NULL,
+                    schema_version TEXT NOT NULL,
+                    prompt_version TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK (status IN ('complete', 'partial', 'failed')),
+                    result_json TEXT NOT NULL,
+                    corrections_json TEXT NOT NULL DEFAULT '{}',
+                    usage_json TEXT NOT NULL DEFAULT '{}',
+                    error_code TEXT,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE semantic_provider_usage (
+                    provider TEXT NOT NULL,
+                    usage_date TEXT NOT NULL,
+                    request_count INTEGER NOT NULL DEFAULT 0 CHECK (request_count >= 0),
+                    PRIMARY KEY (provider, usage_date)
+                );
+
                 """
             )
+            _create_semantic_tables(connection)
+            connection.execute("PRAGMA user_version = 5")
         except sqlite3.DatabaseError as exc:
             connection.close()
             raise ReferenceDatabaseError(f"Could not initialize reference database: {exc}") from exc
@@ -152,6 +174,18 @@ def connect_database(project_root: Path) -> sqlite3.Connection:
                 f"Could not upgrade reference database schema: {exc}"
             ) from exc
 
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    if version == 4:
+        try:
+            with connection:
+                _create_semantic_tables(connection)
+                connection.execute("PRAGMA user_version = 5")
+        except sqlite3.DatabaseError as exc:
+            connection.close()
+            raise ReferenceDatabaseError(
+                f"Could not upgrade semantic analysis storage: {exc}"
+            ) from exc
+
     return connection
 
 
@@ -163,5 +197,32 @@ def _create_annotation_table(connection: sqlite3.Connection) -> None:
             annotations_json TEXT NOT NULL,
             updated_at TEXT NOT NULL
         )
+        """
+    )
+
+
+def _create_semantic_tables(connection: sqlite3.Connection) -> None:
+    connection.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS semantic_analyses (
+            reference_id TEXT PRIMARY KEY REFERENCES reference_assets(reference_id),
+            source_sha256 TEXT NOT NULL,
+            schema_version TEXT NOT NULL,
+            prompt_version TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            model TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('complete', 'partial', 'failed')),
+            result_json TEXT NOT NULL,
+            corrections_json TEXT NOT NULL DEFAULT '{}',
+            usage_json TEXT NOT NULL DEFAULT '{}',
+            error_code TEXT,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS semantic_provider_usage (
+            provider TEXT NOT NULL,
+            usage_date TEXT NOT NULL,
+            request_count INTEGER NOT NULL DEFAULT 0 CHECK (request_count >= 0),
+            PRIMARY KEY (provider, usage_date)
+        );
         """
     )

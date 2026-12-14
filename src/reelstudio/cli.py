@@ -20,6 +20,20 @@ from reelstudio.references.reports import (
     ReportFormat,
     write_reference_report,
 )
+from reelstudio.references.semantic_providers import (
+    DEFAULT_GEMINI_MODEL,
+    DEFAULT_GROQ_MODEL,
+    DEFAULT_OLLAMA_MODEL,
+    GeminiSemanticAnalyzer,
+    GroqSemanticAnalyzer,
+    OllamaSemanticAnalyzer,
+    SemanticProviderError,
+)
+from reelstudio.references.semantic_service import (
+    get_semantic_status,
+    run_semantic_analysis,
+    write_semantic_report,
+)
 from reelstudio.references.service import get_reference as get_reference_record
 from reelstudio.references.service import list_references as list_reference_records
 from reelstudio.references.service import scan_references
@@ -324,6 +338,111 @@ def references_report(
         typer.echo(f"Could not write reference report: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(f"Local report written: {destination}")
+
+
+@reference_app.command("semantic")
+def references_semantic(
+    provider: str = typer.Option(
+        "gemini", "--provider", help="Provider: Gemini (default), Groq or local Ollama."
+    ),
+    model: str | None = typer.Option(None, "--model", help="Optional provider model override."),
+    reference_ids: list[str] | None = _REFERENCE_IDS_OPTION,
+    limit: int | None = typer.Option(
+        None, "--limit", min=1, help="Maximum references for this run."
+    ),
+    daily_budget: int = typer.Option(
+        10, "--daily-budget", min=1, help="Local request cap per UTC day."
+    ),
+    resume: bool = typer.Option(
+        True, "--resume/--no-resume", help="Retry failed references when resuming."
+    ),
+    pilot: bool = typer.Option(
+        False,
+        "--pilot",
+        help="Select a balanced 10-reference pilot and write a private HTML report.",
+    ),
+    allow_external_media: bool = typer.Option(
+        False,
+        "--allow-external-media",
+        help=(
+            "Explicitly permit sending private reference images/frames to an external provider "
+            "for this run."
+        ),
+    ),
+) -> None:
+    """Analyze references semantically with a local or explicitly approved provider."""
+    normalized_provider = provider.lower()
+    if normalized_provider == "groq":
+        try:
+            analyzer = GroqSemanticAnalyzer(model=model or DEFAULT_GROQ_MODEL)
+        except SemanticProviderError as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(code=1) from exc
+    elif normalized_provider == "gemini":
+        try:
+            analyzer = GeminiSemanticAnalyzer(model=model or DEFAULT_GEMINI_MODEL)
+        except SemanticProviderError as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(code=1) from exc
+    elif normalized_provider == "ollama":
+        analyzer = OllamaSemanticAnalyzer(model=model or DEFAULT_OLLAMA_MODEL)
+    else:
+        typer.echo("Provider must be 'gemini', 'groq' or 'ollama'.", err=True)
+        raise typer.Exit(code=2)
+    root = find_project_root()
+    try:
+        summary = run_semantic_analysis(
+            root,
+            analyzer,
+            reference_ids=tuple(reference_ids) if reference_ids is not None else None,
+            limit=limit,
+            daily_request_budget=daily_budget,
+            resume=resume,
+            allow_external_media=allow_external_media,
+            pilot=pilot,
+        )
+    except (OSError, sqlite3.Error, ValueError, SemanticProviderError) as exc:
+        typer.echo(f"Could not run semantic analysis: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Attempted: {summary.attempted_count}")
+    typer.echo(f"Completed: {summary.completed_count}")
+    typer.echo(f"Partial: {summary.partial_count}")
+    typer.echo(f"Cached: {summary.cached_count}")
+    typer.echo(f"Failed: {summary.failed_count}")
+    typer.echo(f"Provider quota exhausted: {'yes' if summary.quota_exhausted else 'no'}")
+    typer.echo(
+        f"Local request budget reached: {'yes' if summary.request_budget_exhausted else 'no'}"
+    )
+    for error in summary.errors:
+        typer.echo(error, err=True)
+    if pilot:
+        typer.echo(
+            f"Private pilot report: {root / 'references' / 'reports' / 'semantic-pilot.html'}"
+        )
+
+
+@reference_app.command("semantic-status")
+def references_semantic_status() -> None:
+    """Show local semantic analysis coverage and provider request counts."""
+    root = find_project_root()
+    try:
+        status = get_semantic_status(root)
+    except (OSError, sqlite3.Error, ReferenceDatabaseError) as exc:
+        typer.echo(f"Could not read semantic analysis status: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(status, ensure_ascii=False, indent=2))
+
+
+@reference_app.command("semantic-report")
+def references_semantic_report() -> None:
+    """Write a private local HTML report with previews and semantic observations."""
+    root = find_project_root()
+    try:
+        destination = write_semantic_report(root)
+    except (OSError, sqlite3.Error, ReferenceDatabaseError) as exc:
+        typer.echo(f"Could not write semantic report: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Private semantic report written: {destination}")
 
 
 def _tool_status(name: str) -> str:

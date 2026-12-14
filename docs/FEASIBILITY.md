@@ -17,6 +17,11 @@ ReelStudio's local media and typography foundations are feasible on this Windows
 
 No reference media was uploaded, no API credentials were used, no accounts or billing were created, no scheduled task was created, and no production engine was implemented.
 
+Phase 2B provider feasibility was researched separately on 2026-12-12. Current multimodal model, quota, cost, region and
+data-handling findings are recorded in [Automated Semantic Reference Analysis](SEMANTIC_ANALYSIS.md); those findings do not
+change the Phase 0 investigation results above. Phase 0 used no provider request or reference-media upload; the later,
+owner-approved Gemini analysis is documented in `docs/PROGRESS.md` and `docs/SEMANTIC_ANALYSIS.md`.
+
 ## Evidence and status language
 
 - **VERIFIED:** Executed successfully in this project/environment.

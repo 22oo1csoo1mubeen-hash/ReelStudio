@@ -1,8 +1,12 @@
 # ReelStudio
 
 ReelStudio is a local-first Python system planned to generate premium, original Instagram Reels.
-Phase 0 — Environment and Feasibility Analysis and Phase 1 — Project Initialization are completed and approved. Phase 2
-reference-analysis engineering is in progress. Rendering and content generation are not implemented.
+Phase 0 — Environment and Feasibility Analysis, Phase 1 — Project Initialization and Phase 2 — Reference Collection and
+Analysis are completed and approved. Phase 2A technical analysis and Phase 2B Gemini semantic analysis are completed
+and approved. The collection contains 121 files (50 image files, one an exact duplicate, and 71 videos) and 120 unique
+references (49 images and 71 videos), with 100% technical and semantic coverage, 1,418 observations and 184 creative
+relationships. Reported financial expenditure is $0. Phase 3
+has not started. Rendering and content generation are not implemented.
 
 ## Requirements
 
@@ -46,6 +50,9 @@ Documentation:
 - [Technical feasibility](docs/FEASIBILITY.md)
 - [Style guide](docs/STYLE_GUIDE.md)
 - [Architecture decisions](docs/DECISIONS.md)
+- [Persistent Codex instructions](AGENTS.md)
+- [Phase 3 readiness gate](docs/PROGRESS.md#phase-3-readiness-gate)
+- [Automated semantic reference analysis](docs/SEMANTIC_ANALYSIS.md)
 
 ## Known limitations
 

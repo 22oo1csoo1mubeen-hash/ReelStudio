@@ -18,7 +18,22 @@ Phase 2 provides:
 - Pillow/NumPy image measurements and sparse-frame low-confidence temporal comparisons.
 - Human annotation persistence and provenance.
 - Local JSON/HTML reference reports.
-- A provider-neutral semantic analyzer interface; no external AI provider is currently called.
+- Local technical and visual reference analysis, annotations, and reports (Phase 2A).
+
+Phase 2A is completed and approved. Phase 2B semantic implementation and coverage are also completed and approved; the
+semantic run passed 74 automated regression tests with reported financial expenditure of $0.
+
+Phase 2B is completed and approved. It adds versioned semantic observation contracts, Gemini and Groq multimodal API
+adapters, an optional local Ollama adapter, strict local response validation, per-reference SQLite results and correction
+storage, content-hash/prompt/model cache checks, daily provider request budgets, bounded retries and private HTML reports.
+The completed corpus was analyzed with Gemini. Cloud processing requires `--allow-external-media` on each run; no API is
+invoked automatically. Video inputs reuse the existing representative-frame cache and send a bounded chronological frame
+sequence, not the full source video.
+
+The private collection has 121 files (50 image files including one exact duplicate, and 71 videos) and 120 unique
+references (49 unique images and 71 videos). Technical and semantic analysis coverage is 100%; semantic persistence
+contains 1,418 observations and 184 relationships. Preserve the ignored
+`data/references.sqlite3` database and associated private source/cache files as Phase 3 inputs.
 
 ## Planned modules
 
@@ -44,6 +59,7 @@ Temporary intermediates remain in `cache/`; final assets remain in `output/`.
 Phase 1 remains usable when optional components are absent. Feasibility tests verified Python Playwright with the installed
 ARM64 Edge browser, plus Pillow and NumPy on ARM64. FFmpeg currently runs as an x64 binary under Windows emulation.
 Future modules will declare dependencies in their own phases; do not add these experiments to runtime dependencies.
+Phase 2B semantic HTTP adapters use the Python standard library and add no runtime dependencies.
 
 ## Local-first and resource strategy
 

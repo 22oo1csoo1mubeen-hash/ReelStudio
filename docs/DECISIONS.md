@@ -1,5 +1,24 @@
 # Architectural Decisions
 
+## ADR-014: Phase 2B semantic analysis uses provider-neutral contracts and private local persistence
+
+- Status: Accepted; Phase 2B completed and approved by the project owner on 2026-12-14.
+- Use standard-library HTTP adapters rather than adding a provider SDK runtime dependency.
+- Use a provider-neutral semantic contract and strict local validation. Gemini `gemini-3.5-flash-lite` completed the
+  authorized pilot and full corpus on the confirmed Free Tier project; the project owner reported billing disabled.
+  Groq and Ollama adapters remain optional and were not used for the corpus.
+- Store model observations, provenance, schema/prompt version, usage and human corrections separately in the ignored local
+  database. Reject unsupported fields and observations without evidence; unknown values are valid.
+- Reuse the Phase 2 frame cache and submit only a bounded ordered sample of video frames. Do not submit source videos or
+  audio for this objective.
+- Never call providers in unit tests. Cloud data transmission requires explicit user authorization and the per-run CLI
+  flag. The representative pilot passed quality review before processing the full collection.
+- Preserve all private semantic records locally for the approved future Phase 3; do not begin Phase 3 until explicitly
+  instructed.
+- Final Phase 2 evidence: 121 reference files represent 120 unique references (49 unique images and 71 videos), with
+  100% technical and semantic coverage, 1,418 observations, 184 relationships, 74 passing tests, and $0 reported
+  financial expenditure.
+
 ## ADR-001: Standard src-layout package
 
 - Status: Accepted

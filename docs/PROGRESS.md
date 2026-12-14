@@ -1,8 +1,9 @@
 # ReelStudio Progress
 
-## Current phase
+## Current phase: Phase 2A and Phase 2B completed and approved; Phase 3 not started
 
-Phase 2 — Reference Collection and Analysis (completed and approved)
+Phase 2A — Reference Collection and Technical Analysis (completed and approved)
+Phase 2B — Automated Semantic Reference Analysis (completed and approved)
 
 ## Completed work
 
@@ -22,13 +23,22 @@ Phase 2 — Reference Collection and Analysis (completed and approved)
 - Generated local HTML and JSON reference reports.
 - Recorded duplicate, failure and manual-validation evidence in the private download manifest.
 
-## Pending work
+## Phase 2 completion record
 
-- No Phase 2 pending engineering work is recorded.
-- Preserve media authorization and keep private URLs, manifests and downloaded assets out of Git.
-- Obtain final owner approval for future creative interpretation if additional outside references are requested.
+- Inventory: 121 reference files representing 120 unique references: 49 unique images and 71 videos. One image file is an
+  exact duplicate of another.
+- Technical analysis coverage: 120/120 unique references (100%).
+- Semantic analysis coverage: 120/120 unique references (100%), performed with Gemini `gemini-3.5-flash-lite` after the
+  representative five-reference pilot passed quality review.
+- Semantic results: 1,418 observations across all seven dimensions and 184 evidence-backed creative relationships.
+- Automated verification: 74 tests passed; Ruff lint and formatting passed; final Git security checks confirmed private
+  data, reports, databases and credentials are excluded from Git.
+- Reported financial expenditure: $0. The user confirmed billing remained disabled; no paid provider or local model was
+  used.
+- The project owner reviewed and approved Phase 2A and Phase 2B on 2026-12-14. Preserve the local semantic database and
+  source/provenance records as inputs for Phase 3.
 
-## Test results
+## Historical Phase 2 test results (before Phase 2B)
 
 - `python -m pytest`: 45 tests passed on Python 3.12.9 ARM64.
 - `ruff check .`: passed; `ruff format --check .`: passed (48 files already formatted).
@@ -39,23 +49,89 @@ Phase 2 — Reference Collection and Analysis (completed and approved)
 - 43 `.gitignore` pattern checks passed for secrets, environments, media, downloads, databases, logs, caches, generated videos and placeholder exceptions.
 - `git diff --check`: passed.
 
-## Outstanding external service validations
+## Future external service validations
 
-- Phase 9: verify the actual Gemini model/account free quota, region and current terms before any integration;
-  no account or API request was used in Phase 0.
+- Phase 9: verify the actual Gemini model/account free quota, region and current terms before content-generation
+  integration; Phase 2B used Gemini only for reference semantic analysis.
 - Phase 9: verify any Groq model's actual recurring free allocation and current terms; published model prices exist, and a guaranteed free allocation was not established.
 - Phase 11: obtain user-approved media-provider credentials only if needed; recheck current API quotas, caching,
   attribution, license and download restrictions.
 - Phases 13–15: confirm allowed, current trend and music metadata sources; no general Instagram trending-audio API was established.
 - Any account registration, credentials or provider-policy judgment requires the user's explicit participation under the Human-Assistance Protocol.
 
-## Blockers
+## Phase 2 blockers
 
-- No remaining engineering blocker is known for Phase 2.
+- No remaining Phase 2A or Phase 2B implementation, analysis, verification, cost or approval blocker remains.
 - The three original URL entries that were not downloadable were accounted for in the private manifest; the photo post and
   two inaccessible Reels require no further automated retries.
-- No external AI or media provider is enabled by Phase 0; free-tier eligibility, data terms and access remain unverified until the relevant future phase.
+- Phase 0 did not use external providers. Phase 2B used the user-confirmed Gemini Free Tier project under explicit
+  authorization; provider quota values were not visible, and no quota-exhaustion response occurred.
+
+## Phase 3 readiness gate (before Phase 2B)
+
+At the start of Phase 2B, the Phase 2 implementation had technical and visual analysis but no meaningful semantic
+observations. The then-current inventory held 120 unique references across 121 media-file locations (71 videos and 50
+image files, including one exact duplicate). Technical and visual records were complete for all 120 unique references;
+video motion status was complete for 71 and not applicable for 49 unique still-image records. All 120 semantic statuses
+were `pending`; there were no manual annotations. Pillow/NumPy and sparse-frame measurements do not establish subjects,
+emotion, narrative, typography meaning, or creative relationships.
+
+Phase 3 had not started at that checkpoint because technical measurements alone were insufficient. Phase 2B has since
+provided and validated meaningful, locally retained semantic observations with provenance, confidence, and relationships.
+The project owner has approved Phase 2A and Phase 2B. Keep the reference media and semantic database private. Phase 3
+remains unstarted until the user explicitly instructs the project to begin it.
+
+## Phase 2B status
+
+### Engineering verification
+
+- Full existing and Phase 2B suite: `74 passed` on Python 3.12.9 ARM64. FFmpeg 9.1 and FFprobe 9.1 were available by
+  prepending the already-installed WinGet FFmpeg `bin` directory to the test process PATH. No system PATH was changed.
+- The default Windows temp root caused a permission error in an earlier run. Pointing `TEMP`/`TMP` and `--basetemp` to a
+  fresh directory under the project workspace resolved test setup and cleanup.
+- `ruff check .`: passed. `ruff format --check .`: passed (53 files formatted). `git diff --check`: passed.
+- `.env.local` exists and is Git-ignored. Both provider key variables are configured; credential values were not printed.
+- The user confirmed the configured Gemini key was created in the same AI Studio project that shows `Free tier` and
+  `Set up billing`; billing has not been enabled. Account RPM/TPM/RPD values remain unknown.
+
+Phase 2B implementation includes versioned semantic observations and relationships, Gemini/Groq/Ollama adapters, SQLite
+schema v5 persistence, source/prompt/model cache checks, request budgeting, bounded retries, resume behavior, human
+correction preservation and private HTML reports. The default CLI provider is Gemini; Groq remains an opt-in fallback.
+Cloud analysis still requires `--allow-external-media` for each invocation. Ollama remains optional; no model was
+downloaded.
+
+The user authorized reference/frame transmission and confirmed the Gemini key/project association. All 120 unique
+references (49 images, 71 videos) now have complete `gemini-3.5-flash-lite` semantic records. The five-reference pilot
+(three images, two videos) was visually spot-checked against its sources before the full collection ran.
+
+Connectivity investigation reproduced the initial `network_unavailable` error in Codex's network-restricted sandbox:
+DNS succeeded, but TCP connect failed with `PermissionError`/Windows `WinError 10013`. The old failed rows retained only
+the generic category, not their exception objects. The same DNS/TCP/TLS1.3/HTTPS probe succeeded in the unrestricted
+PowerShell context (Google discovery endpoint HTTP 200); no proxy was configured.
+Actual Gemini calls outside the sandbox intermittently returned HTTP 503, and bounded retries eventually completed all
+references. No 429 or provider quota exhaustion was observed. Video pilot payloads were approximately 27–56 KB, so frame
+payload optimization was not warranted. The 300-second timeout remains; no timeout caused these failures.
+
+Validation found 120/120 complete semantic rows, 120/120 complete reference status rows, matching source hashes and
+schema/prompt versions, zero schema-validation errors, 1,418 observations across all seven semantic dimensions and 184
+evidence-backed relationships. Successful analyses report 511,973 input tokens and 163,167 output tokens total.
+The local request-reservation counter is 261 for 2026-12-14 UTC; it includes retries and sandbox-denied attempts and is
+not an account quota. Successful responses contained no rate-limit/quota headers. No quota numbers were fabricated;
+billing remains off and no local model was downloaded.
+
+Private outputs: `references/reports/semantic-pilot.html` embeds private previews and observations; the ignored
+`references/reports/phase2b-run-report.html` provides a concise root-cause and completion summary. No private report or
+reference data is tracked by Git.
+
+Provider errors now distinguish HTTP status, DNS, TLS, socket permission, connection reset/refused, timeouts, empty or
+blocked responses, malformed provider JSON, and invalid semantic JSON/schema. Safe numeric diagnostics and allowlisted
+rate-limit headers are persisted without provider bodies or credentials. Retryable network and 5xx errors receive up to
+three attempts with 2/4-second exponential waits; reference requests are sequential with five-second pacing. The final
+verification run: `74 passed`; Ruff lint, format and `git diff --check` passed.
+
+Current handover: root `AGENTS.md` establishes persistent Codex instructions and `.github/copilot-instructions.md` points
+to it. No commit has been made.
 
 ## Next phase
 
-Phase 3 — Creative Knowledge Base; begin only with explicit approval after Phase 2 completion is recorded.
+Phase 3 — Creative Knowledge Base; not started. Begin only when explicitly instructed by the user.

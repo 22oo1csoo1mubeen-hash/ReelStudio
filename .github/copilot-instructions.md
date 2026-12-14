@@ -1,5 +1,7 @@
 # ReelStudio Development Instructions
 
+Follow the root `AGENTS.md` for persistent project vision, architecture constraints, phase boundaries, privacy, Git workflow, and the Phase 2/2B readiness gates. Keep this file consistent with `AGENTS.md`; this file retains the detailed human-assistance protocol below.
+
 - Read the project documentation before implementing a phase.
 - Understand the current phase and its acceptance criteria.
 - Never implement future phases without explicit approval.

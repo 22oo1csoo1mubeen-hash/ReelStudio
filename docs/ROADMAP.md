@@ -2,8 +2,9 @@
 
 The project is delivered in 7 stages and 25 phases.
 
-Phase 1 was completed and approved before the remaining Phase 0 feasibility work. Phase 0 and Phase 1 are now completed and
-approved. Phase 2 Reference Collection and Analysis is completed and approved.
+Phase 1 was completed and approved before the remaining Phase 0 feasibility work. Phase 0 and Phase 1 are completed and
+approved. Phase 2A Reference Collection and Technical Analysis and corrective subphase 2B Automated Semantic Reference
+Analysis are completed and approved. Phase 2B does not alter the seven-stage, 25-phase roadmap.
 
 ## Stage 1 — Project Foundation
 
@@ -22,15 +23,23 @@ approved. Phase 2 Reference Collection and Analysis is completed and approved.
 - Acceptance: All Phase 1 criteria pass or blockers are explicit.
 
 ### Phase 2: Reference collection and analysis
-- Objective: Import and analyze authorized reference Reels.
-- Deliverables: Reference ingestion, metadata and visual analysis.
+- Objective: Import authorized reference Reels and build reproducible technical and meaningful semantic analyses.
+- Deliverables: Reference ingestion, metadata, technical/visual measurements, semantic observations, evidence-backed
+  creative relationships, provenance and private local persistence.
 - Dependencies: Approved references, Pillow/OpenCV, storage.
-- Acceptance: Analysis is reproducible and source provenance is retained.
+- Acceptance: Analysis is reproducible, source provenance is retained, and technical plus semantic coverage is validated.
+- Phase 2A status: Completed and approved. The 121 files consist of 50 image files (49 unique; one exact duplicate) and
+  71 videos, representing 120 unique references. Technical analysis coverage is 100%.
+- Phase 2B status: Completed and approved. Gemini-based semantic coverage is 100% across the 120 unique references,
+  yielding 1,418 observations and 184 creative relationships. The representative five-reference pilot passed quality
+  review before full processing. The full semantic database remains local and Git-ignored.
+- Verification: 74 automated tests passed; reported financial expenditure is $0.
 
 ### Phase 3: Creative Knowledge Base
 - Objective: Persist reusable patterns without rigid templates.
 - Deliverables: Knowledge schema and retention workflows.
-- Dependencies: Phase 2.
+- Dependencies: Phase 2A and Phase 2B, completed and approved. Start implementation only after the user explicitly
+  instructs the project to begin Phase 3.
 - Acceptance: Knowledge is searchable, local and traceable.
 
 ## Stage 2 — Premium Video Rendering

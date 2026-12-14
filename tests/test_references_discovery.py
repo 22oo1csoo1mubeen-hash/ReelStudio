@@ -47,13 +47,15 @@ def test_database_schema_is_versioned_and_local(tmp_path: Path) -> None:
     finally:
         connection.close()
 
-    assert version == 4
+    assert version == 5
     assert {
         "reference_assets",
         "reference_locations",
         "reference_analyses",
         "reference_annotations",
         "reference_frames",
+        "semantic_analyses",
+        "semantic_provider_usage",
     } <= tables
     assert (tmp_path / "data" / "references.sqlite3").is_file()
 
@@ -122,7 +124,8 @@ def test_database_schema_migrates_existing_frame_cache(tmp_path: Path, old_versi
     finally:
         migrated.close()
 
-    assert version == 4
+    assert version == 5
     assert "frame_sha256" in frame_columns
     assert {"visual_status", "motion_status", "provenance_json"} <= analysis_columns
     assert "reference_annotations" in table_names
+    assert {"semantic_analyses", "semantic_provider_usage"} <= table_names
