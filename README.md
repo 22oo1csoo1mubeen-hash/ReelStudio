@@ -75,4 +75,4 @@ Documentation:
 - Phase 4 uses a local browser and local font assets; provider API keys are not required for typography.
 - Phase 4 commands include `reel typography fonts`, `presets`, `knowledge`, `render`, `validate`, `render-spec`, `gallery`, `refinement-gallery`, `final-gallery` and `benchmark`.
 - Phase 5 commands are documented in [Static background renderer](docs/STATIC_BACKGROUND_RENDERER.md).
-- The earlier 12-clip internal renderer integration gallery and approved 15-source creative benchmark are under `references/reports/static-renderer-gallery/`; both are local and Git-ignored. The evaluation photographs are not bundled as a stock library.
+- The approved 15-source creative benchmark is retained under `references/reports/static-renderer-gallery/creative-review/`. Unapproved preliminary Phase 5 galleries and their generated media were removed; the evaluation photographs are not bundled as a stock library.

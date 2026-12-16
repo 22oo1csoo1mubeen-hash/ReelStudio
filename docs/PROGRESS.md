@@ -253,12 +253,11 @@ Phase 6 is next but has not started and requires explicit authorization.
   added.
 - The `reel static` CLI provides inspect, knowledge, render, validate, gallery and benchmark commands. The render JSON
   uses 1080x1920, five seconds and 30 fps by default. The internal evaluation gallery uses four-second, 24 fps clips.
-- Generated 12 actual silent 1080x1920 H.264 MP4s under the ignored
-  `references/reports/static-renderer-gallery/final-review/` directory. Six are static; six use zoom-in, zoom-out,
+- Initially generated 12 silent 1080x1920 H.264 MP4s for integration review; six are static and six use zoom-in, zoom-out,
   horizontal pan, vertical pan or combined zoom-pan. Same-photo/same-overlay pairs show static and motion. The set uses
   six distinct private text-free reference crops paired with varied approved Phase 4 overlays. All 12 passed FFprobe
   stream checks, full decode, frame-count and static/motion validation. A cover, JSON render spec and render metadata exist
-  for each sample; an HTML player gallery and contact sheet are included.
+  for each sample in that preliminary run. Those unapproved generated files were removed during the cleanup below.
 - The contact sheet was visually reviewed. The text remains composited as a stationary layer; backgrounds contain no
   source text. Several available reference crops are visibly soft and only six distinct clean photo crops are available.
   The photos are for local internal evaluation only and are not production-licensed assets. Do not infer production
@@ -298,6 +297,9 @@ Phase 6 is next but has not started and requires explicit authorization.
   Git-ignored. Additional financial expenditure: $0; no AI requests, new dependencies or model downloads.
 - The project owner reviewed and explicitly approved the final creative gallery on 2026-12-17. It supersedes the earlier
   integration gallery as the Phase 5 visual acceptance deliverable. Phase 5 is complete; Phase 6 has not started.
+- On the owner's request, removed the unapproved preliminary `final-review/`, `quality-refinement/` and memory-benchmark
+  outputs, including generated videos, crops, covers and evaluation photos. Kept the approved `creative-review/` gallery
+  and original Phase 2 reference collection. No accepted Phase 2 media or approved Phase 5 gallery files were deleted.
 - Final verification before checkpoint: full regression suite 128 passed; `ruff check .` passed; `ruff format --check .`
   passed (75 files already formatted); `git diff --check` passed. `git check-ignore` confirmed `.env.local`, creative
   review HTML, Pexels provenance and rendered media remain excluded. No private evaluation asset is staged.

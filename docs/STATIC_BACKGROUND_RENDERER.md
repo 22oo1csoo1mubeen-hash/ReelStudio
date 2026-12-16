@@ -75,9 +75,9 @@ reel static inspect path\to\photo.jpg
 reel static knowledge --limit 60
 reel static render path\to\render-spec.json
 reel static validate path\to\render-spec.json
-reel static gallery --output references\reports\static-renderer-gallery\final-review
-reel static quality-gallery
-reel static benchmark --gallery references\reports\static-renderer-gallery\final-review
+reel static gallery --output path\to\private\integration-gallery
+reel static quality-gallery --output path\to\private\quality-gallery
+reel static benchmark --gallery path\to\completed\gallery
 ```
 
 Paths in a render JSON file are resolved relative to that JSON file. The JSON supports source, output, overlay, dimensions,
@@ -94,26 +94,10 @@ machine/build.
 
 ## Gallery and current evidence
 
-The initial private integration gallery is at `references/reports/static-renderer-gallery/final-review/`. It contains 12 actual 1080x1920
-MP4s at 24 fps for four seconds, six static and six animated across zoom, pan and combined motion. It pairs the same
-photo and same overlay for static/animated comparisons, covers six distinct clean local photo crops, and combines those
-photos with previously approved Phase 4 overlay variants (small, medium and large, English, Hindi, Hinglish and mixed
-blocks). Its `index.html` has native playable video controls; the contact sheet shows the generated covers. The first
-frame of every video is also its cover.
-
-The source-to-MP4 quality gallery is at `references/reports/static-renderer-gallery/quality-refinement/`. It contains
-13 validated 1080x1920 MP4s: eight Pexels-listed free-use 4000x6000 photographs, four additional city renders at CRF 16,
-18, 20 and 23 (the eight-photo set uses CRF 19), and one slow-zoom clip. `sources/provenance.json` records source pages,
-authors, dimensions, local hashes and license. Original, effective crop, resized, processed, composited and decoded
-frames are shown beside matched-scale detail crops. Prepared-to-decoded PSNR is recorded; it measures encoding
-differences, not perceptual quality.
-
-The city CRF series measured 749,874 bytes / 41.298 dB (CRF 16), 643,854 / 40.540 (18), 589,177 / 40.080 (19),
-537,910 / 39.583 (20) and 387,882 / 37.841 (23). Results are specific to this source, resolution, duration, frame
-rate and encoder build; they are not a universal preset recommendation. All 13 videos passed FFprobe and full decode
-validation. The gallery omits typography to isolate background detail; separate regression tests continue to cover
-stationary overlays. The project owner must visually review the actual clips. Gallery assets remain local and ignored
-by Git. No paid service, AI request or new dependency was used; additional expenditure is $0.
+Earlier 12-clip integration and 13-clip source-quality galleries were preliminary internal evaluations. Their generated
+videos, previews, crops and evaluation photos were removed on the owner's request because they were not accepted. The
+approved 15-clip creative review is the only retained Phase 5 gallery. Historical CRF measurements are preserved in its
+technical-comparisons section; the retired gallery files are not required to view those summary figures.
 
 ## Tests and known limits
 
@@ -130,8 +114,8 @@ subtle 1.04x zoom. Each sample has an original Phase 4 overlay, a separate backg
 render metadata and technical validation. All 15 passed FFprobe/full decode and typography overflow/safe-area checks;
 all have at least 1.0 effective source pixels per output pixel. Exact source hashes are unique; the minimum 64x64 gray
 thumbnail mean absolute difference is 0.13337 against the documented near-duplicate threshold of 0.06. That simple
-distance check is supplemented by visual inspection and is not a general image-similarity guarantee. CRF/source quality
-comparisons remain separate under `creative-review/technical-comparisons/` and link to the earlier quality gallery.
+distance check is supplemented by visual inspection and is not a general image-similarity guarantee. Its technical
+comparisons page retains a concise CRF summary table; deleted videos and source photos are not needed to review it.
 
 The user visually reviewed the earlier technical quality gallery and requested more Reel-like creative diversity. The
 new selection was compared against a representative local Phase 2/3 sample and a focused public research note; neither
