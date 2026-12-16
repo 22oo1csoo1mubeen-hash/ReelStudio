@@ -1,0 +1,54 @@
+{
+  "license": "SIL Open Font License 1.1",
+  "source_repository": "https://github.com/google/fonts",
+  "retrieved_utc_date": "2026-12-15",
+  "families": [
+    {
+      "family": "Cormorant Garamond",
+      "category": "serif",
+      "license_file": "CormorantGaramond/OFL.txt",
+      "source_revision": "googlefonts/Cormorant@6d210fd3550b7358ca62d6ba3e354ec1ec940813",
+      "files": [
+        {"path": "CormorantGaramond/CormorantGaramond-Variable.ttf", "style": "normal", "weight": [300, 700], "sha256": "B20B7D9626DD956B2C5E558692AD328B1F19E3275E2782DB4FA07670D83F35E0", "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/cormorantgaramond/CormorantGaramond%5Bwght%5D.ttf"},
+        {"path": "CormorantGaramond/CormorantGaramond-Italic-Variable.ttf", "style": "italic", "weight": [300, 700], "sha256": "0F48EA6ABB2084537854F7174C470991A463B13036309E3B50A81511611C530D", "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/cormorantgaramond/CormorantGaramond-Italic%5Bwght%5D.ttf"}
+      ]
+    },
+    {
+      "family": "Inter",
+      "category": "sans-serif",
+      "license_file": "Inter/OFL.txt",
+      "source_revision": "google/fonts ofl/inter; upstream Inter 4.001 metadata source commit 66647c0bbbe41a850d79d9c76fb13add3378940f",
+      "files": [
+        {"path": "Inter/Inter-Variable.ttf", "style": "normal", "weight": [100, 900], "sha256": "29160A80FF49DDCAB2C97711247E08B1FAB27A484A329CE8B813D820DC559031", "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf"},
+        {"path": "Inter/Inter-Italic-Variable.ttf", "style": "italic", "weight": [100, 900], "sha256": "ACD98E64795781B2058F07B18475E0ECEE2A0FE2B42A49E2F9E37D0D6BF66CE6", "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter-Italic%5Bopsz%2Cwght%5D.ttf"}
+      ]
+    },
+    {
+      "family": "Caveat",
+      "category": "handwriting",
+      "license_file": "Caveat/OFL.txt",
+      "source_revision": "googlefonts/caveat@59745e818ef7973e11e70cb1358d0e902b56c5fc",
+      "files": [
+        {"path": "Caveat/Caveat-Variable.ttf", "style": "normal", "weight": [400, 700], "sha256": "0BDB6B660482D31531B3945849FBA5916B3EF8695DA7024A9E6B9EE3C4157988", "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/caveat/Caveat%5Bwght%5D.ttf"}
+      ]
+    },
+    {
+      "family": "Noto Sans Devanagari",
+      "category": "sans-serif",
+      "license_file": "NotoSansDevanagari/OFL.txt",
+      "source_revision": "notofonts/devanagari@e123d230c160ebe949d731cc19017cdb354180d1",
+      "files": [
+        {"path": "NotoSansDevanagari/NotoSansDevanagari-Variable.ttf", "style": "normal", "weight": [100, 900], "sha256": "14EC4AF41F27482216D1C2229F417FF9B1425E1BABB014E57D1D40D03229853E", "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosansdevanagari/NotoSansDevanagari%5Bwdth%2Cwght%5D.ttf"}
+      ]
+    },
+    {
+      "family": "Noto Serif Devanagari",
+      "category": "serif",
+      "license_file": "NotoSerifDevanagari/OFL.txt",
+      "source_revision": "notofonts/devanagari@bb8d2566a1708ef2dcc6396ee2eb261a18967f76",
+      "files": [
+        {"path": "NotoSerifDevanagari/NotoSerifDevanagari-Variable.ttf", "style": "normal", "weight": [100, 900], "sha256": "1191E07BFEB062D80E252EB85B0EAFDFBDA1E350707A2A60628668E8F677DBBB", "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoserifdevanagari/NotoSerifDevanagari%5Bwdth%2Cwght%5D.ttf"}
+      ]
+    }
+  ]
+}

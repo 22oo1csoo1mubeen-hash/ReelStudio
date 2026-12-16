@@ -1,6 +1,8 @@
 # ReelStudio Progress
 
-## Current phase: Phase 4 - Premium Typography Engine (in progress); Phases 0-3 completed and approved
+## Current phase: Phase 5 - Static Background Renderer (active); Phases 0-4 completed and approved
+
+Stage 1 Foundation: 100% complete. Stage 2 Premium Video Rendering: 20% complete. Overall: 5 of 25 phases (20%).
 
 Phase 2A — Reference Collection and Technical Analysis (completed and approved)
 Phase 2B — Automated Semantic Reference Analysis (completed and approved)
@@ -112,12 +114,84 @@ model is used.
   was reported for Phase 3.
 - Private local outputs: `references/reports/creative-knowledge.html` and
   `references/reports/phase3-validation-report.json`. The database and both reports are Git-ignored.
-- The project owner reviewed and approved Phase 3 on 2026-12-14. Stage 1 Foundation is 100% complete; 4 of 25
-  phases are complete (16%). Phase 4 is explicitly authorized and active.
+- The project owner reviewed and approved Phase 3 on 2026-12-14. Phase 4 was approved on 2026-12-16. Stage 1
+  Foundation is 100% complete; Stage 2 is 20% complete; 5 of 25 phases are complete (20%). Phase 5 is active.
 
 ### Phase 3 Git checkpoint
 
-Commit and push details will be recorded after the authorized checkpoint is created.
+The owner-approved Phase 3 checkpoint was committed and pushed to `origin/main` on 2026-12-14.
+- Commit: `ed02cef9aab1ac49e6ef87d686f27fc4208700b1` (`feat: implement creative knowledge base and retrieval engine`).
+- Phase 4 was finalized and checkpointed after owner approval; see the Phase 4 checkpoint record below.
+
+## Phase 4 implementation record (completed and approved 2026-12-16)
+
+- Added typed Python/JSON specs with multi-block positioning, safe areas, nine anchors, rich-text spans, bounded fitting,
+  style controls, strict colors, grapheme-boundary checks and Devanagari letter-spacing protection.
+- Added a local font catalog with five bundled OFL families, retained notices, source revisions and SHA-256 checks. Font
+  coverage recognizes Latin, Devanagari and mixed-script requirements, including the configured fallback font.
+- Added Playwright rendering through installed local Edge. The browser shapes text, measures and fits real layout, then
+  writes validated transparent RGBA PNG overlays.
+- Added `reel typography` fonts, presets, knowledge, render, validate, gallery and benchmark commands. Knowledge guidance
+  is read-only and retains collection-specific evidence limitations.
+- Generated 18 original synthetic examples/backgrounds under ignored `references/reports/typography-gallery/`. All 18
+  rendered with supported font coverage, no measured overflow and no safe-area violations. The contact sheet and
+  full-size Hindi previews were visually inspected; reviewed conjuncts and matras rendered legibly. Local review page:
+  `references/reports/typography-gallery/index.html`.
+- Browser regression covers English, Hindi, mixed Hindi/Latin and rich text, safe-area rejection, font coverage and
+  grapheme boundaries. Full project suite with existing local FFmpeg 9.1/FFprobe tools: 99 passed. A first run without
+  these tools had 4 failures and 7 skips; rerunning with tools in
+  only the test process environment passed. No system PATH was changed.
+- Final local Edge benchmark, 18 warm repeats: cold render 0.6172 s; warm mean 0.5091 s (min 0.4914 s, max 0.5408 s);
+  Python traced peak 21,820,087 bytes; one PNG 123,963 bytes. Python tracing excludes browser-process memory.
+- Gallery and benchmark use synthetic content only. No reference media or provider was used; no additional cost reported.
+- At this historical implementation checkpoint, the first gallery awaited visual review; the owner later reviewed the
+  consolidated 24-composition gallery and approved Phase 4 on 2026-12-16.
+
+### Phase 4 final visual refinement (2026-12-16; approved)
+
+- The original oversized, center-heavy output came from the fitting behavior and example specifications, not an inability
+  to represent smaller type or varied placement. Browser fitting previously grew short text toward the available maximum.
+  The renderer now supports `fixed`, default `shrink`, and opt-in `grow` modes; fixed sizes are preserved and shrink mode
+  never grows text. Named and custom anchors are available with independently positioned blocks.
+- The Phase 3 aggregate provides descriptive support counts: centered alignment in 79 references, left alignment in 8,
+  serif category in 57 and sans serif in 21. The local records do not include collection-wide numeric font sizes, block
+  dimensions, line counts, text density or negative-space measurements. A qualitative inspection of 12 cached video
+  frames found varied small caption-like text over imagery; this spot-check is not a frequency estimate.
+- Generated a separate 18-example gallery with 18/18 valid browser renders, 1080×1920 full previews, 360×640 mobile
+  previews, and three 3240×4140 contact sheets containing six labeled examples each. The set covers actual font sizes
+  from 34 to 128 px, 1–4 lines, small and large type, English/Hindi/Hinglish/mixed scripts, three alignments, named and
+  custom positions, selective emphasis, italics and multiple independently styled blocks. All fixed-size examples
+  rendered at their requested pixel size.
+- The gallery uses eight clean crops from private cached reference frames for internal evaluation and ten synthetic
+  backgrounds. A crop containing source typography was replaced with a synthetic background. Generated outputs and
+  source media remain ignored by Git. No external provider, download or additional-cost service was used.
+- Final full regression suite: 113 passed (the preceding 99-test suite plus 14 refinement tests). `ruff check .`,
+  `ruff format --check .` (65 files) and `git diff --check` passed. Git ignore checks confirmed `.env.local`, the local
+  database, private reports and reference media are not tracked.
+- Mobile review confirms the 34–36 px samples are intentionally subtle at 360×640 and may be too small for some viewing
+  contexts. Previewing at mobile dimensions is provided, but readability remains dependent on device, contrast,
+  background and viewing distance. The generated gallery and contact sheets are ready for the owner's final visual
+  review. The user approved the consolidated final gallery below.
+
+### Phase 4 consolidated final gallery (2026-12-16; approved)
+
+- Added `reel typography final-gallery` and created 24 curated compositions under the ignored
+  `references/reports/typography-gallery/final-review/` directory. The collection intentionally combines quieter,
+  medium-scale and expressive type, with centered and deliberate asymmetric layouts; it does not change engine behavior
+  or impose a default style distribution.
+- The gallery contains 10 photo-backed previews from six visually checked private frame crops and 14 synthetic scenes.
+  Two crops that exposed source typography were replaced. All 24 generated compositions passed browser layout, safe-area
+  and overflow validation. Every explicit size was retained.
+- Actual rendered text spans 44–104 px in this gallery, with one- and two-line layouts; English, Hindi, Hinglish and
+  mixed-script text; serif, sans, italic, handwritten, selective-emphasis and multi-block examples. The output includes
+  1080×1920 previews, 360×640 mobile previews and four labeled contact sheets (six samples each). Representative small
+  English and medium Hindi samples were checked at mobile size; device-specific contrast and readability remain
+  contextual.
+- Full regression suite: 113 passed with the existing installed FFmpeg 9.1 tools in the test process PATH. Ruff lint and
+  formatting passed (65 files); `git diff --check` passed. The full-tree Ruff traversal excluded only two access-denied
+  temporary pytest directories; both are Git-ignored. Private media, credentials, database and generated reports remain
+  excluded from Git. No AI calls, downloads, new dependencies, paid services or commits were made.
+- The owner approved Phase 4 on 2026-12-16. It was committed and pushed before Phase 5 work began.
 
 ## Phase 2B status
 
@@ -168,9 +242,10 @@ three attempts with 2/4-second exponential waits; reference requests are sequent
 verification run: `74 passed`; Ruff lint, format and `git diff --check` passed.
 
 Current handover: root `AGENTS.md` establishes persistent Codex instructions and `.github/copilot-instructions.md` points
-to it. No commit has been made.
+to it. Phase 4 has a separate approved checkpoint; Phase 5 changes remain uncommitted pending final visual approval.
 
 ## Current phase boundary
 
-Phase 4 - Premium Typography Engine is active under explicit owner authorization. Phase 5 remains
-unauthorized; do not begin it before Phase 4 validation and explicit owner approval.
+Phase 4 - Premium Typography Engine is completed and approved. Phase 5 - Static Background Renderer is active under
+explicit owner authorization. Phase 5 remains incomplete until the actual photo-based Reels are validated and approved.
+Do not begin Phase 6 without explicit owner approval.

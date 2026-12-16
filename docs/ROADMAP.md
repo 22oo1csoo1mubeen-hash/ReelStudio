@@ -4,8 +4,9 @@ The project is delivered in 7 stages and 25 phases.
 
 Phase 1 was completed and approved before the remaining Phase 0 feasibility work. Phase 0 and Phase 1 are completed and
 approved. Phase 2A Reference Collection and Technical Analysis and corrective subphase 2B Automated Semantic Reference
-Analysis and Phase 3 Creative Knowledge Base are completed and approved. Stage 1 Foundation is 100% complete. Overall
-project progress is 4 of 25 phases completed (16%). Phase 2B does not alter the seven-stage, 25-phase roadmap.
+Analysis and Phase 3 Creative Knowledge Base are completed and approved. Phase 4 Premium Typography Engine was approved
+on 2026-12-16. Stage 1 Foundation is 100% complete; Stage 2 Premium Video Rendering is 20% complete. Overall project
+progress is 5 of 25 phases completed (20%). Phase 2B does not alter the seven-stage, 25-phase roadmap.
 
 ## Stage 1 — Project Foundation
 
@@ -48,19 +49,25 @@ project progress is 4 of 25 phases completed (16%). Phase 2B does not alter the 
 
 ## Stage 2 — Premium Video Rendering
 
-### Phase 4: Premium typography engine (active)
+### Phase 4: Premium typography engine (completed and approved)
 - Objective: Render elegant, multilingual text.
-- Deliverables: Playwright typography engine and font policy.
+- Deliverables: Validated reusable multilingual text specs with fixed/shrink/opt-in grow sizing; local licensed font catalog; measured/fitted transparent RGBA overlays; Phase 3 typography guidance; CLI, synthetic and locally reviewed supplementary galleries, browser tests, resource benchmarks and documentation.
 - Dependencies: Playwright/Chromium, fonts.
-- Acceptance: Text, contrast and Hindi shaping are validated.
-- Status: Explicitly authorized by the project owner on 2026-12-14; implementation is in progress. Phase 4 remains
-  unapproved until its actual visual gallery is reviewed.
+- Acceptance: Text fitting and safe-area metrics, contrast inspection, Hindi shaping, offline font/license provenance, regression/browser tests and owner review of actual gallery outputs are validated.
+- Status: Approved by the project owner on 2026-12-16; implementation is checkpointed separately from Phase 5.
+- Completion evidence: Five OFL font families with retained notices/provenance; Edge/Playwright shaping and fit
+  measurement; English, Hindi, Hinglish and mixed scripts; fixed/shrink/opt-in grow sizing; multi-block rich text;
+  transparent overlays; final 24-composition gallery with 24/24 valid layouts; 113 passing tests; Ruff and Git diff
+  checks passed; reported additional expenditure is $0.
 
-### Phase 5: Static background renderer
-- Objective: Produce premium still compositions.
-- Deliverables: Static rendering pipeline.
-- Dependencies: Pillow, licensed assets.
-- Acceptance: Valid 1080x1920 output and visual tests.
+### Phase 5: Static background renderer (active; owner-authorized 2026-12-16)
+- Objective: Produce complete 9:16 Reels from manually supplied photographs, with genuinely static mode and optional
+  subtle photograph-only motion, while preserving stationary Phase 4 typography.
+- Deliverables: Validated image preparation/cropping, configurable photographic processing, FFmpeg encoding, cover
+  generation, CLI integration and private actual-video evaluation gallery.
+- Dependencies: Existing Pillow, NumPy, Playwright/Edge and FFmpeg/FFprobe; no new service or model is authorized.
+- Acceptance: Actual 1080×1920 MP4 outputs, static and optional motion validation, multilingual typography integration,
+  cover images, visual review, full regression tests, measured performance and owner approval. Phase 6 remains inactive.
 
 ### Phase 6: Moving background renderer
 - Objective: Support subtle animation and footage.

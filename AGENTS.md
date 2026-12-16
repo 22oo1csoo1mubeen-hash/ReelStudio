@@ -18,12 +18,26 @@ relationships, 74 passing tests, Gemini semantic analysis, and zero reported fin
 semantic records in the ignored local SQLite database for Phase 3.
 
 Phase 3 — Creative Knowledge Base was completed, validated and approved by the project owner on 2026-12-14. Its
-implementation is checkpointed separately. Phase 4 — Premium Typography Engine is explicitly authorized and is the
-current active phase. Implement only Phase 4 and its prerequisites. Keep private knowledge records, reference-derived
-guidance, fonts with non-redistributable terms, and generated galleries out of public Git.
+implementation is checkpointed separately. Phase 4 — Premium Typography Engine was reviewed and approved on
+2026-12-16, then committed and pushed to the existing `main` branch. Its 24-composition gallery and validation record
+remain in ignored local reports.
 
-Stage 1 Foundation (Phases 0–3) is complete and approved. Overall progress is 4 of 25 phases (16%). The user authorized
-Phase 4 but has not approved its visual outputs; keep Phase 4 uncommitted until that review and do not begin Phase 5.
+Stage 1 Foundation (Phases 0–3) is complete and approved. Stage 2 Premium Video Rendering is 20% complete. Overall
+progress is 5 of 25 phases (20%). The user authorized Phase 5 — Static Background Renderer on 2026-12-16. Implement
+only Phase 5 and its prerequisites. Keep Phase 5 uncommitted until the owner reviews and approves the actual Reels; do
+not begin Phase 6.
+
+Phase 4 uses `src/reelstudio/typography`, installed local Edge, Playwright, and five OFL-licensed font families with
+retained notices and provenance. Verified features include English, Hindi, Hinglish and mixed scripts, explicit
+font-size preservation, fixed/shrink/opt-in grow fitting, flexible alignment and position, rich text, multi-block
+layouts, measured bounds, safe areas and transparent RGBA overlays. The 24-example final gallery passed layout
+validation; 113 tests passed. Keep all generated galleries, previews, actual specs, reports and benchmarks ignored.
+
+Phase 5 is a local, zero-cost photo renderer using existing Pillow/NumPy, Edge/Playwright and FFmpeg/FFprobe. Private
+reference crops may be used only for clearly labeled internal evaluation; they are not production-licensed backgrounds.
+Do not add provider calls, automatic asset discovery, AI subject detection, Phase 7 composition selection, or unnecessary
+dependencies. Implement only explicitly specified static or subtle photo-only motion, then composite typography as a
+stationary independent layer. Do not commit or push Phase 5 before visual approval.
 
 ## Architecture and constraints
 
@@ -69,7 +83,7 @@ Wait for confirmation before dependent work. Continue independent work. Do not r
 
 ## Phase 3 boundary
 
-Phase 3 is the persistent, extensible, queryable Creative Knowledge Base: generalized profiles, relationships, retrieval, incremental learning, evidence, confidence and local reporting. It depends on meaningful Phase 2 observations, not merely resolution, duration, brightness or colour statistics. Phase 3 was approved and checkpointed on 2026-12-14. Phase 4 is now explicitly authorized and active. Keep all actual reference-derived records private. Do not begin Phase 5 without explicit approval.
+Phase 3 is the persistent, extensible, queryable Creative Knowledge Base: generalized profiles, relationships, retrieval, incremental learning, evidence, confidence and local reporting. It depends on meaningful Phase 2 observations, not merely resolution, duration, brightness or colour statistics. Phase 3 was approved and checkpointed on 2026-12-14. Phase 4 is completed and checkpointed. Phase 5 is explicitly authorized and active. Keep all actual reference-derived records private. Do not begin Phase 6 without explicit approval.
 
 Phase 2B is an authorized corrective subphase before Phase 3 and does not alter the seven-stage, 25-phase roadmap. It may add automated semantic analysis for local reference images and representative video frames. Cloud providers must remain opt-in for each run and must never receive private media until the user explicitly approves transmission. Pilot review is a hard gate before processing the full collection. Local models must not be downloaded without the user's approval.
 

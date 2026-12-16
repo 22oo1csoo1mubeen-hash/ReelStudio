@@ -4,6 +4,7 @@ ENV/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.phase4-*/
 .ruff_cache/
 *.egg-info/
 build/
@@ -58,6 +59,9 @@ assets/**
 !assets/videos/.gitkeep
 !assets/fonts/
 !assets/fonts/.gitkeep
+!assets/fonts/FONTS.md
+!assets/fonts/library/
+!assets/fonts/library/**
 *.mp4
 *.mov
 *.mkv

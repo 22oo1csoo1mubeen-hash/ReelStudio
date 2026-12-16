@@ -16,6 +16,10 @@ ReelStudio targets premium, cinematic Instagram aesthetics rather than generic A
 - Preserve correct Hindi character shaping and support Hinglish.
 - Use appropriate contrast and avoid excessive outlines or drop shadows.
 - Text size, length, placement and duration remain flexible.
+- For Phase 4 typography, review text on both synthetic light and dark backgrounds; check real Hindi conjuncts and mixed
+  Hindi/Latin lines at phone scale. Use the engine's measured bounds and safe-area warnings, then inspect the actual PNG.
+- Treat the local Phase 3 support as descriptive evidence from this collection. It does not establish engagement or make a
+  particular category, emotion or font combination mandatory.
 
 ## Motion and effects
 
@@ -23,6 +27,8 @@ ReelStudio targets premium, cinematic Instagram aesthetics rather than generic A
 - Prefer subtle Ken Burns-style movement or natural footage.
 - Avoid aggressive zooms, flashing effects and cheap transitions.
 - Static backgrounds are valid when stronger than motion.
+- In Phase 5, keep photo movement explicitly requested and independent from the stationary typography layer. Preserve an
+  effect-free, genuinely static mode; colour and photographic effects remain optional.
 
 ## Rejection criteria
 

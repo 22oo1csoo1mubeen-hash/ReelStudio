@@ -48,14 +48,32 @@ from reelstudio.references.semantic_service import (
 from reelstudio.references.service import get_reference as get_reference_record
 from reelstudio.references.service import list_references as list_reference_records
 from reelstudio.references.service import scan_references
+from reelstudio.typography.fonts import FontCatalog, FontLibraryError
+from reelstudio.typography.gallery import (
+    run_benchmark,
+    run_final_gallery,
+    run_gallery,
+    run_refinement_gallery,
+)
+from reelstudio.typography.presets import (
+    derive_typography_guidance,
+    make_spec,
+)
+from reelstudio.typography.presets import presets as typography_presets
+from reelstudio.typography.renderer import TypographyRenderer, TypographyRenderError
+from reelstudio.typography.spec import TypographySpec, TypographyValidationError, script_for
 
 app = typer.Typer(add_completion=False, help="ReelStudio local content generation system")
 reference_app = typer.Typer(no_args_is_help=True, help="Manage local reference media")
 knowledge_app = typer.Typer(
     no_args_is_help=True, help="Build and query the private creative knowledge base"
 )
+typography_app = typer.Typer(
+    no_args_is_help=True, help="Design and render local multilingual text overlays"
+)
 app.add_typer(reference_app, name="references")
 app.add_typer(knowledge_app, name="knowledge")
+app.add_typer(typography_app, name="typography")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -63,6 +81,23 @@ _REPORT_OUTPUT_OPTION = typer.Option(
     None,
     "--output",
     help="Optional path inside references/reports; defaults to a format-specific filename.",
+)
+_TYPOGRAPHY_TEXT_ARGUMENT = typer.Argument(..., help="Original text to render.")
+_TYPOGRAPHY_PRESET_OPTION = typer.Option("editorial", "--preset")
+_TYPOGRAPHY_OUTPUT_OPTION = typer.Option(
+    None, "--output", help="PNG output path; defaults to the private reports directory."
+)
+_TYPOGRAPHY_COLOR_OPTION = typer.Option("#FFFFFF", "--color")
+_TYPOGRAPHY_SPEC_ARGUMENT = typer.Argument(..., exists=True, dir_okay=False)
+_TYPOGRAPHY_RENDER_SPEC_OUTPUT_OPTION = typer.Option(
+    None, "--output", help="PNG output path; defaults to the private reports directory."
+)
+_TYPOGRAPHY_GALLERY_OUTPUT_OPTION = typer.Option(None, "--output", help="Private output directory.")
+_TYPOGRAPHY_REFINEMENT_OUTPUT_OPTION = typer.Option(
+    None, "--output", help="Private refinement output directory."
+)
+_TYPOGRAPHY_FINAL_OUTPUT_OPTION = typer.Option(
+    None, "--output", help="Private final gallery output directory."
 )
 
 
@@ -190,6 +225,170 @@ def status() -> None:
     typer.echo(f"Frame rate: {settings.generation.frame_rate} FPS")
     typer.echo(f"Languages: {', '.join(settings.generation.languages)}")
     typer.echo(f"Output directory: {root / settings.paths.output}")
+
+
+@typography_app.command("fonts")
+def typography_fonts() -> None:
+    """List bundled fonts, licenses and verified checksums."""
+    try:
+        result = FontCatalog(find_project_root()).list()
+    except (OSError, FontLibraryError) as exc:
+        typer.echo(f"Could not verify font library: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@typography_app.command("presets")
+def typography_presets_command() -> None:
+    """List flexible layout starting points; all values can be overridden."""
+    typer.echo(json.dumps(typography_presets(), ensure_ascii=False, indent=2))
+
+
+@typography_app.command("knowledge")
+def typography_knowledge() -> None:
+    """Read current generalized typography evidence from the private local knowledge base."""
+    try:
+        result = derive_typography_guidance(find_project_root())
+    except (OSError, sqlite3.Error, ReferenceDatabaseError) as exc:
+        typer.echo(f"Could not read local typography guidance: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@typography_app.command("render")
+def typography_render(
+    text: str = _TYPOGRAPHY_TEXT_ARGUMENT,
+    preset: str = _TYPOGRAPHY_PRESET_OPTION,
+    output: Path | None = _TYPOGRAPHY_OUTPUT_OPTION,
+    color: str = _TYPOGRAPHY_COLOR_OPTION,
+) -> None:
+    """Render a single transparent RGBA PNG overlay using local Edge."""
+    root = find_project_root()
+    destination = output or root / "references" / "reports" / "typography.png"
+    try:
+        spec = make_spec(text, preset, color=color)
+        with TypographyRenderer(root) as renderer:
+            result = renderer.render(spec, destination)
+    except (OSError, ValueError, TypographyRenderError) as exc:
+        typer.echo(f"Could not render typography: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    if not result["valid"]:
+        raise typer.Exit(code=1)
+
+
+@typography_app.command("validate")
+def typography_validate(spec_file: Path = _TYPOGRAPHY_SPEC_ARGUMENT) -> None:
+    """Validate a JSON typography spec and report script/font coverage."""
+    try:
+        spec = TypographySpec.from_json(spec_file.read_text(encoding="utf-8"))
+        catalog = FontCatalog(find_project_root())
+        result = [
+            {
+                "index": index,
+                "font_family": block.font_family,
+                "script": script_for(block.content),
+                "coverage": catalog.coverage(block.font_family, block.content),
+            }
+            for index, block in enumerate(spec.blocks)
+        ]
+    except (OSError, TypographyValidationError, FontLibraryError) as exc:
+        typer.echo(f"Invalid typography spec: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        json.dumps(
+            {
+                "valid": all(row["coverage"]["supported"] for row in result),
+                "width": spec.width,
+                "height": spec.height,
+                "blocks": result,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+
+
+@typography_app.command("render-spec")
+def typography_render_spec(
+    spec_file: Path = _TYPOGRAPHY_SPEC_ARGUMENT,
+    output: Path | None = _TYPOGRAPHY_RENDER_SPEC_OUTPUT_OPTION,
+) -> None:
+    """Render a full JSON spec, including custom placement and independent text blocks."""
+    root = find_project_root()
+    destination = output or root / "references" / "reports" / "typography-spec.png"
+    try:
+        spec = TypographySpec.from_json(spec_file.read_text(encoding="utf-8"))
+        with TypographyRenderer(root) as renderer:
+            result = renderer.render(spec, destination)
+    except (OSError, ValueError, TypographyRenderError) as exc:
+        typer.echo(f"Could not render typography spec: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    if not result["valid"]:
+        raise typer.Exit(code=1)
+
+
+@typography_app.command("gallery")
+def typography_gallery(
+    output: Path | None = _TYPOGRAPHY_GALLERY_OUTPUT_OPTION,
+) -> None:
+    """Render 18 original multilingual samples and local preview backgrounds."""
+    try:
+        result = run_gallery(find_project_root(), output)
+    except (OSError, ValueError, TypographyRenderError) as exc:
+        typer.echo(f"Could not build typography gallery: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    typer.echo(f"Visual gallery: {Path(result['output']) / 'index.html'}")
+    if not result["all_rendered"]:
+        raise typer.Exit(code=1)
+
+
+@typography_app.command("refinement-gallery")
+def typography_refinement_gallery(
+    output: Path | None = _TYPOGRAPHY_REFINEMENT_OUTPUT_OPTION,
+) -> None:
+    """Create 18 size, alignment and placement examples with local-only photo crops."""
+    try:
+        result = run_refinement_gallery(find_project_root(), output)
+    except (OSError, ValueError, TypographyRenderError) as exc:
+        typer.echo(f"Could not build typography refinement gallery: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    if result["valid_count"] != result["sample_count"]:
+        raise typer.Exit(code=1)
+
+
+@typography_app.command("final-gallery")
+def typography_final_gallery(
+    output: Path | None = _TYPOGRAPHY_FINAL_OUTPUT_OPTION,
+) -> None:
+    """Render the 24-composition Phase 4 final visual review gallery."""
+    try:
+        result = run_final_gallery(find_project_root(), output)
+    except (OSError, ValueError, TypographyRenderError) as exc:
+        typer.echo(f"Could not build final typography gallery: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    typer.echo(f"Visual gallery: {Path(result['output']) / 'index.html'}")
+    if result["valid_count"] != result["sample_count"]:
+        raise typer.Exit(code=1)
+
+
+@typography_app.command("benchmark")
+def typography_benchmark(
+    repetitions: int = typer.Option(18, "--repetitions", min=1, max=100),
+) -> None:
+    """Measure a cold render and repeated warm renders in local Edge."""
+    try:
+        result = run_benchmark(find_project_root(), repetitions)
+    except (OSError, ValueError, TypographyRenderError) as exc:
+        typer.echo(f"Could not benchmark typography: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    if not result["valid"]:
+        raise typer.Exit(code=1)
 
 
 @reference_app.command("scan")

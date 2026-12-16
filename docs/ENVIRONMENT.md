@@ -52,9 +52,27 @@ release's Windows wheels are x64-only, so sentence-transformers is not a straigh
 - Supporting transitive packages: Pydantic, Rich, Shellingham, Pluggy, Iniconfig, Colorama,
   Packaging and Pygments
 
-The project `.venv` remains unchanged by Phase 0 experiments. Pillow, NumPy and Playwright were installed only into an
-ignored disposable experiment directory and were removed after verification. OpenCV, Tesseract, AI SDKs, model weights
-and Playwright browser binaries were not installed.
+The Phase 4 project environment declares Playwright `>=1.66,<1.67` and uses the installed ARM64 Edge channel; no
+Playwright Chromium browser binaries were downloaded. Pillow and NumPy remain the existing image dependencies. OpenCV,
+Tesseract, AI SDKs and local model weights were not installed for Phase 4.
+
+## Phase 4 typography runtime
+
+- Python 3.12.9 ARM64, Playwright 1.66.0, Microsoft Edge 159.0.4402.55.
+- The renderer embeds bundled fonts and makes no network requests. It uses `channel="msedge"`; no separate Chromium
+  download is needed on this machine.
+- Five families are bundled under SIL OFL 1.1 with their license notices. Font binaries total approximately 4.3 MB.
+  Windows system fonts are named only as optional fallbacks; their files are not copied.
+- The final 24-composition gallery has 1080x1920 overlays, full previews and 360x640 mobile previews. It uses private
+  photo crops only for internal evaluation; all reports and previews are Git-ignored. See `docs/PROGRESS.md` for tests
+  and the measured Edge benchmark.
+
+## Phase 5 rendering prerequisites
+
+- Uses the existing Pillow/NumPy and FFmpeg 9.1/FFprobe tools; no additional dependency or hardware encoder is required.
+- FFmpeg is the installed x64 full build running under Windows x64 emulation. It provides the CPU `libx264` encoder;
+  rendering runs sequentially and uses raw frame pipes to bound intermediate storage.
+- Phase 5 evaluation outputs must remain private and Git-ignored. Private reference crops are not production assets.
 
 ## Reproducible setup
 

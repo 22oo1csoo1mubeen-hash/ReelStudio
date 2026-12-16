@@ -3,8 +3,9 @@
 ReelStudio is a local-first Python system planned to generate premium, original Instagram Reels.
 Phase 0 — Environment and Feasibility Analysis, Phase 1 — Project Initialization and Phase 2 — Reference Collection and
 Analysis are completed and approved. Phase 2A technical analysis and Phase 2B Gemini semantic analysis are completed
-and approved. Phase 3 — Creative Knowledge Base is completed and approved. Phase 4 — Premium Typography Engine is
-active. Overall progress is 4 of 25 phases completed (16%); Stage 1 Foundation is 100% complete. The collection
+and approved. Phase 3 — Creative Knowledge Base and Phase 4 — Premium Typography Engine are completed and approved.
+Phase 5 — Static Background Renderer is active. Overall progress is 5 of 25 phases completed (20%); Stage 1 Foundation
+is 100% complete and Stage 2 Premium Video Rendering is 20% complete. The collection
 contains 121 files (50 image files, one an exact duplicate, and 71 videos) and 120 unique
 references (49 images and 71 videos), with 100% technical and semantic coverage, 1,418 observations and 184 creative
 relationships. Reported financial expenditure through Phase 3 is $0. Production video rendering and generation remain
@@ -64,9 +65,12 @@ Documentation:
 - [Phase 3 readiness gate](docs/PROGRESS.md#phase-3-readiness-gate)
 - [Automated semantic reference analysis](docs/SEMANTIC_ANALYSIS.md)
 - [Creative Knowledge Base](docs/CREATIVE_KNOWLEDGE_BASE.md)
+- [Typography engine](docs/TYPOGRAPHY_ENGINE.md)
 
 ## Known limitations
 
-- The production Reel-generation pipeline is not implemented; Phase 4 currently covers typography only.
+- Phase 4 provides local multilingual typography overlays. Phase 5 is implementing the static and optional animated photograph renderer; later production pipeline stages remain unimplemented.
 - Gemini was used for Phase 2B semantic analysis; Phase 3 and Phase 4 do not make AI-provider calls.
 - Phase 4 uses a local browser and local font assets; provider API keys are not required for typography.
+- Phase 4 commands include `reel typography fonts`, `presets`, `knowledge`, `render`, `validate`, `render-spec`, `gallery`, `refinement-gallery`, `final-gallery` and `benchmark`.
+- Phase 5 commands are documented in [Static background renderer](docs/STATIC_BACKGROUND_RENDERER.md).

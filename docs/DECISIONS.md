@@ -40,6 +40,25 @@
   broad population preference. Current reference data has no manually entered annotations; schema retains support for
   future human corrections.
 
+## ADR-016: Phase 4 uses installed Edge and a small redistributable local font library
+
+- Status: Accepted; Phase 4 was approved and checkpointed on 2026-12-16.
+- Use Playwright's sync API with the installed Edge stable channel, rather than downloading a second browser. Keep the
+  typed typography spec independent from HTML, escape all text and embed only locally bundled fonts in browser documents.
+- Bundle five Google Fonts families under their SIL Open Font License 1.1 texts, recording file hashes, source URLs and
+  revisions. Keep optional Windows system fallbacks referenced by name without copying their files.
+- Measure browser layout and shape actual text before producing exact-size transparent RGBA PNG overlays. Fail validation
+  for overflow or unsupported character coverage, and report safe-area violations for human correction.
+- Treat requested font size as the upper bound in shrink-to-fit mode; fixed mode honors it exactly and grow mode is
+  explicit opt-in. Include normalized custom placement, block italic style and independently styled multi-block layouts.
+- Query Phase 3 aggregates read-only as evidence; do not copy reference wording or impose deterministic emotion-to-font
+  templates. Keep all sample outputs, private crops, previews, reports and benchmark artifacts Git-ignored. The final
+  visual review contained 24 compositions and passed layout validation; 113 tests passed.
+- Rationale: Reuse the ARM64 Edge/Playwright proof, support Hindi shaping without network access and keep design evidence
+  traceable while preserving the local-first architecture.
+- Limits: Mobile readability and Hindi orthographic quality still require human judgment beyond browser layout and cmap
+  validation. Reference photographs used for review are not production-licensed assets.
+
 ## ADR-001: Standard src-layout package
 
 - Status: Accepted

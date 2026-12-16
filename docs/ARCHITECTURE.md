@@ -61,6 +61,7 @@ ignored `data/`. No provider or network access is used by Phase 3.
 - `knowledge`: private normalized term aggregates, explainable profiles, relationship evidence and local retrieval
 (Phase 3 completed and approved).
 - `rendering`: typography and still/moving visual rendering.
+- `typography`: structured typography specs, local font coverage, Edge text measurement, PNG overlays, visual samples and benchmarks (Phase 4 completed and approved).
 - `creativity`: multilingual and creative-direction intelligence.
 - `media`: authorized media discovery and processing.
 - `trends`: permitted internet research and trend memory.
@@ -77,10 +78,9 @@ Temporary intermediates remain in `cache/`; final assets remain in `output/`.
 
 ## Dependency relationships
 
-Phase 1 remains usable when optional components are absent. Feasibility tests verified Python Playwright with the installed
-ARM64 Edge browser, plus Pillow and NumPy on ARM64. FFmpeg currently runs as an x64 binary under Windows emulation.
-Future modules will declare dependencies in their own phases; do not add these experiments to runtime dependencies.
-Phase 2B semantic HTTP adapters use the Python standard library and add no runtime dependencies.
+Phase 1 remains usable when optional components are absent. Phase 4 declares Playwright in the project runtime for the
+authorized local typography feature. FFmpeg currently runs as an x64 binary under Windows emulation. Phase 2B semantic
+HTTP adapters use the Python standard library and add no provider SDK runtime dependency.
 
 ## Local-first and resource strategy
 
@@ -91,6 +91,20 @@ configuration-driven.
 Use the tested CPU-based `libx264` path as the baseline. Do not assume Qualcomm GPU acceleration from encoder/filter listings.
 For typography, the tested approach is Playwright with an existing ARM64 Edge browser and local fonts; avoid installing a
 separate browser until an explicit need is established.
+
+Phase 4 uses the Playwright Python sync API and installed Edge stable channel (`msedge`). It embeds checked local OFL font
+assets into each isolated page, performs script-aware browser shaping and measures the real laid-out text before writing
+transparent RGBA PNG overlays. The new runtime dependency is Playwright constrained to the verified 1.66 ARM64-compatible
+release range; no Chromium download is required. Samples, reports and outputs remain in ignored local report storage.
+The font catalog is bundled with its OFL texts, upstream source revisions and SHA-256 hashes. The Phase 3 knowledge layer
+is read-only and returns aggregate support/provenance metadata; no reference-derived text or media enters render output.
+
+Phase 5 is active. Its planned local rendering pipeline separates image preparation/cropping, optional photo processing,
+background frame generation, Phase 4 overlay composition, FFmpeg encoding, cover generation and FFprobe validation.
+Static or optional animated background frames will remain independent of typography so text can stay stationary while a
+photograph moves. Source images must remain unchanged; user-supplied crop, focal-point and protected-region instructions
+must be distinguished from simple heuristic suggestions. No semantic subject detector or automatic background-aware text
+placement is in scope.
 
 ## Failure handling
 
