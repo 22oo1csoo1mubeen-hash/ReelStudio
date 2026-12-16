@@ -5,8 +5,9 @@ The project is delivered in 7 stages and 25 phases.
 Phase 1 was completed and approved before the remaining Phase 0 feasibility work. Phase 0 and Phase 1 are completed and
 approved. Phase 2A Reference Collection and Technical Analysis and corrective subphase 2B Automated Semantic Reference
 Analysis and Phase 3 Creative Knowledge Base are completed and approved. Phase 4 Premium Typography Engine was approved
-on 2026-12-16. Stage 1 Foundation is 100% complete; Stage 2 Premium Video Rendering is 20% complete. Overall project
-progress is 5 of 25 phases completed (20%). Phase 2B does not alter the seven-stage, 25-phase roadmap.
+on 2026-12-16 and Phase 5 Static Background Renderer on 2026-12-17. Stage 1 Foundation is 100% complete; Stage 2
+Premium Video Rendering is 40% complete. Overall project progress is 6 of 25 phases completed (24%). Phase 2B does not
+alter the seven-stage, 25-phase roadmap.
 
 ## Stage 1 — Project Foundation
 
@@ -60,14 +61,20 @@ progress is 5 of 25 phases completed (20%). Phase 2B does not alter the seven-st
   transparent overlays; final 24-composition gallery with 24/24 valid layouts; 113 passing tests; Ruff and Git diff
   checks passed; reported additional expenditure is $0.
 
-### Phase 5: Static background renderer (active; owner-authorized 2026-12-16)
+### Phase 5: Static background renderer (completed and approved 2026-12-17)
 - Objective: Produce complete 9:16 Reels from manually supplied photographs, with genuinely static mode and optional
   subtle photograph-only motion, while preserving stationary Phase 4 typography.
 - Deliverables: Validated image preparation/cropping, configurable photographic processing, FFmpeg encoding, cover
   generation, CLI integration and private actual-video evaluation gallery.
+- Implementation evidence: local renderer, validated 1080x1920 MP4 output, controls for crop/focal point/protected regions,
+  optional grade/effects and photo-only motion, stationary Phase 4 overlay, covers and FFmpeg/FFprobe validation.
+- Owner-reviewed creative evidence: 15 distinct Pexels-listed-free photographs, each used once in the primary gallery;
+  nine static and six subtly animated clips; 15/15 videos and typography overlays validated; exact and near-duplicate
+  checks passed under the documented threshold. The private gallery is an internal benchmark, not a bundled stock library.
 - Dependencies: Existing Pillow, NumPy, Playwright/Edge and FFmpeg/FFprobe; no new service or model is authorized.
 - Acceptance: Actual 1080×1920 MP4 outputs, static and optional motion validation, multilingual typography integration,
-  cover images, visual review, full regression tests, measured performance and owner approval. Phase 6 remains inactive.
+  cover images, visual review, full regression tests, measured performance and owner approval — completed. The project
+  owner approved Phase 5 on 2026-12-17. Phase 6 remains next and inactive until explicitly authorized.
 
 ### Phase 6: Moving background renderer
 - Objective: Support subtle animation and footage.

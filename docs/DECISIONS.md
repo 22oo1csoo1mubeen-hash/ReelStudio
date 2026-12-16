@@ -147,3 +147,18 @@
 - Alternatives: Require OCR for every reference or upload references to a hosted model.
 - Unresolved: Evaluate only if Phase 2 analysis needs demonstrate measurable value; any installation or reference
   sharing follows the Human-Assistance Protocol.
+
+## ADR-017: Stream photo frames to FFmpeg and composite approved typography last
+
+- Status: Accepted and implemented; Phase 5 was visually approved by the owner on 2026-12-17.
+- Decision: Prepare each still photograph once, generate one background frame at a time, composite the existing
+  transparent Phase 4 overlay after any photo-only motion, and stream RGB frames to the existing CPU `libx264`
+  encoder. Validate the resulting MP4 and decoded frames before publishing outputs.
+- Rationale: This preserves static photos when requested, keeps typography stationary during optional motion, avoids
+  intermediate frame files, and uses only installed local dependencies.
+- Alternatives: Render typography into the moving image first, materialize every full-resolution frame, or require an
+  unverified hardware encoder.
+- Limits: A previous machine-specific Python-plus-FFmpeg working-set sample was approximately 390 MiB at 75-ms polling
+  and may miss short peaks. The approved gallery's Pexels evaluation assets and provenance remain local and Git-ignored;
+  they are not a bundled stock library. Automatic subject detection and background-aware text placement remain out of
+  scope. Moving-footage rendering remains in Phase 6.

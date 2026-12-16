@@ -73,6 +73,17 @@ Tesseract, AI SDKs and local model weights were not installed for Phase 4.
 - FFmpeg is the installed x64 full build running under Windows x64 emulation. It provides the CPU `libx264` encoder;
   rendering runs sequentially and uses raw frame pipes to bound intermediate storage.
 - Phase 5 evaluation outputs must remain private and Git-ignored. Private reference crops are not production assets.
+- The approved creative review contains 15 distinct Pexels evaluation photos, 15 validated overlays and 15 validated
+  videos (nine static, six subtly animated) at 1080x1920, five seconds and 24 fps. Photographers, source pages, listed
+  and downloaded dimensions, SHA-256 hashes and the Pexels license URL are recorded in its ignored local provenance
+  manifest. Do not commit these photos, reports or generated media, or publish them as a ReelStudio stock library.
+- Phase 5 validated 12 full-resolution 1080x1920 H.264 samples at 24 fps/four seconds in 54.417 seconds total
+  (four-second clips; mean encode time 3.191 seconds). The 12 videos total 2,127,146 bytes; the final gallery is
+  4,317,181 bytes. One raw RGB frame is 6,220,800 bytes (~5.93 MiB); this is the explicit frame buffer size, not
+  total peak memory. Separate 75-ms PowerShell working-set sampling measured approximately 389.9 MiB for a static and
+  390.1 MiB for an animated Python+FFmpeg render; this may miss short peaks and is machine-specific.
+- FFmpeg 9.1 `libx264`, `veryfast`, CRF 19, `yuv420p`, BT.709 metadata, no audio, fast-start MP4. Use sequential CPU
+  rendering. No encoder or hardware acceleration beyond the verified CPU path is claimed.
 
 ## Reproducible setup
 

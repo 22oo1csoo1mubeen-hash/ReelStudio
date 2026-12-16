@@ -4,12 +4,13 @@ ReelStudio is a local-first Python system planned to generate premium, original 
 Phase 0 — Environment and Feasibility Analysis, Phase 1 — Project Initialization and Phase 2 — Reference Collection and
 Analysis are completed and approved. Phase 2A technical analysis and Phase 2B Gemini semantic analysis are completed
 and approved. Phase 3 — Creative Knowledge Base and Phase 4 — Premium Typography Engine are completed and approved.
-Phase 5 — Static Background Renderer is active. Overall progress is 5 of 25 phases completed (20%); Stage 1 Foundation
-is 100% complete and Stage 2 Premium Video Rendering is 20% complete. The collection
+Phase 5 — Static Background Renderer is completed and approved. Overall progress is 6 of 25 phases completed (24%);
+Stage 1 Foundation is 100% complete and Stage 2 Premium Video Rendering is 40% complete. Phase 6 is next and has not
+started. The collection
 contains 121 files (50 image files, one an exact duplicate, and 71 videos) and 120 unique
 references (49 images and 71 videos), with 100% technical and semantic coverage, 1,418 observations and 184 creative
-relationships. Reported financial expenditure through Phase 3 is $0. Production video rendering and generation remain
-unimplemented.
+relationships. Reported financial expenditure through Phase 3 is $0. Autonomous content and full production pipeline
+generation remain unimplemented.
 
 ## Requirements
 
@@ -69,8 +70,9 @@ Documentation:
 
 ## Known limitations
 
-- Phase 4 provides local multilingual typography overlays. Phase 5 is implementing the static and optional animated photograph renderer; later production pipeline stages remain unimplemented.
+- Phase 4 provides local multilingual typography overlays. Phase 5 provides validated static and optionally animated photo-based Reels; its 15-source private creative-review gallery is approved as an internal visual benchmark. Later production pipeline stages remain unimplemented.
 - Gemini was used for Phase 2B semantic analysis; Phase 3 and Phase 4 do not make AI-provider calls.
 - Phase 4 uses a local browser and local font assets; provider API keys are not required for typography.
 - Phase 4 commands include `reel typography fonts`, `presets`, `knowledge`, `render`, `validate`, `render-spec`, `gallery`, `refinement-gallery`, `final-gallery` and `benchmark`.
 - Phase 5 commands are documented in [Static background renderer](docs/STATIC_BACKGROUND_RENDERER.md).
+- The earlier 12-clip internal renderer integration gallery and approved 15-source creative benchmark are under `references/reports/static-renderer-gallery/`; both are local and Git-ignored. The evaluation photographs are not bundled as a stock library.

@@ -62,6 +62,13 @@ def test_references_help() -> None:
     assert "inspect" in result.output
 
 
+def test_static_help_lists_quality_gallery_command() -> None:
+    result = runner.invoke(app, ["static", "--help"])
+
+    assert result.exit_code == 0
+    assert "quality-gallery" in result.output
+
+
 def test_references_scan_and_list_empty_library(tmp_path: Path, monkeypatch) -> None:
     (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
     monkeypatch.chdir(tmp_path)

@@ -1,9 +1,11 @@
 # ReelStudio Project
 
-Phases 0–4 are completed and approved. Stage 1 Foundation is 100% complete; Stage 2 Premium Video Rendering is 20%
-complete; 5 of 25 phases are complete (20%). Phase 5, Static Background Renderer, is active under explicit owner
-authorization. The Creative Knowledge Base's
-implementation and privacy boundaries are documented in [`CREATIVE_KNOWLEDGE_BASE.md`](CREATIVE_KNOWLEDGE_BASE.md).
+Phases 0–5 are completed and approved. Stage 1 Foundation is 100% complete; Stage 2 Premium Video Rendering is 40%
+complete; 6 of 25 phases are complete (24%). Phase 5, Static Background Renderer, was approved by the owner on
+2026-12-17 after review of the 15-source creative gallery and is checkpointed on `main`. Phase 6, Moving Background
+Renderer, is next and has not started. Phase 5 implementation and operating limits are documented in
+[`STATIC_BACKGROUND_RENDERER.md`](STATIC_BACKGROUND_RENDERER.md). The Creative Knowledge Base's implementation and
+privacy boundaries are documented in [`CREATIVE_KNOWLEDGE_BASE.md`](CREATIVE_KNOWLEDGE_BASE.md).
 
 ## Vision
 
@@ -37,7 +39,7 @@ them. ReelStudio will not publish to Instagram or attach music automatically.
 
 ## Scope and exclusions
 
-The project advances only within the explicitly active roadmap phase. Phase 4 implements approved typography overlays.
+The project advances only within the explicitly authorized roadmap phase. Phase 4 implements approved typography overlays.
 Phase 5 implements local rendering from manually supplied photographs with optional photo-only motion; moving-footage
 rendering, automatic media discovery, background-aware creative selection, AI content generation, trend research, music
 recommendation, scheduling and ranking remain in their later phases.

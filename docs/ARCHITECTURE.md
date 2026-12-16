@@ -99,12 +99,16 @@ release range; no Chromium download is required. Samples, reports and outputs re
 The font catalog is bundled with its OFL texts, upstream source revisions and SHA-256 hashes. The Phase 3 knowledge layer
 is read-only and returns aggregate support/provenance metadata; no reference-derived text or media enters render output.
 
-Phase 5 is active. Its planned local rendering pipeline separates image preparation/cropping, optional photo processing,
-background frame generation, Phase 4 overlay composition, FFmpeg encoding, cover generation and FFprobe validation.
-Static or optional animated background frames will remain independent of typography so text can stay stationary while a
-photograph moves. Source images must remain unchanged; user-supplied crop, focal-point and protected-region instructions
-must be distinguished from simple heuristic suggestions. No semantic subject detector or automatic background-aware text
-placement is in scope.
+Phase 5 implements a local photo pipeline in `rendering`: validated JSON/Python specs, Pillow/NumPy image preparation,
+EXIF and ICC handling, center/anchor/focal/explicit crops, supplied protected regions, optional grade/effects, static or
+bounded photo-only frame motion, fixed RGBA overlay composition, a sequential RGB pipe to FFmpeg `libx264`, cover
+generation and full FFprobe/decode validation. The modules separate specs, image handling, tools, rendering, validation,
+read-only generalized knowledge retrieval and private gallery generation. Source images remain unchanged. User-supplied
+focal/protected-region instructions are explicit data; no semantic subject detector, inferred focal point, automatic
+asset search or Phase 7 background-aware placement is implemented. The approved private creative gallery contains 15
+distinct licensed evaluation sources, original Phase 4 overlays and a separate technical comparison page. It is a local
+visual benchmark and remains Git-ignored; evaluation photos are not bundled as a stock library. Phase 5 was approved on
+2026-12-17. Moving-footage rendering remains Phase 6 and has not started.
 
 ## Failure handling
 

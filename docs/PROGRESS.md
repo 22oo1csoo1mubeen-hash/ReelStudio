@@ -1,8 +1,8 @@
 # ReelStudio Progress
 
-## Current phase: Phase 5 - Static Background Renderer (active); Phases 0-4 completed and approved
+## Current phase: Phase 6 - Moving Background Renderer (next; not started); Phases 0-5 completed and approved
 
-Stage 1 Foundation: 100% complete. Stage 2 Premium Video Rendering: 20% complete. Overall: 5 of 25 phases (20%).
+Stage 1 Foundation: 100% complete. Stage 2 Premium Video Rendering: 40% complete. Overall: 6 of 25 phases (24%).
 
 Phase 2A — Reference Collection and Technical Analysis (completed and approved)
 Phase 2B — Automated Semantic Reference Analysis (completed and approved)
@@ -114,8 +114,8 @@ model is used.
   was reported for Phase 3.
 - Private local outputs: `references/reports/creative-knowledge.html` and
   `references/reports/phase3-validation-report.json`. The database and both reports are Git-ignored.
-- The project owner reviewed and approved Phase 3 on 2026-12-14. Phase 4 was approved on 2026-12-16. Stage 1
-  Foundation is 100% complete; Stage 2 is 20% complete; 5 of 25 phases are complete (20%). Phase 5 is active.
+- The project owner reviewed and approved Phase 3 on 2026-12-14 and Phase 4 on 2026-12-16. This Phase 3 checkpoint
+  recorded Stage 2 at 20% and Phase 5 as active; the current overall status is recorded at the top of this document.
 
 ### Phase 3 Git checkpoint
 
@@ -242,10 +242,70 @@ three attempts with 2/4-second exponential waits; reference requests are sequent
 verification run: `74 passed`; Ruff lint, format and `git diff --check` passed.
 
 Current handover: root `AGENTS.md` establishes persistent Codex instructions and `.github/copilot-instructions.md` points
-to it. Phase 4 has a separate approved checkpoint; Phase 5 changes remain uncommitted pending final visual approval.
+to it. Phase 4 has a separate approved checkpoint. Phase 5 received owner approval on 2026-12-17 and is checkpointed;
+Phase 6 is next but has not started and requires explicit authorization.
+
+## Phase 5 implementation record (owner approved 2026-12-17)
+
+- Added `src/reelstudio/rendering` modules for validated render specifications, safe image handling, crop and protected
+  region logic, optional photo grading/effects, explicit static or photo-only motion modes, sequential FFmpeg encoding,
+  covers, technical validation, read-only Phase 3 evidence summaries and gallery generation. No dependency or AI call was
+  added.
+- The `reel static` CLI provides inspect, knowledge, render, validate, gallery and benchmark commands. The render JSON
+  uses 1080x1920, five seconds and 30 fps by default. The internal evaluation gallery uses four-second, 24 fps clips.
+- Generated 12 actual silent 1080x1920 H.264 MP4s under the ignored
+  `references/reports/static-renderer-gallery/final-review/` directory. Six are static; six use zoom-in, zoom-out,
+  horizontal pan, vertical pan or combined zoom-pan. Same-photo/same-overlay pairs show static and motion. The set uses
+  six distinct private text-free reference crops paired with varied approved Phase 4 overlays. All 12 passed FFprobe
+  stream checks, full decode, frame-count and static/motion validation. A cover, JSON render spec and render metadata exist
+  for each sample; an HTML player gallery and contact sheet are included.
+- The contact sheet was visually reviewed. The text remains composited as a stationary layer; backgrounds contain no
+  source text. Several available reference crops are visibly soft and only six distinct clean photo crops are available.
+  The photos are for local internal evaluation only and are not production-licensed assets. Do not infer production
+  aesthetic readiness from this constrained asset set.
+- Final gallery encode run: 54.417 seconds for 12 clips; mean encoder time 3.191 seconds; combined video size
+  2,127,146 bytes; mean 177,262 bytes. Final gallery directory: 4,317,181 bytes. The configured raw RGB frame is
+  6,220,800 bytes (~5.93 MiB). Separate 75-ms PowerShell working-set sampling of the renderer and its FFmpeg child
+  measured 389.9 MiB static and 390.1 MiB animated; this approximate sampling may miss shorter peaks. FFmpeg 9.1
+  `libx264`, `veryfast`, CRF 19; no audio.
+- Synthetic renderer tests: 12 passed at the initial implementation checkpoint, including actual FFmpeg static and
+  animated MP4 renders, full decode, EXIF, alpha compositing, aspect ratios, crop constraints, optional effects, static
+  behavior, overlay stationarity and output refusal. The full regression suite then passed 125 tests.
+- All generated videos, covers, specs, metadata, reports and private source crops are ignored by Git. No paid service,
+  new dependency, media download or provider request was used; reported additional expenditure is $0.
+
+### Final creative background refinement (2026-12-17; owner approved)
+
+- After the owner found the technical quality gallery too wallpaper-like and repetitive, created the private
+  `references/reports/static-renderer-gallery/creative-review/` gallery with 15 distinct Pexels-listed-free photographs.
+  The sources show friendship, companionship, home life, study, transit, flight, solitude and ordinary city scenes;
+  each is used once in the primary gallery. Pexels photographer, listing page, listed and downloaded dimensions,
+  license URL, byte size and SHA-256 are recorded locally.
+- A representative local inspection of the Phase 2 reference frames and Phase 3 snapshot found recurring transit/window
+  viewpoints, partial or distant people, available light and ordinary environments. Aggregate evidence is skewed toward
+  melancholy/romance, quote content and serif styling. It is descriptive, sparse in spatial evidence, uncalibrated and
+  not evidence of effectiveness. The 15-photo selection broadens the test rather than treating the profile as a rule.
+- Focused public context is recorded in the ignored gallery's `research-notes.md`: a Meta-commissioned India survey
+  reports Reels formats such as POV and memes, creator interviews describe candid/POV/behind-the-scenes approaches, and
+  a public friendship-Reels index shows vlog/skit/one-shot examples. These sources do not support calling the selected
+  backgrounds a current trend.
+- Rendered 15 original-placeholder overlays and playable MP4s at 1080x1920, five seconds, 24 fps, x264 CRF 19. Nine
+  clips are static and six use a subtle 1.04x zoom. All 15 videos passed FFprobe/full decode validation, all typography
+  layers passed shaping/overflow/safe-area checks, and all crops met a 1.0 source-pixels-per-output-pixel minimum. Source
+  SHA-256 hashes are unique; pairwise 64x64 grayscale thumbnail distance minimum is 0.13337 (threshold 0.06), followed
+  by manual inspection of both source and rendered contact sheets. No renderer implementation changes were needed.
+- The review includes background-only crops and a separate technical comparison page. Source assets and reports remain
+  Git-ignored. Additional financial expenditure: $0; no AI requests, new dependencies or model downloads.
+- The project owner reviewed and explicitly approved the final creative gallery on 2026-12-17. It supersedes the earlier
+  integration gallery as the Phase 5 visual acceptance deliverable. Phase 5 is complete; Phase 6 has not started.
+- Final verification before checkpoint: full regression suite 128 passed; `ruff check .` passed; `ruff format --check .`
+  passed (75 files already formatted); `git diff --check` passed. `git check-ignore` confirmed `.env.local`, creative
+  review HTML, Pexels provenance and rendered media remain excluded. No private evaluation asset is staged.
+- Phase 5 added no dependencies, made no AI requests and used no paid service; additional financial expenditure is $0.
+  Pexels source pages and license details stay in the ignored local provenance manifest. Do not publish the evaluation
+  photos as a ReelStudio stock library.
 
 ## Current phase boundary
 
-Phase 4 - Premium Typography Engine is completed and approved. Phase 5 - Static Background Renderer is active under
-explicit owner authorization. Phase 5 remains incomplete until the actual photo-based Reels are validated and approved.
-Do not begin Phase 6 without explicit owner approval.
+Phases 4 - Premium Typography Engine and 5 - Static Background Renderer are completed and approved. Phase 6 - Moving
+Background Renderer is next and has not started. Do not begin Phase 6 without explicit owner authorization.

@@ -48,6 +48,14 @@ from reelstudio.references.semantic_service import (
 from reelstudio.references.service import get_reference as get_reference_record
 from reelstudio.references.service import list_references as list_reference_records
 from reelstudio.references.service import scan_references
+from reelstudio.rendering.engine import PhotoReelRenderer, ReelRenderError
+from reelstudio.rendering.gallery import run_gallery as run_static_gallery
+from reelstudio.rendering.images import ImagePreparationError, inspect_photo
+from reelstudio.rendering.knowledge import background_guidance
+from reelstudio.rendering.quality_refinement import run_quality_refinement
+from reelstudio.rendering.spec import ReelRenderSpec, RenderingSpecError
+from reelstudio.rendering.tools import MediaToolError, resolve_media_tools
+from reelstudio.rendering.validation import VideoValidationError, validate_video
 from reelstudio.typography.fonts import FontCatalog, FontLibraryError
 from reelstudio.typography.gallery import (
     run_benchmark,
@@ -71,9 +79,13 @@ knowledge_app = typer.Typer(
 typography_app = typer.Typer(
     no_args_is_help=True, help="Design and render local multilingual text overlays"
 )
+static_app = typer.Typer(
+    no_args_is_help=True, help="Render Reels from manually supplied photographs"
+)
 app.add_typer(reference_app, name="references")
 app.add_typer(knowledge_app, name="knowledge")
 app.add_typer(typography_app, name="typography")
+app.add_typer(static_app, name="static")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -98,6 +110,21 @@ _TYPOGRAPHY_REFINEMENT_OUTPUT_OPTION = typer.Option(
 )
 _TYPOGRAPHY_FINAL_OUTPUT_OPTION = typer.Option(
     None, "--output", help="Private final gallery output directory."
+)
+_STATIC_SPEC_ARGUMENT = typer.Argument(..., exists=True, dir_okay=False)
+_STATIC_INSPECT_ARGUMENT = typer.Argument(..., exists=True, dir_okay=False)
+_STATIC_GALLERY_OUTPUT_OPTION = typer.Option(
+    None, "--output", help="Private gallery output directory."
+)
+_STATIC_QUALITY_GALLERY_OUTPUT_OPTION = typer.Option(
+    None, "--output", help="Private quality-refinement output directory."
+)
+_STATIC_BENCHMARK_GALLERY_OPTION = typer.Option(
+    ...,
+    "--gallery",
+    exists=True,
+    file_okay=False,
+    help="Completed local evaluation gallery directory.",
 )
 
 
@@ -389,6 +416,118 @@ def typography_benchmark(
     typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
     if not result["valid"]:
         raise typer.Exit(code=1)
+
+
+def _static_spec(path: Path) -> ReelRenderSpec:
+    spec = ReelRenderSpec.from_json(path.read_text(encoding="utf-8"))
+    base = path.resolve().parent
+    source = spec.source if spec.source.is_absolute() else base / spec.source
+    output = spec.output if spec.output.is_absolute() else base / spec.output
+    overlay = spec.overlay
+    if overlay is not None and not overlay.is_absolute():
+        overlay = base / overlay
+    return ReelRenderSpec(
+        **{**spec.__dict__, "source": source, "output": output, "overlay": overlay}
+    )
+
+
+@static_app.command("inspect")
+def static_inspect(source: Path = _STATIC_INSPECT_ARGUMENT) -> None:
+    """Inspect a JPEG, PNG or WebP photograph without changing it."""
+    try:
+        metadata = inspect_photo(source)
+    except ImagePreparationError as exc:
+        typer.echo(f"Could not inspect photograph: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(metadata.__dict__, ensure_ascii=False, indent=2))
+
+
+@static_app.command("knowledge")
+def static_knowledge(limit: int = typer.Option(60, min=1, max=200)) -> None:
+    """Read generalized local background, aesthetic, composition and motion evidence."""
+    try:
+        result = background_guidance(find_project_root(), limit=limit)
+    except (OSError, sqlite3.Error) as exc:
+        typer.echo(f"Could not read background guidance: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@static_app.command("render")
+def static_render(spec_file: Path = _STATIC_SPEC_ARGUMENT) -> None:
+    """Render an MP4 from a structured local photo-and-typography specification."""
+    try:
+        result = PhotoReelRenderer().render(_static_spec(spec_file))
+    except (OSError, RenderingSpecError, ReelRenderError, MediaToolError) as exc:
+        typer.echo(f"Could not render photograph Reel: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@static_app.command("validate")
+def static_validate(spec_file: Path = _STATIC_SPEC_ARGUMENT) -> None:
+    """Probe and decode a rendered MP4; compare frames for static or animated behavior."""
+    try:
+        spec = _static_spec(spec_file)
+        result = validate_video(spec.output, spec, resolve_media_tools())
+    except (OSError, RenderingSpecError, MediaToolError, VideoValidationError) as exc:
+        typer.echo(f"Video validation failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@static_app.command("gallery")
+def static_gallery(output: Path | None = _STATIC_GALLERY_OUTPUT_OPTION) -> None:
+    """Encode 12 private local evaluation Reels and build a playable review gallery."""
+    try:
+        result = run_static_gallery(find_project_root(), output)
+    except (OSError, ValueError, ReelRenderError, MediaToolError) as exc:
+        typer.echo(f"Could not build photograph Reel gallery: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    typer.echo(f"Playable local gallery: {Path(result['output']) / 'index.html'}")
+    if result["valid_count"] != result["sample_count"]:
+        raise typer.Exit(code=1)
+
+
+@static_app.command("quality-gallery")
+def static_quality_gallery(output: Path | None = _STATIC_QUALITY_GALLERY_OUTPUT_OPTION) -> None:
+    """Render licensed photographs and compare source, crop, motion and encoding quality."""
+    try:
+        result = run_quality_refinement(find_project_root(), output)
+    except (OSError, ValueError, ReelRenderError, MediaToolError) as exc:
+        typer.echo(f"Could not build photo quality gallery: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    typer.echo(f"Playable local gallery: {Path(result['output']) / 'index.html'}")
+    if result["valid_count"] != result["sample_count"]:
+        raise typer.Exit(code=1)
+
+
+@static_app.command("benchmark")
+def static_benchmark(gallery: Path = _STATIC_BENCHMARK_GALLERY_OPTION) -> None:
+    """Summarize measured video size and encode throughput from an actual local gallery."""
+    summary_file = gallery / "gallery.json"
+    try:
+        report = json.loads(summary_file.read_text(encoding="utf-8"))
+        samples = report["samples"]
+        result = {
+            "sample_count": len(samples),
+            "total_elapsed_seconds": report["elapsed_seconds"],
+            "total_video_bytes": sum(item["validation"]["file_size_bytes"] for item in samples),
+            "mean_encode_seconds": round(
+                sum(item["measurements"]["encode_seconds"] for item in samples) / len(samples), 3
+            ),
+            "mean_video_bytes": round(
+                sum(item["validation"]["file_size_bytes"] for item in samples) / len(samples)
+            ),
+            "encoder_presets": sorted({item["measurements"]["encoder_preset"] for item in samples}),
+            "source_use": report["source_use"],
+        }
+    except (OSError, KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
+        typer.echo(f"Could not read actual gallery measurements: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 @reference_app.command("scan")

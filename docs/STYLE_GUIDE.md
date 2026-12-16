@@ -29,6 +29,11 @@ ReelStudio targets premium, cinematic Instagram aesthetics rather than generic A
 - Static backgrounds are valid when stronger than motion.
 - In Phase 5, keep photo movement explicitly requested and independent from the stationary typography layer. Preserve an
   effect-free, genuinely static mode; colour and photographic effects remain optional.
+- Reuse the actual Phase 4 transparent overlay unchanged during photo rendering. Review readability on the rendered
+  photograph as well as in the typography-only preview; never treat a private reference crop as a production background.
+- The approved creative evaluation gallery includes varied everyday and atmospheric scenes, both static and subtly
+  animated. Use it as a renderer benchmark, not as evidence that a future production asset is licensed, compositionally
+  suitable or sufficiently sharp for a particular Reel.
 
 ## Rejection criteria
 
