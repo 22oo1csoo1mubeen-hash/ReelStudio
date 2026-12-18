@@ -34,6 +34,14 @@ ReelStudio targets premium, cinematic Instagram aesthetics rather than generic A
 - The approved creative evaluation gallery includes varied everyday and atmospheric scenes, both static and subtly
   animated. Use it as a renderer benchmark, not as evidence that a future production asset is licensed, compositionally
   suitable or sufficiently sharp for a particular Reel.
+- For Phase 6, preserve authentic motion at the selected playback speed. Use natural-speed footage by default; slowing,
+  speeding up, looping and grading are explicit instructions. A hard-cut loop is not automatically seamless. Check crop
+  and protected regions across the whole moving segment during visual review; fixed cropping is not subject tracking.
+- Moving-video evaluation sources require recorded license provenance and remain private. Use technical source-quality
+  warnings to avoid unnecessary upscaling, but distinguish real source limitations from intentional atmospheric softness.
+- In Phase 7, treat background measurements and reference-derived patterns as uncertain soft guidance. Generate multiple
+  feasible layouts, preserve explicit caller choices, protect known regions, and retain centered or effect-free layouts
+  when suitable. Do not present edge density or brightness heuristics as semantic subject recognition.
 
 ## Rejection criteria
 

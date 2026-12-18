@@ -23,9 +23,10 @@ implementation is checkpointed separately. Phase 4 — Premium Typography Engine
 remain in ignored local reports.
 
 Stage 1 Foundation (Phases 0–3) is complete and approved. Phase 4 — Premium Typography Engine was approved on
-2026-12-16. Phase 5 — Static Background Renderer was approved on 2026-12-17 after review of its final creative gallery
-and is checkpointed on `main`. Stage 2 Premium Video Rendering is 40% complete; overall progress is 6 of 25 phases
-(24%). Phase 6 — Moving Background Renderer is next and has not started. Do not begin it without explicit authorization.
+2026-12-16. Phase 5 — Static Background Renderer was approved on 2026-12-17 and is checkpointed on `main`. Phase 6 —
+Moving Background Renderer was approved on 2026-12-18 after review of its 15-Reel gallery and is being checkpointed
+separately. Stage 2 Premium Video Rendering is 60% complete; overall progress is 7 of 25 phases (28%). Phase 7 —
+Intelligent Visual Composition is explicitly authorized and active. Do not begin Phase 8 without explicit authorization.
 
 Phase 4 uses `src/reelstudio/typography`, installed local Edge, Playwright, and five OFL-licensed font families with
 retained notices and provenance. Verified features include English, Hindi, Hinglish and mixed scripts, explicit
@@ -41,8 +42,9 @@ stationary independent layer. The implementation also has a private 15-source cr
 `references/reports/static-renderer-gallery/creative-review/`, containing unique licensed evaluation photos, varied
 everyday scenes, original Phase 4 text overlays, background-only previews and separate technical comparisons. All 15
 videos and typography overlays passed their render/decode/safe-area checks without crop upscaling; the owner approved the
-gallery on 2026-12-17. Rerun current regression, Ruff and formatting checks after any changes. Do not begin Phase 6
-without explicit authorization.
+gallery on 2026-12-17. Phase 6 was approved on 2026-12-18 after its 15-Reel gallery review; evaluation media and reports
+remain ignored. Rerun regression, Ruff and formatting after changes. Phase 7 composition is authorized; checkpoint Phase
+6 separately and do not commit or push Phase 7 before visual approval.
 
 ## Architecture and constraints
 
@@ -88,7 +90,7 @@ Wait for confirmation before dependent work. Continue independent work. Do not r
 
 ## Phase 3 boundary
 
-Phase 3 is the persistent, extensible, queryable Creative Knowledge Base: generalized profiles, relationships, retrieval, incremental learning, evidence, confidence and local reporting. It depends on meaningful Phase 2 observations, not merely resolution, duration, brightness or colour statistics. Phase 3 was approved and checkpointed on 2026-12-14. Phases 4 and 5 are completed, approved and checkpointed. Keep all actual reference-derived records private. Phase 6 is next but not started; wait for explicit approval.
+Phase 3 is the persistent, extensible, queryable Creative Knowledge Base: generalized profiles, relationships, retrieval, incremental learning, evidence, confidence and local reporting. It depends on meaningful Phase 2 observations, not merely resolution, duration, brightness or colour statistics. Phase 3 was approved and checkpointed on 2026-12-14. Phases 4 and 5 are completed, approved and checkpointed. Keep all actual reference-derived records private. Phase 6 is completed, approved and checkpointed. Phase 7 is authorized and active; wait for final visual review before approval. Do not begin Phase 8 without explicit authorization.
 
 Phase 2B is an authorized corrective subphase before Phase 3 and does not alter the seven-stage, 25-phase roadmap. It may add automated semantic analysis for local reference images and representative video frames. Cloud providers must remain opt-in for each run and must never receive private media until the user explicitly approves transmission. Pilot review is a hard gate before processing the full collection. Local models must not be downloaded without the user's approval.
 

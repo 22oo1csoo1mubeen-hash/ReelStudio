@@ -56,6 +56,13 @@ from reelstudio.rendering.quality_refinement import run_quality_refinement
 from reelstudio.rendering.spec import ReelRenderSpec, RenderingSpecError
 from reelstudio.rendering.tools import MediaToolError, resolve_media_tools
 from reelstudio.rendering.validation import VideoValidationError, validate_video
+from reelstudio.rendering.video import (
+    MovingBackgroundRenderer,
+    MovingVideoError,
+    inspect_video,
+)
+from reelstudio.rendering.video_benchmark import run_video_benchmark
+from reelstudio.rendering.video_spec import VideoRenderSpec, VideoRenderSpecError
 from reelstudio.typography.fonts import FontCatalog, FontLibraryError
 from reelstudio.typography.gallery import (
     run_benchmark,
@@ -82,10 +89,14 @@ typography_app = typer.Typer(
 static_app = typer.Typer(
     no_args_is_help=True, help="Render Reels from manually supplied photographs"
 )
+video_app = typer.Typer(
+    no_args_is_help=True, help="Inspect and render Reels from manually supplied video footage"
+)
 app.add_typer(reference_app, name="references")
 app.add_typer(knowledge_app, name="knowledge")
 app.add_typer(typography_app, name="typography")
 app.add_typer(static_app, name="static")
+app.add_typer(video_app, name="video")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -125,6 +136,9 @@ _STATIC_BENCHMARK_GALLERY_OPTION = typer.Option(
     exists=True,
     file_okay=False,
     help="Completed local evaluation gallery directory.",
+)
+_VIDEO_BENCHMARK_OUTPUT_OPTION = typer.Option(
+    None, "--output", help="Private benchmark output directory."
 )
 
 
@@ -429,6 +443,58 @@ def _static_spec(path: Path) -> ReelRenderSpec:
     return ReelRenderSpec(
         **{**spec.__dict__, "source": source, "output": output, "overlay": overlay}
     )
+
+
+def _video_spec(path: Path) -> VideoRenderSpec:
+    spec = VideoRenderSpec.from_json(path.read_text(encoding="utf-8"))
+    base = path.resolve().parent
+    source = spec.source if spec.source.is_absolute() else base / spec.source
+    output = spec.output if spec.output.is_absolute() else base / spec.output
+    overlay = spec.overlay
+    if overlay is not None and not overlay.is_absolute():
+        overlay = base / overlay
+    return VideoRenderSpec(
+        **{**spec.__dict__, "source": source, "output": output, "overlay": overlay}
+    )
+
+
+@video_app.command("inspect")
+def video_inspect(source: Path = _STATIC_INSPECT_ARGUMENT) -> None:
+    """Inspect video streams, display metadata and technical source-quality limits."""
+    try:
+        metadata = inspect_video(source)
+    except (OSError, MovingVideoError, MediaToolError) as exc:
+        typer.echo(f"Could not inspect source video: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(metadata, ensure_ascii=False, indent=2))
+
+
+@video_app.command("render")
+def video_render(spec_file: Path = _STATIC_SPEC_ARGUMENT) -> None:
+    """Render a silent MP4 from moving footage and an optional stationary RGBA overlay."""
+    try:
+        result = MovingBackgroundRenderer().render(_video_spec(spec_file))
+    except (
+        OSError,
+        VideoRenderSpecError,
+        MovingVideoError,
+        MediaToolError,
+        VideoValidationError,
+    ) as exc:
+        typer.echo(f"Could not render moving-background Reel: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@video_app.command("benchmark")
+def video_benchmark(output: Path | None = _VIDEO_BENCHMARK_OUTPUT_OPTION) -> None:
+    """Measure synthetic portrait/landscape, speed, grade and loop render workloads."""
+    try:
+        result = run_video_benchmark(find_project_root(), output)
+    except (OSError, RuntimeError, ValueError) as exc:
+        typer.echo(f"Could not benchmark moving-background renderer: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 @static_app.command("inspect")

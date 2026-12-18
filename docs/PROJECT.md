@@ -1,11 +1,14 @@
 # ReelStudio Project
 
-Phases 0–5 are completed and approved. Stage 1 Foundation is 100% complete; Stage 2 Premium Video Rendering is 40%
-complete; 6 of 25 phases are complete (24%). Phase 5, Static Background Renderer, was approved by the owner on
-2026-12-17 after review of the 15-source creative gallery and is checkpointed on `main`. Phase 6, Moving Background
-Renderer, is next and has not started. Phase 5 implementation and operating limits are documented in
+Phases 0–6 are completed and approved. Stage 1 Foundation is 100% complete; Stage 2 Premium Video Rendering is 60%
+complete; 7 of 25 phases are complete (28%). Phase 5, Static Background Renderer, was approved on 2026-12-17 and is
+checkpointed on `main`. Phase 6, Moving Background Renderer, was approved on 2026-12-18 after review of its 15-Reel
+gallery. Phase 7, Intelligent Visual Composition, is authorized and active. Phase 5 implementation and operating limits are documented in
 [`STATIC_BACKGROUND_RENDERER.md`](STATIC_BACKGROUND_RENDERER.md). The Creative Knowledge Base's implementation and
 privacy boundaries are documented in [`CREATIVE_KNOWLEDGE_BASE.md`](CREATIVE_KNOWLEDGE_BASE.md).
+Phase 6 specifications and current limitations are documented in
+[`MOVING_BACKGROUND_RENDERER.md`](MOVING_BACKGROUND_RENDERER.md). Phase 7 design is documented in
+[`INTELLIGENT_VISUAL_COMPOSITION.md`](INTELLIGENT_VISUAL_COMPOSITION.md).
 
 ## Vision
 

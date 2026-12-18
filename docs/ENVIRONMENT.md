@@ -85,6 +85,22 @@ Tesseract, AI SDKs and local model weights were not installed for Phase 4.
 - FFmpeg 9.1 `libx264`, `veryfast`, CRF 19, `yuv420p`, BT.709 metadata, no audio, fast-start MP4. Use sequential CPU
   rendering. No encoder or hardware acceleration beyond the verified CPU path is claimed.
 
+## Phase 6 moving-video runtime
+
+- Reuses FFmpeg 9.1/FFprobe 9.1 and CPU `libx264`; no new Python dependency or downloaded model is required.
+- `REELSTUDIO_FFMPEG_BIN` can point to the existing WinGet FFmpeg `bin` directory for a process that cannot discover
+  the installation through PATH. The CLI does not modify system PATH.
+- Real integration tests use original synthetic test patterns and validate MP4, MOV, MKV and WebM inputs. Phase 6 actual
+  evaluation footage and its performance/visual review passed; its sources and report remain local-only.
+- The private benchmark uses synthetic portrait/landscape sources at output resolution and an Edge-rendered Phase 4
+  placeholder overlay. Its patterns measure code paths only, not motion or visual quality. Python `tracemalloc` excludes
+  FFmpeg native and Edge browser process memory; no claim about total peak working set is made.
+- HDR PQ/HLG and explicitly tagged non-BT.709 input are rejected rather than tagged as SDR without verified conversion.
+  Missing color metadata is reported as a BT.709 assumption. x264/software encoding remains the
+  supported path; FFmpeg's listed hardware encoders are not evidence of Qualcomm acceleration.
+- Phase 7 reuses installed Pillow/NumPy, Playwright/Edge, SQLite and FFmpeg. No computer-vision model, cloud service or
+  additional dependency is required unless later evidence justifies and the owner authorizes it.
+
 ## Reproducible setup
 
 ```powershell

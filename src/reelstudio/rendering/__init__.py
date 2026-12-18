@@ -1,1 +1,1 @@
-"""Premium video rendering modules (future phase)."""
+"""Local static-photo and moving-footage Reel rendering modules."""

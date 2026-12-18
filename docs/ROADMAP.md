@@ -5,8 +5,9 @@ The project is delivered in 7 stages and 25 phases.
 Phase 1 was completed and approved before the remaining Phase 0 feasibility work. Phase 0 and Phase 1 are completed and
 approved. Phase 2A Reference Collection and Technical Analysis and corrective subphase 2B Automated Semantic Reference
 Analysis and Phase 3 Creative Knowledge Base are completed and approved. Phase 4 Premium Typography Engine was approved
-on 2026-12-16 and Phase 5 Static Background Renderer on 2026-12-17. Stage 1 Foundation is 100% complete; Stage 2
-Premium Video Rendering is 40% complete. Overall project progress is 6 of 25 phases completed (24%). Phase 2B does not
+on 2026-12-16, Phase 5 Static Background Renderer on 2026-12-17, and Phase 6 Moving Background Renderer on 2026-12-18.
+Stage 1 Foundation is 100% complete; Stage 2 Premium Video Rendering is 60% complete. Overall project progress is 7
+of 25 phases completed (28%). Phase 2B does not
 alter the seven-stage, 25-phase roadmap.
 
 ## Stage 1 — Project Foundation
@@ -74,19 +75,30 @@ alter the seven-stage, 25-phase roadmap.
 - Dependencies: Existing Pillow, NumPy, Playwright/Edge and FFmpeg/FFprobe; no new service or model is authorized.
 - Acceptance: Actual 1080×1920 MP4 outputs, static and optional motion validation, multilingual typography integration,
   cover images, visual review, full regression tests, measured performance and owner approval — completed. The project
-  owner approved Phase 5 on 2026-12-17. Phase 6 remains next and inactive until explicitly authorized.
+  owner approved Phase 5 on 2026-12-17. Phase 6 was approved on 2026-12-18 after visual review; Phase 7 is authorized.
 
-### Phase 6: Moving background renderer
-- Objective: Support subtle animation and footage.
-- Deliverables: FFmpeg/animated rendering.
-- Dependencies: FFmpeg, moving assets.
-- Acceptance: Stable 9:16 output and no unauthorized footage.
+### Phase 6: Moving background renderer (completed and approved 2026-12-18)
+- Objective: Render manually supplied moving footage into technically validated silent Reels with stationary Phase 4 text.
+- Deliverables: Video inspection/quality warnings, trim, vertical crop/focal/protected regions, speed and duration policies,
+  optional full-source repeat, explicit grading/effects, FFmpeg encoding, cover/output validation, CLI and private review.
+- Dependencies: Existing FFmpeg/FFprobe, Phase 4 typography, approved Phase 5 rendering conventions, and locally held
+  licensed evaluation videos. No new runtime dependency is currently required.
+- Acceptance: Multiple supported containers, tested trim/crop/speed/audio policy, real playable output, source quality
+  reporting, full decode, diverse private visual gallery, production-resolution measurements and owner review — met.
+  Eighteen local evaluation videos were inspected; 15 suitable distinct sources rendered, with two low-resolution
+  landscape crops and one unsupported HDR source excluded. All 15 outputs and 45 decoded representative frames passed
+  review; 140 tests passed. Creator attribution remains unverified for eight evaluation sources. See
+  `docs/MOVING_BACKGROUND_RENDERER.md` and the ignored local validation report.
 
 ### Phase 7: Intelligent visual composition
-- Objective: Select composition dynamically.
-- Deliverables: Composition rules and layout logic.
+- Objective: Adapt text composition to an already selected photograph or video and supplied text using explainable
+  visual measurements, typography fit, readability and optional Creative Knowledge Base evidence.
+- Deliverables: Validated composition specs, output-coordinate background analysis, placement regions, protected regions,
+  bounded layout candidates, contrast-aware typography, temporal checks, renderer integrations, diagnostics and private
+  visual comparisons.
 - Dependencies: Phases 4–6.
-- Acceptance: Flexible layouts pass benchmark cases.
+- Acceptance: Flexible manual/automatic layouts pass static, animated and moving-background visual and technical checks.
+  Phase 7 is active and remains pending owner visual approval. Do not begin Phase 8 without explicit authorization.
 
 ### Phase 8: Renderer refinement and benchmarking
 - Objective: Improve and benchmark rendering.

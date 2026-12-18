@@ -108,7 +108,21 @@ focal/protected-region instructions are explicit data; no semantic subject detec
 asset search or Phase 7 background-aware placement is implemented. The approved private creative gallery contains 15
 distinct licensed evaluation sources, original Phase 4 overlays and a separate technical comparison page. It is a local
 visual benchmark and remains Git-ignored; evaluation photos are not bundled as a stock library. Phase 5 was approved on
-2026-12-17. Moving-footage rendering remains Phase 6 and has not started.
+2026-12-17.
+
+Phase 6 was approved on 2026-12-18 after review of the private 15-Reel gallery. `rendering/video_spec.py` defines a separate validated moving-footage
+contract while reusing Phase 5's crop, grade and effect data objects. `rendering/video.py` inspects streams, computes
+retained crop resolution and fixed protected-region feasibility, applies trim/speed/crop/color filters, composites an
+independent Phase 4 RGBA overlay, strips source audio, encodes with the existing CPU x264 toolchain, extracts a cover,
+and validates the MP4 through FFprobe plus full decode. The default stream is the first video stream; callers may select
+another by FFprobe's global stream index. HDR and explicit non-BT.709 inputs fail closed pending a verified conversion.
+Repeat loops currently support
+the entire untrimmed source with a hard cut only. No subject tracking, trend or asset discovery, automatic composition,
+music, or later-phase pipeline work is introduced. `rendering/video_benchmark.py` measures five synthetic portrait and
+landscape code-path cases and a Phase 4 overlay; those patterns do not validate visual quality. Current integration tests
+use synthetic inputs across MP4/MOV/MKV/WebM. The approved licensed-footage gallery and its provenance report remain
+private and Git-ignored. Phase 7 is the authorized active phase and adds an optional composition layer; manual Phase
+4–6 rendering contracts remain available without invoking it.
 
 ## Failure handling
 

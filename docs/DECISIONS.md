@@ -161,4 +161,20 @@
 - Limits: A previous machine-specific Python-plus-FFmpeg working-set sample was approximately 390 MiB at 75-ms polling
   and may miss short peaks. The approved gallery's Pexels evaluation assets and provenance remain local and Git-ignored;
   they are not a bundled stock library. Automatic subject detection and background-aware text placement remain out of
-  scope. Moving-footage rendering remains in Phase 6.
+  scope. Moving-footage rendering is implemented as a separate Phase 6 path; see ADR-018.
+
+## ADR-018: Keep moving footage as a separate explicit render pipeline
+
+- Status: Accepted and implemented; Phase 6 was approved by the owner on 2026-12-18.
+- Decision: Add a video-specific validated JSON/Python spec and FFmpeg renderer while sharing Phase 5 value objects and
+  tool discovery. Select the first video stream by default, retain a fixed explicit crop through the clip, apply optional
+  user-requested processing, composite a Phase 4 RGBA overlay, remove all source audio and fully validate the final MP4.
+- Rationale: Native video movement must be preserved and kept distinct from still-photo animation. Existing Phase 5
+  crop/color/tool/output capabilities can be reused without replacing the approved renderer or adding dependencies.
+- Alternatives: Route video through the still-image renderer, introduce automatic subject tracking or add a paid/cloud
+  video service.
+- Limits: HDR tone mapping, temporal subject tracking, trimmed-segment loops, crossfades and audio are excluded. Repeat
+  applies to the complete source with a hard cut. Synthetic tests/benchmarks prove technical paths and timing only.
+  Fifteen locally licensed evaluation Reels were visually reviewed and approved; creator attribution remains unverified
+  for eight sources. The local-only provenance and gallery remain Git-ignored. Phase 7 may add a separate optional
+  composition layer without changing this explicit rendering contract.

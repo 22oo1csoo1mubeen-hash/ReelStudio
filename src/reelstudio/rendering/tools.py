@@ -53,6 +53,18 @@ class MediaTools:
 
 
 def resolve_media_tools() -> MediaTools:
+    configured_bin = os.environ.get("REELSTUDIO_FFMPEG_BIN")
+    if configured_bin:
+        bin_dir = Path(configured_bin)
+        ffmpeg_path = bin_dir / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
+        ffprobe_path = bin_dir / ("ffprobe.exe" if os.name == "nt" else "ffprobe")
+        if ffmpeg_path.is_file() and ffprobe_path.is_file():
+            tools = MediaTools(ffmpeg_path, ffprobe_path)
+            tools.inspect()
+            return tools
+        raise MediaToolError(
+            "REELSTUDIO_FFMPEG_BIN must name a directory containing FFmpeg and FFprobe."
+        )
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
     if ffmpeg and ffprobe:

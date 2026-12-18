@@ -1,8 +1,8 @@
 # ReelStudio Progress
 
-## Current phase: Phase 6 - Moving Background Renderer (next; not started); Phases 0-5 completed and approved
+## Current phase: Phase 7 - Intelligent Visual Composition (authorized; in progress); Phases 0-6 completed and approved
 
-Stage 1 Foundation: 100% complete. Stage 2 Premium Video Rendering: 40% complete. Overall: 6 of 25 phases (24%).
+Stage 1 Foundation: 100% complete. Stage 2 Premium Video Rendering: 60% complete. Overall: 7 of 25 phases are complete (28%). Phase 7 is active and pending owner visual approval.
 
 Phase 2A — Reference Collection and Technical Analysis (completed and approved)
 Phase 2B — Automated Semantic Reference Analysis (completed and approved)
@@ -243,7 +243,7 @@ verification run: `74 passed`; Ruff lint, format and `git diff --check` passed.
 
 Current handover: root `AGENTS.md` establishes persistent Codex instructions and `.github/copilot-instructions.md` points
 to it. Phase 4 has a separate approved checkpoint. Phase 5 received owner approval on 2026-12-17 and is checkpointed;
-Phase 6 is next but has not started and requires explicit authorization.
+Phase 6 is now authorized and under implementation, pending licensed-footage review and final approval.
 
 ## Phase 5 implementation record (owner approved 2026-12-17)
 
@@ -296,7 +296,7 @@ Phase 6 is next but has not started and requires explicit authorization.
 - The review includes background-only crops and a separate technical comparison page. Source assets and reports remain
   Git-ignored. Additional financial expenditure: $0; no AI requests, new dependencies or model downloads.
 - The project owner reviewed and explicitly approved the final creative gallery on 2026-12-17. It supersedes the earlier
-  integration gallery as the Phase 5 visual acceptance deliverable. Phase 5 is complete; Phase 6 has not started.
+  integration gallery as the Phase 5 visual acceptance deliverable. Phase 5 is complete; Phase 6 began after explicit owner authorization.
 - On the owner's request, removed the unapproved preliminary `final-review/`, `quality-refinement/` and memory-benchmark
   outputs, including generated videos, crops, covers and evaluation photos. Kept the approved `creative-review/` gallery
   and original Phase 2 reference collection. No accepted Phase 2 media or approved Phase 5 gallery files were deleted.
@@ -307,7 +307,61 @@ Phase 6 is next but has not started and requires explicit authorization.
   Pexels source pages and license details stay in the ignored local provenance manifest. Do not publish the evaluation
   photos as a ReelStudio stock library.
 
+## Phase 6 implementation record (historical authorization log; final approval recorded below)
+
+- Phase 5 checkpoint verified: `04fe963` (`feat: implement static and animated photograph reel renderer`) is on `main`
+  and synchronized with `origin/main`. No Phase 5 visual refinement or code changes were made.
+- Added video-specific typed/JSON render specifications, FFprobe inspection and source-quality assessment, fixed 9:16
+  crop/focal/protected-region handling, accurate trim/speed controls, reject/shorten policies, full-source hard-cut
+  repeat loops with endpoint-difference diagnostics, optional FFmpeg grading/effects, Phase 4 stationary RGBA overlays,
+  source-audio removal, silent x264 encoding, covers, full-decode validation, CLI inspection/render/benchmark, and local
+  synthetic performance measurement. No dependency, provider call, downloaded asset or billing was added; reported cost $0.
+- Full regression after implementation: 140 passed. Coverage includes Phase 5 regression and synthetic real FFmpeg tests
+  for MP4/MOV/MKV/WebM, portrait/landscape processing, audio preceding video, rotation and sample-aspect metadata,
+  non-BT.709 rejection, crop constraints, speed, grading/effects, stationary typography, short-source
+  rejection/shortening, looping, covers and full decode.
+  `ruff check .`, `ruff format --check .` (80 files) and `git diff --check` passed without whitespace errors.
+- Private synthetic benchmark: `references/reports/moving-renderer/benchmark/benchmark.json` (ignored). It timed 8-second
+  normal landscape/portrait renders at 2.97/3.24 s, portrait 1.25x at 3.40 s, graded portrait at 10.79 s and a 12-second
+  repeat at 5.24 s. Output sizes were 3.18/7.48/7.63/7.47/11.15 MB. Edge overlay render: 1.11 s. Python tracemalloc
+  peak: 184,350 bytes; FFmpeg process memory and Edge browser memory are excluded. These `testsrc2` patterns are timing
+  fixtures only, not visual or motion-quality evidence. The synthetic loop endpoint thumbnail difference was 2.293/255.
+- `git check-ignore` confirmed the private benchmark MP4/JSON, future evaluation-video path, `.env.local` and local SQLite
+  database remain excluded. The working tree contains only Phase 6 source/docs/tests and `.gitignore` changes; nothing is
+  committed or staged for a checkpoint.
+- The owner later provided 13 Pexels evaluation MP4s. All 13 files had distinct hashes and were inspected for stream
+  dimensions, rotation, frame rate, duration, color metadata, audio and estimated vertical crop retention. Eleven SDR
+  clips retained at least 1080x1920 source pixels and were rendered as 11 distinct five-second Reels. One 1920x1080
+  landscape clip retained only 608x1080 pixels after a 9:16 crop and one BT.2020 HLG clip was refused by the existing
+  HDR guard. Source footage and all private output remain Git-ignored.
+- Actual rendered MP4s are 1080x1920, 30 fps, 150 frames, five seconds and silent. All passed FFprobe metadata validation
+  and full decoding. Thirty-three decoded frames at the start, middle and end were inspected in contact sheets. The
+  gallery also has source-only previews and separate native-speed/0.8x comparisons. Real-source clips use no loops.
+- Regression after enabling the existing installed WinGet FFmpeg 9.1 and FFprobe 9.1 through `REELSTUDIO_FFMPEG_BIN`:
+  140 passed in 32.94 seconds, including real FFmpeg/FFprobe integration tests. `ruff check .`, `ruff format --check .`
+  (80 files) and `git diff --check` passed. No software was reinstalled; no AI requests or new dependencies were used.
+- The private playable gallery and consolidated validation report are under
+  `references/reports/moving-renderer/creative-review/`. The original 15-source visual target is short by four suitable
+  sources (13 downloaded, two excluded). Creator attribution remains unverified for six gallery sources because
+  Pexels listing pages returned HTTP 403 from this execution context; each numeric listing URL is retained. Phase 6 is
+  pending owner review/approval; do not commit or begin Phase 7 before that approval.
+
 ## Current phase boundary
 
-Phases 4 - Premium Typography Engine and 5 - Static Background Renderer are completed and approved. Phase 6 - Moving
-Background Renderer is next and has not started. Do not begin Phase 6 without explicit owner authorization.
+Phases 4 - Premium Typography Engine, 5 - Static Background Renderer and 6 - Moving Background Renderer are completed
+and approved. Phase 6 has a 15-source local visual-validation gallery; creator attribution remains unverified for eight
+sources. Phase 7 - Intelligent Visual Composition is authorized and active; owner review is pending.
+Do not begin Phase 8 without explicit owner authorization.
+
+### Phase 6 supplied-footage validation update (2026-12-18)
+
+- The owner supplied five additional Pexels MP4s. The combined 18 files were inspected; all 18 SHA-256 hashes are unique.
+- Four additions were suitable and rendered as Reels 12–15. The landscape clip `13727955` was excluded because its
+  608×1080 center crop would require approximately 1.78× enlargement. Together with the two earlier technical
+  exclusions, the gallery now contains 15 distinct playable Reels and the 15-source review target is met.
+- All 15 outputs were revalidated as silent 1080×1920, 30 fps, five-second MP4s with 150 frames; FFprobe metadata
+  inspection and full decode passed. Forty-five decoded start/middle/end frames were visually inspected.
+- The complete suite passed again: 140 tests in 36.49 seconds. The owner subsequently approved Phase 6 on 2026-12-18.
+  Pexels listing access returned HTTP 403 here, leaving creator attribution unverified for eight gallery sources;
+  per-ID listing links, source hashes, stream metadata and the Pexels license URL are retained in the ignored report.
+  No commit/push or Phase 7 work had been performed at the time this validation update was recorded.
