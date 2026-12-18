@@ -62,6 +62,8 @@ ignored `data/`. No provider or network access is used by Phase 3.
 (Phase 3 completed and approved).
 - `rendering`: typography and still/moving visual rendering.
 - `typography`: structured typography specs, local font coverage, Edge text measurement, PNG overlays, visual samples and benchmarks (Phase 4 completed and approved).
+- `composition`: validated photo/video composition input, transformed-frame analysis, candidate scoring, knowledge priors,
+  Edge-measured typography and optional integration with the existing Phase 5/6 renderers (Phase 7 completed, validated and owner-approved).
 - `creativity`: multilingual and creative-direction intelligence.
 - `media`: authorized media discovery and processing.
 - `trends`: permitted internet research and trend memory.
@@ -104,8 +106,8 @@ EXIF and ICC handling, center/anchor/focal/explicit crops, supplied protected re
 bounded photo-only frame motion, fixed RGBA overlay composition, a sequential RGB pipe to FFmpeg `libx264`, cover
 generation and full FFprobe/decode validation. The modules separate specs, image handling, tools, rendering, validation,
 read-only generalized knowledge retrieval and private gallery generation. Source images remain unchanged. User-supplied
-focal/protected-region instructions are explicit data; no semantic subject detector, inferred focal point, automatic
-asset search or Phase 7 background-aware placement is implemented. The approved private creative gallery contains 15
+focal/protected-region instructions are explicit data; no semantic subject detector, inferred focal point or automatic
+asset search is implemented. Phase 7 adds a separate optional background-aware text planner. The approved private creative gallery contains 15
 distinct licensed evaluation sources, original Phase 4 overlays and a separate technical comparison page. It is a local
 visual benchmark and remains Git-ignored; evaluation photos are not bundled as a stock library. Phase 5 was approved on
 2026-12-17.
@@ -120,9 +122,16 @@ Repeat loops currently support
 the entire untrimmed source with a hard cut only. No subject tracking, trend or asset discovery, automatic composition,
 music, or later-phase pipeline work is introduced. `rendering/video_benchmark.py` measures five synthetic portrait and
 landscape code-path cases and a Phase 4 overlay; those patterns do not validate visual quality. Current integration tests
-use synthetic inputs across MP4/MOV/MKV/WebM. The approved licensed-footage gallery and its provenance report remain
-private and Git-ignored. Phase 7 is the authorized active phase and adds an optional composition layer; manual Phase
-4–6 rendering contracts remain available without invoking it.
+use synthetic inputs across MP4/MOV/MKV/WebM.
+The approved licensed-footage gallery and its provenance report remain private and Git-ignored.
+Phase 7 is completed, validated and approved; its optional composition layer preserves manual Phase 4-6 rendering contracts.
+
+Phase 7 adds `composition/spec.py`, `analysis.py` and `engine.py` as an optional layer. It analyzes already transformed
+representative output frames, ranks a bounded set of layouts using measured typography, explicit hard constraints and
+explainable visual metrics, and can render through the existing still or moving renderer. Phase 3 aggregate knowledge is
+read-only and contributes a capped soft prior. Video analysis maps output sample times through trim and playback speed;
+rendered text remains fixed through the clip. The implementation does not recognize semantic objects or track subjects.
+`reel compose plan` is read-only with respect to source media; `reel compose render` writes user-requested outputs and local reports. Private gallery media, candidate previews, source provenance and reports are ignored by Git. Phase 8 has not started and requires explicit authorization.
 
 ## Failure handling
 

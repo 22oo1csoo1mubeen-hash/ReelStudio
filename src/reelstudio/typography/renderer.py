@@ -71,6 +71,7 @@ class TypographyRenderer:
             families.add(block.font_family)
             if script_for(block.content) in {"devanagari", "mixed"}:
                 families.add(self.catalog.devanagari_fallback(block.font_family))
+        page = None
         try:
             font_css = self.catalog.css(families)
             page = self._browser.new_page(
@@ -84,9 +85,14 @@ class TypographyRenderer:
             measurements = page.evaluate(_MEASURE_SCRIPT)
             output.parent.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=str(output), omit_background=True, animations="disabled")
-            page.close()
         except (self._error_type, OSError, FontLibraryError) as exc:
             raise TypographyRenderError(f"Typography rendering failed: {exc}") from exc
+        finally:
+            if page is not None:
+                try:
+                    page.close()
+                except self._error_type:
+                    pass
         try:
             with Image.open(output) as image:
                 image.load()

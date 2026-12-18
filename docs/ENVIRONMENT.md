@@ -100,6 +100,15 @@ Tesseract, AI SDKs and local model weights were not installed for Phase 4.
   supported path; FFmpeg's listed hardware encoders are not evidence of Qualcomm acceleration.
 - Phase 7 reuses installed Pillow/NumPy, Playwright/Edge, SQLite and FFmpeg. No computer-vision model, cloud service or
   additional dependency is required unless later evidence justifies and the owner authorizes it.
+- Phase 7's 15-source local gallery renders 1080x1920, five-second, 24 fps videos sequentially with the existing CPU
+  `libx264` toolchain. Candidate planning uses 270-pixel-wide analysis frames and local Edge typography measurement.
+  On this machine, the final sequential 15-output render pass took 202.558 seconds. Per-type full-render medians were
+  11.119 seconds for static photos, 12.037 seconds for animated photos and 12.081 seconds for moving videos. The overall
+  per-render median was 11.761 seconds (range 8.121–17.147 seconds). The selected overlay render median was 0.318
+  seconds; encode plus validation median was 4.537 seconds. Python `tracemalloc` peak median/max were 55,990,465 /
+  56,411,248 bytes; Edge and FFmpeg native process memory is excluded. Candidate overlay temporary files peaked at
+  930,815 bytes per plan. The full private gallery, outputs, diagnostics, matched baselines and reports total 88,753,512 bytes. These
+  figures are machine-specific and do not claim total process working-set memory.
 
 ## Reproducible setup
 

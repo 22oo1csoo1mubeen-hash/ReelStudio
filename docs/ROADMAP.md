@@ -97,8 +97,16 @@ alter the seven-stage, 25-phase roadmap.
   bounded layout candidates, contrast-aware typography, temporal checks, renderer integrations, diagnostics and private
   visual comparisons.
 - Dependencies: Phases 4–6.
-- Acceptance: Flexible manual/automatic layouts pass static, animated and moving-background visual and technical checks.
-  Phase 7 is active and remains pending owner visual approval. Do not begin Phase 8 without explicit authorization.
+- Status and completion: Completed, validated and owner-approved on 2026-12-18 after manual visual review.
+- Evidence: 15 primary Reels (four static photos, four subtly animated photos, seven moving videos) and four matched
+  comparison videos. All 19 passed FFprobe and full-decode validation; the full regression suite passed 149 tests,
+  and Ruff lint/format plus Git diff checks passed. No additional expenditure was reported.
+- Capabilities: Heuristic background-aware text placement, adaptive typography, contrast analysis and composition,
+  integrated with read-only Creative Knowledge Base evidence and the existing Phase 5/6 renderers.
+- Limitations: Visual measurements do not detect subjects, faces, objects or scene meaning. Video analysis samples
+  five discrete times and text remains fixed. V07 uses manual 58px top-center placement and a supplied protected
+  region; its contrast estimate remains below the 4.5:1 target although the rendered dark treatment passed visual review.
+- Phase 8 has not started and requires explicit user authorization.
 
 ### Phase 8: Renderer refinement and benchmarking
 - Objective: Improve and benchmark rendering.

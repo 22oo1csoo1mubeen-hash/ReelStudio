@@ -41,7 +41,8 @@ ReelStudio targets premium, cinematic Instagram aesthetics rather than generic A
   warnings to avoid unnecessary upscaling, but distinguish real source limitations from intentional atmospheric softness.
 - In Phase 7, treat background measurements and reference-derived patterns as uncertain soft guidance. Generate multiple
   feasible layouts, preserve explicit caller choices, protect known regions, and retain centered or effect-free layouts
-  when suitable. Do not present edge density or brightness heuristics as semantic subject recognition.
+  when suitable. Do not present edge density or brightness heuristics as semantic subject recognition. Review candidate
+  alternatives, actual output and phone-sized start/middle/end frames; no heuristic score replaces visual judgment.
 
 ## Rejection criteria
 

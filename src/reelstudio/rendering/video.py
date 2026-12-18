@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import colorsys
+import io
 import json
 import os
 import subprocess
@@ -109,6 +110,95 @@ def inspect_video(path: Path, tools: MediaTools | None = None) -> dict[str, Any]
         "audio_stream_count": sum(stream.get("codec_type") == "audio" for stream in all_streams),
         "streams": streams,
     }
+
+
+def extract_analysis_frames(
+    spec: VideoRenderSpec,
+    output_times: list[float],
+    tools: MediaTools | None = None,
+) -> tuple[list[Image.Image], list[float]]:
+    """Extract frames in the same crop, grade and output coordinates as a render."""
+    media_tools = tools or resolve_media_tools()
+    metadata = inspect_video(spec.source, media_tools)
+    stream = (
+        metadata["streams"][0]
+        if spec.stream_index is None
+        else next((s for s in metadata["streams"] if s["stream_index"] == spec.stream_index), None)
+    )
+    if stream is None:
+        raise MovingVideoError(f"Video stream index {spec.stream_index} is unavailable.")
+    if stream["is_hdr"]:
+        raise MovingVideoError(
+            "HDR source refused because verified tone mapping is not implemented."
+        )
+    color_issue = _unsupported_color_metadata(stream)
+    if color_issue:
+        raise MovingVideoError(color_issue)
+    source_duration = stream["duration_seconds"] or metadata["duration_seconds"]
+    trim_end = spec.trim_end_seconds if spec.trim_end_seconds is not None else source_duration
+    if spec.trim_start_seconds >= source_duration or trim_end > source_duration + 0.05:
+        raise MovingVideoError(
+            "Requested analysis trim lies outside the selected video stream duration."
+        )
+    segment_duration = trim_end - spec.trim_start_seconds
+    crop = _crop_geometry(stream, spec)
+    filters = ",".join([*crop["filters"], *_color_filters(spec)])
+    images: list[Image.Image] = []
+    source_times: list[float] = []
+    for output_time in output_times:
+        if not 0 <= output_time < spec.duration_seconds:
+            raise MovingVideoError("Analysis times must fall inside the requested output duration.")
+        offset = output_time * spec.playback_speed
+        if spec.loop_mode == "repeat":
+            offset %= segment_duration
+        elif offset >= segment_duration:
+            raise MovingVideoError(
+                "Analysis sample falls beyond the selected playable source segment."
+            )
+        source_time = spec.trim_start_seconds + offset
+        command = [str(media_tools.ffmpeg), "-hide_banner", "-nostdin", "-loglevel", "error"]
+        if spec.trim_start_seconds:
+            command += ["-ss", _num(spec.trim_start_seconds)]
+        command += [
+            "-i",
+            str(spec.source),
+            "-ss",
+            _num(offset),
+            "-map",
+            f"0:{stream['stream_index']}",
+            "-vf",
+            filters,
+            "-frames:v",
+            "1",
+            "-f",
+            "image2pipe",
+            "-vcodec",
+            "png",
+            "pipe:1",
+        ]
+        try:
+            result = subprocess.run(command, capture_output=True, timeout=60, check=False)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise MovingVideoError(
+                f"Could not extract a transformed analysis frame: {exc}"
+            ) from exc
+        if result.returncode or not result.stdout:
+            raise MovingVideoError(
+                "FFmpeg could not decode a transformed analysis frame: "
+                + result.stderr.decode(errors="replace")[-800:]
+            )
+        try:
+            with Image.open(io.BytesIO(result.stdout)) as image:
+                frame = image.convert("RGB")
+                if frame.size != (spec.width, spec.height):
+                    raise MovingVideoError(
+                        "Transformed analysis frame dimensions do not match the render canvas."
+                    )
+                images.append(frame.copy())
+        except OSError as exc:
+            raise MovingVideoError(f"FFmpeg returned an invalid analysis frame: {exc}") from exc
+        source_times.append(round(source_time, 4))
+    return images, source_times
 
 
 def assess_video_quality(metadata: dict[str, Any], spec: VideoRenderSpec) -> dict[str, Any]:

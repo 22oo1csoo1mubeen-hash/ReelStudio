@@ -197,7 +197,9 @@ def decode_frame(path: Path, timestamp: float, tools: MediaTools) -> Image.Image
         "-v",
         "error",
         "-ss",
-        f"{timestamp:.4f}",
+        # Preserve sub-frame precision. Rounding the last frame timestamp to
+        # four decimals can seek a few microseconds past its PTS at common FPS.
+        f"{timestamp:.6f}",
         "-i",
         str(path),
         "-frames:v",

@@ -178,3 +178,18 @@
   Fifteen locally licensed evaluation Reels were visually reviewed and approved; creator attribution remains unverified
   for eight sources. The local-only provenance and gallery remain Git-ignored. Phase 7 may add a separate optional
   composition layer without changing this explicit rendering contract.
+
+## ADR-019: Add optional local visual-metric composition over approved renderers
+
+- Status: Implemented, validated and approved by the owner on 2026-12-18; checkpointed in the Phase 7 feature commit.
+- Decision: Keep composition as a separate optional layer. Analyze already transformed background samples, generate a
+  bounded candidate set, measure layouts with the existing Phase 4 Edge renderer, enforce explicit safe/protected
+  regions, and render through the existing Phase 5 photo or Phase 6 video pipeline. Preserve manual typography as an
+  explicit override. Use the Phase 3 knowledge base read-only with a capped soft score contribution.
+- Rationale: Reuse approved local tooling and renderer boundaries, produce inspectable alternatives, and avoid cloud,
+  model downloads, new dependencies or autonomous decisions.
+- Alternatives: Change providers, use a downloaded vision model, modify static/video renderers to make autonomous
+  choices, or infer protected subjects without evidence.
+- Limits: Image luminance/edge/detail measures are not semantic understanding or subject tracking. Videos use fixed
+  placements based on discrete samples; callers supply hard protected regions. Score priors do not prove creative
+  effectiveness. Keep private galleries and source provenance ignored. Do not begin Phase 8 before explicit approval.

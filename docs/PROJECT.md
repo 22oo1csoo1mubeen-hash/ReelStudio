@@ -1,14 +1,10 @@
 # ReelStudio Project
 
-Phases 0–6 are completed and approved. Stage 1 Foundation is 100% complete; Stage 2 Premium Video Rendering is 60%
-complete; 7 of 25 phases are complete (28%). Phase 5, Static Background Renderer, was approved on 2026-12-17 and is
-checkpointed on `main`. Phase 6, Moving Background Renderer, was approved on 2026-12-18 after review of its 15-Reel
-gallery. Phase 7, Intelligent Visual Composition, is authorized and active. Phase 5 implementation and operating limits are documented in
-[`STATIC_BACKGROUND_RENDERER.md`](STATIC_BACKGROUND_RENDERER.md). The Creative Knowledge Base's implementation and
-privacy boundaries are documented in [`CREATIVE_KNOWLEDGE_BASE.md`](CREATIVE_KNOWLEDGE_BASE.md).
-Phase 6 specifications and current limitations are documented in
-[`MOVING_BACKGROUND_RENDERER.md`](MOVING_BACKGROUND_RENDERER.md). Phase 7 design is documented in
-[`INTELLIGENT_VISUAL_COMPOSITION.md`](INTELLIGENT_VISUAL_COMPOSITION.md).
+Phases 0-7 are completed and approved. Stage 1 Foundation is 100% complete; Stage 2 Premium Video Rendering is 80%
+complete; 8 of 25 phases are complete (32%). Phase 5 was approved on 2026-12-17, Phase 6 on 2026-12-18, and Phase 7
+was completed, validated and approved on 2026-12-18 after manual review of 15 primary Reels and four matched comparisons.
+See [`STATIC_BACKGROUND_RENDERER.md`](STATIC_BACKGROUND_RENDERER.md), [`MOVING_BACKGROUND_RENDERER.md`](MOVING_BACKGROUND_RENDERER.md),
+and [`INTELLIGENT_VISUAL_COMPOSITION.md`](INTELLIGENT_VISUAL_COMPOSITION.md). Phase 8 has not started and requires explicit authorization.
 
 ## Vision
 
@@ -43,9 +39,12 @@ them. ReelStudio will not publish to Instagram or attach music automatically.
 ## Scope and exclusions
 
 The project advances only within the explicitly authorized roadmap phase. Phase 4 implements approved typography overlays.
-Phase 5 implements local rendering from manually supplied photographs with optional photo-only motion; moving-footage
-rendering, automatic media discovery, background-aware creative selection, AI content generation, trend research, music
-recommendation, scheduling and ranking remain in their later phases.
+Phase 5 implements local rendering from manually supplied photographs with optional photo-only motion. Phase 6 implements
+explicit moving-footage rendering. Phase 7 adds an optional explainable, background-aware composition planner for
+caller-selected backgrounds and text, with adaptive typography, contrast analysis, Creative Knowledge Base guidance and
+Phase 5/6 renderer integration. It uses heuristic visual analysis and does not automatically detect subjects. Trend research,
+autonomous creative direction, ranking, scheduling and publishing remain outside Phase 7. Phase 8 has not started and
+requires explicit authorization.
 
 ## Final success criteria
 

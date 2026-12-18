@@ -4,9 +4,7 @@ ReelStudio is a local-first Python system planned to generate premium, original 
 Phase 0 — Environment and Feasibility Analysis, Phase 1 — Project Initialization and Phase 2 — Reference Collection and
 Analysis are completed and approved. Phase 2A technical analysis and Phase 2B Gemini semantic analysis are completed
 and approved. Phase 3 — Creative Knowledge Base and Phase 4 — Premium Typography Engine are completed and approved.
-Phase 5 — Static Background Renderer and Phase 6 — Moving Background Renderer are completed and approved. Overall
-progress is 7 of 25 phases completed (28%); Stage 1 Foundation is 100% complete and Stage 2 Premium Video Rendering
-is 60% complete. Phase 7 — Intelligent Visual Composition is the active authorized phase. The collection
+Phases 5-7 - Static Background Rendering, Moving Background Rendering, and Intelligent Visual Composition - are completed, validated and approved. Overall progress is 8 of 25 phases (32%); Stage 1 is complete and Stage 2 is 80% complete. Phase 8 has not started and requires explicit authorization.
 contains 121 files (50 image files, one an exact duplicate, and 71 videos) and 120 unique
 references (49 images and 71 videos), with 100% technical and semantic coverage, 1,418 observations and 184 creative
 relationships. Reported financial expenditure through Phase 3 is $0. Autonomous content and full production pipeline
@@ -42,6 +40,7 @@ reel knowledge query --emotion example-mood --category example-category
 reel knowledge validate
 reel knowledge report
 reel typography --help
+reel compose --help
 ```
 
 ## Verification
@@ -78,4 +77,4 @@ Documentation:
 - Phase 6 video inspection and rendering are documented in [Moving background renderer](docs/MOVING_BACKGROUND_RENDERER.md).
 - The approved 15-source creative benchmark is retained under `references/reports/static-renderer-gallery/creative-review/`. Unapproved preliminary Phase 5 galleries and their generated media were removed; the evaluation photographs are not bundled as a stock library.
 - Phase 6 can render local MP4, MOV, WebM and MKV sources. Its private 15-Reel review gallery was approved on 2026-12-18.
-- Phase 7 composition design and implementation are documented in [Intelligent visual composition](docs/INTELLIGENT_VISUAL_COMPOSITION.md).
+- Phase 7 provides background-aware placement, adaptive typography, contrast analysis and visual composition integrated with the Creative Knowledge Base and Phase 5/6 renderers. Fifteen primary Reels and four matched comparisons passed FFprobe and full-decode validation; the owner approved the gallery after manual visual review. The full suite has 149 passing tests. Heuristic analysis does not detect subjects, samples video at discrete times, and has a documented V07 contrast exception. Zero additional expenditure was reported. See [Intelligent visual composition](docs/INTELLIGENT_VISUAL_COMPOSITION.md). Phase 8 has not started.

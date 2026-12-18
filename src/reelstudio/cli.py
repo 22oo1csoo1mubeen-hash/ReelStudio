@@ -10,6 +10,7 @@ from pathlib import Path
 import typer
 
 from reelstudio import __version__
+from reelstudio.composition import CompositionEngine, CompositionSpec
 from reelstudio.config import ConfigurationError, load_settings
 from reelstudio.knowledge.base import (
     KnowledgeError,
@@ -92,11 +93,15 @@ static_app = typer.Typer(
 video_app = typer.Typer(
     no_args_is_help=True, help="Inspect and render Reels from manually supplied video footage"
 )
+compose_app = typer.Typer(
+    no_args_is_help=True, help="Plan or render background-aware typography compositions"
+)
 app.add_typer(reference_app, name="references")
 app.add_typer(knowledge_app, name="knowledge")
 app.add_typer(typography_app, name="typography")
 app.add_typer(static_app, name="static")
 app.add_typer(video_app, name="video")
+app.add_typer(compose_app, name="compose")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -456,6 +461,52 @@ def _video_spec(path: Path) -> VideoRenderSpec:
     return VideoRenderSpec(
         **{**spec.__dict__, "source": source, "output": output, "overlay": overlay}
     )
+
+
+def _composition_spec(path: Path) -> CompositionSpec:
+    spec = CompositionSpec.from_json(path.read_text(encoding="utf-8"))
+    base = path.resolve().parent
+    source = spec.source if spec.source.is_absolute() else base / spec.source
+    output = spec.output if spec.output.is_absolute() else base / spec.output
+    diagnostics_dir = spec.diagnostics_dir
+    if diagnostics_dir is not None and not diagnostics_dir.is_absolute():
+        diagnostics_dir = base / diagnostics_dir
+    return CompositionSpec(
+        **{
+            **spec.__dict__,
+            "source": source,
+            "output": output,
+            "diagnostics_dir": diagnostics_dir,
+        }
+    )
+
+
+@compose_app.command("plan")
+def composition_plan(spec_file: Path = _STATIC_SPEC_ARGUMENT) -> None:
+    """Analyze a transformed photo/video and print measured composition candidates."""
+    try:
+        spec = _composition_spec(spec_file)
+        with CompositionEngine(find_project_root()) as engine:
+            plan = engine.plan(spec)
+    except (OSError, ValueError, RuntimeError) as exc:
+        typer.echo(f"Could not plan composition: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(plan, ensure_ascii=False, indent=2))
+    if not plan["feasible_candidate_count"]:
+        raise typer.Exit(code=1)
+
+
+@compose_app.command("render")
+def composition_render(spec_file: Path = _STATIC_SPEC_ARGUMENT) -> None:
+    """Select a measured layout and render with the existing photo or video engine."""
+    try:
+        spec = _composition_spec(spec_file)
+        with CompositionEngine(find_project_root()) as engine:
+            result = engine.render(spec)
+    except (OSError, ValueError, RuntimeError) as exc:
+        typer.echo(f"Could not render composed Reel: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 @video_app.command("inspect")

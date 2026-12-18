@@ -1,8 +1,8 @@
-# ReelStudio Progress
+# Project Progress
 
-## Current phase: Phase 7 - Intelligent Visual Composition (authorized; in progress); Phases 0-6 completed and approved
+## Current status: Phases 0-7 completed, validated and approved; Phase 8 not authorized
 
-Stage 1 Foundation: 100% complete. Stage 2 Premium Video Rendering: 60% complete. Overall: 7 of 25 phases are complete (28%). Phase 7 is active and pending owner visual approval.
+Stage 1 Foundation: 100% complete. Stage 2 Premium Video Rendering: 80% complete. Overall: 8 of 25 phases are complete (32%). Phase 7 was approved after manual visual review on 2026-12-18. Do not begin Phase 8 without explicit authorization.
 
 Phase 2A — Reference Collection and Technical Analysis (completed and approved)
 Phase 2B — Automated Semantic Reference Analysis (completed and approved)
@@ -350,7 +350,7 @@ Phase 6 is now authorized and under implementation, pending licensed-footage rev
 
 Phases 4 - Premium Typography Engine, 5 - Static Background Renderer and 6 - Moving Background Renderer are completed
 and approved. Phase 6 has a 15-source local visual-validation gallery; creator attribution remains unverified for eight
-sources. Phase 7 - Intelligent Visual Composition is authorized and active; owner review is pending.
+sources. Phase 7 - Intelligent Visual Composition is completed, validated and approved.
 Do not begin Phase 8 without explicit owner authorization.
 
 ### Phase 6 supplied-footage validation update (2026-12-18)
@@ -365,3 +365,27 @@ Do not begin Phase 8 without explicit owner authorization.
   Pexels listing access returned HTTP 403 here, leaving creator attribution unverified for eight gallery sources;
   per-ID listing links, source hashes, stream metadata and the Pexels license URL are retained in the ignored report.
   No commit/push or Phase 7 work had been performed at the time this validation update was recorded.
+
+## Phase 7 completion record (completed, validated and owner-approved 2026-12-18)
+
+- Implemented validated photo/video composition specs, transformed-frame heuristic analysis, bounded layout scoring,
+  safe/protected-area checks, measured adaptive typography, contrast treatments, read-only Phase 3 knowledge guidance,
+  `reel compose plan` and `reel compose render`, and integration with existing Phase 5/6 renderers.
+- Analysis downsizes transformed frames to 270px wide and samples five video times. It estimates luminance, gradients,
+  local detail, negative space, visual interest, contrast and temporal variation. It does not detect faces, objects,
+  subjects or scene meaning. Caller-supplied protected regions are required when a subject must be avoided; video
+  text placement remains fixed during playback.
+- Generated 15 unique-source primary Reels (four static photographs, four subtly animated photographs and seven
+  videos) and four matched comparison videos. All 19 passed FFprobe metadata checks and full decode. The owner
+  manually reviewed the gallery and approved the rendered compositions. Gallery media and reports remain Git-ignored.
+- V07 uses a manually specified 58px top-center line and protected region above the puppy's face. Its contrast estimate
+  is below the 4.5:1 target; the rendered dark readability treatment was accepted in visual review. This does not
+  implement subject detection or guarantee target contrast for every composition.
+- Regression: 149 passed in 72.13s, including real FFmpeg/FFprobe integration. `ruff check .`,
+  `ruff format --check .` (86 files) and `git diff --check` passed. No new dependency, AI request, paid service or
+  additional financial expenditure was reported. The 15-output sequential render pass took 202.558s; private gallery
+  artifacts total 88,753,512 bytes. Detailed timings and caveats remain in the ignored local report.
+- The live local Creative Knowledge Base was queried: 120 source records, 1,418 observations, 184 relationships,
+  535 terms and 16 profiles. Low-support associations contribute only a capped soft prior.
+- Implementation and documentation are checkpointed in the Phase 7 feature commit. Phase 8 has not started and
+  requires explicit user authorization.
