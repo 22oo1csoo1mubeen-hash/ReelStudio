@@ -158,6 +158,7 @@ class ReelRenderSpec:
     width: int = 1080
     height: int = 1920
     duration_seconds: float = 5.0
+    cover_time_seconds: float = 0.0
     frame_rate: int = 30
     background_color: str = "#101820"
     source_use: str = "user_asset"
@@ -184,6 +185,8 @@ class ReelRenderSpec:
             )
         if not 1 <= self.duration_seconds <= 60:
             raise RenderingSpecError("duration_seconds must be between 1 and 60.")
+        if not 0 <= self.cover_time_seconds < self.duration_seconds:
+            raise RenderingSpecError("cover_time_seconds must fall within the output duration.")
         if not 1 <= self.frame_rate <= 60:
             raise RenderingSpecError("frame_rate must be between 1 and 60.")
         if self.frame_count > 1800:
@@ -219,6 +222,7 @@ class ReelRenderSpec:
                 "width",
                 "height",
                 "duration_seconds",
+                "cover_time_seconds",
                 "frame_rate",
                 "background_color",
                 "source_use",

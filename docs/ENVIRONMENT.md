@@ -123,3 +123,14 @@ py -3.12-arm64 -m venv .venv
 The system is intended for a limited laptop with no dedicated GPU assumptions. A synthetic FFmpeg proof peaked at roughly
 220–366 MiB working set per encode. Current free RAM fluctuates (4.29 GiB at the latest sample), so no local language model
 is recommended as a mandatory component. See [FEASIBILITY.md](FEASIBILITY.md) for measurements and estimates.
+
+## Phase 8 rendering benchmark
+
+The Phase 8 benchmark reused installed Windows ARM64 Python, Edge/Playwright and the existing FFmpeg 9.1/FFprobe
+installation; it ran 15 local licensed evaluation inputs sequentially with no provider requests or added dependencies.
+The final same-input run took 196.88s total (baseline 227.47s); median was 10.34s (baseline 14.15s). All 15 primary
+outputs and supplemental V07 passed full decode. The private gallery includes 45 encoded mobile-size checks and five
+before/after comparisons. Personal owner review of revised output is not claimed. Timing and validation records are
+Git-ignored under `references/reports/renderer-phase8/`. Benchmark `tracemalloc` captures Python planning allocations
+only; Edge/FFmpeg process-tree peak memory and peak temporary storage were not reliably measured. See
+`RENDERER_REFINEMENT_AND_BENCHMARKING.md` for figures and methodology.

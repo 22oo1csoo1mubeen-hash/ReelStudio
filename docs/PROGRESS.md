@@ -1,8 +1,8 @@
 # Project Progress
 
-## Current status: Phases 0-7 completed, validated and approved; Phase 8 not authorized
+## Current status: Phases 0-8 completed and technically validated
 
-Stage 1 Foundation: 100% complete. Stage 2 Premium Video Rendering: 80% complete. Overall: 8 of 25 phases are complete (32%). Phase 7 was approved after manual visual review on 2026-12-18. Do not begin Phase 8 without explicit authorization.
+Stage 1 Foundation and Stage 2 Premium Video Rendering are complete. Overall progress is 9 of 25 phases (36%). Phase 7 was approved after manual visual review on 2026-12-18. Phase 8's revised outputs were technically checked; personal owner review of the revised gallery is not claimed. Phase 9 has not started and remains unauthorized.
 
 Phase 2A — Reference Collection and Technical Analysis (completed and approved)
 Phase 2B — Automated Semantic Reference Analysis (completed and approved)
@@ -39,6 +39,29 @@ Phase 2B — Automated Semantic Reference Analysis (completed and approved)
   used.
 - The project owner reviewed and approved Phase 2A and Phase 2B on 2026-12-14. Preserve the local semantic database and
   source/provenance records as inputs for Phase 3.
+
+## Phase 8 completion record
+
+- The unified `ReelRenderer` request interface and `reel render reel` CLI reuse the existing composition, typography,
+  static-photo, animated-photo and moving-video renderers. Browser measurements are batched; local font bytes and cmap
+  coverage are cached; the unified cover defaults to the midpoint.
+- Aesthetic defaults use minimum bounded scrim opacity with 32 px feathering, softer selective shadows, 0.88 minimal
+  font scaling, script-aware line height and a soft automatic font/background pairing preference. Explicit settings
+  remain intact; styles and positions are not forced.
+- P01 avoids the hard-edged subtitle panel. A02 drops shadow on its bright calm background. P03/A03 use 79 px text on
+  1080x1920 (about 26 px at 360x640). Placement counts: six top-center, three bottom-left, two bottom-center, two
+  top-right, one top-left and one center.
+- V07 retains its explicit top-center placement and passed FFprobe/full decode. Sampled contrast is 4.503:1 against the
+  4.5:1 target with a 0.414-opacity feathered treatment; the phone-size output has no visible rectangular panel.
+- Same-input benchmark: total 196.88s versus 227.47s baseline; median 10.34s versus 14.15s; mean 13.13s versus 15.16s.
+  Final static/animated/video medians: 7.77s/11.21s/12.56s. V05 and V02 were slower than baseline; stage timings and
+  limitations are recorded in the Phase 8 report.
+- All 15 primary outputs and supplemental V07 passed FFprobe and full decode. Forty-five encoded frames were inspected
+  at start/mid/end at 360x640. Before/after playback covers P01, A02, P03, A03 and V07 in the private ignored gallery.
+- Full regression: 154 passed. Ruff lint/format and `git diff --check` passed. No dependencies, downloads, AI requests,
+  paid services or additional expenditure. Peak subprocess memory and peak temporary disk remain unsampled.
+- Phase 8 and Stage 2 are complete and technically validated. Personal owner review of revised output is not claimed.
+  Phase 9 remains unauthorized.
 
 ## Historical Phase 2 test results (before Phase 2B)
 
@@ -351,7 +374,7 @@ Phase 6 is now authorized and under implementation, pending licensed-footage rev
 Phases 4 - Premium Typography Engine, 5 - Static Background Renderer and 6 - Moving Background Renderer are completed
 and approved. Phase 6 has a 15-source local visual-validation gallery; creator attribution remains unverified for eight
 sources. Phase 7 - Intelligent Visual Composition is completed, validated and approved.
-Do not begin Phase 8 without explicit owner authorization.
+Phase 8 is completed and technically validated. Personal owner review of the revised gallery is not claimed. Do not begin Phase 9 without explicit owner authorization.
 
 ### Phase 6 supplied-footage validation update (2026-12-18)
 
@@ -387,5 +410,5 @@ Do not begin Phase 8 without explicit owner authorization.
   artifacts total 88,753,512 bytes. Detailed timings and caveats remain in the ignored local report.
 - The live local Creative Knowledge Base was queried: 120 source records, 1,418 observations, 184 relationships,
   535 terms and 16 profiles. Low-support associations contribute only a capped soft prior.
-- Implementation and documentation are checkpointed in the Phase 7 feature commit. Phase 8 has not started and
-  requires explicit user authorization.
+- Implementation and documentation are checkpointed in the Phase 7 feature commit. Phase 8 was subsequently completed
+  and technically validated; personal owner review of its revised private gallery is not claimed. Phase 9 has not started.

@@ -163,4 +163,10 @@ creative direction, music, trend research, ranking, scheduling and uploading rem
   the 15 gallery sources; those records state this rather than infer a name. Source URLs, local hashes, stream metadata
   and the license URL remain in the ignored report.
 - The 15-source visual-review target was met and owner visual approval was received on 2026-12-18. Phase 6 is complete;
-  its Git checkpoint is recorded in project history. Phase 7 is authorized as the next phase.
+  its Git checkpoint is recorded in project history. Phase 7 was subsequently implemented, validated and approved; Phase 8
+  is now pending the owner's consolidated gallery review.
+
+Phase 8 preserves this renderer and its explicit `VideoRenderSpec` contract. The unified `ReelRenderer` supplies the
+clip midpoint as the default cover timestamp (matching this renderer's prior composition integration); direct Phase 6
+calls retain their existing explicit timestamp/default behavior. The unified layer records provenance and output
+validation. Phase 8 is completed and technically validated; personal owner review of its revised gallery is not claimed.

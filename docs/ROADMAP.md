@@ -6,8 +6,8 @@ Phase 1 was completed and approved before the remaining Phase 0 feasibility work
 approved. Phase 2A Reference Collection and Technical Analysis and corrective subphase 2B Automated Semantic Reference
 Analysis and Phase 3 Creative Knowledge Base are completed and approved. Phase 4 Premium Typography Engine was approved
 on 2026-12-16, Phase 5 Static Background Renderer on 2026-12-17, and Phase 6 Moving Background Renderer on 2026-12-18.
-Stage 1 Foundation is 100% complete; Stage 2 Premium Video Rendering is 60% complete. Overall project progress is 7
-of 25 phases completed (28%). Phase 2B does not
+Stage 1 Foundation and Stage 2 Premium Video Rendering are complete. Phases 0-8 are completed and technically validated;
+overall progress is 9 of 25 phases (36%). Personal owner review of revised Phase 8 output is not claimed. Phase 2B does not
 alter the seven-stage, 25-phase roadmap.
 
 ## Stage 1 — Project Foundation
@@ -106,13 +106,15 @@ alter the seven-stage, 25-phase roadmap.
 - Limitations: Visual measurements do not detect subjects, faces, objects or scene meaning. Video analysis samples
   five discrete times and text remains fixed. V07 uses manual 58px top-center placement and a supplied protected
   region; its contrast estimate remains below the 4.5:1 target although the rendered dark treatment passed visual review.
-- Phase 8 has not started and requires explicit user authorization.
+- Phase 8 is completed and technically validated; personal owner review of revised output is not claimed. Phase 9 remains unauthorized.
 
 ### Phase 8: Renderer refinement and benchmarking
-- Objective: Improve and benchmark rendering.
-- Deliverables: Benchmarks and refinements.
+- Objective: Consolidate the existing rendering paths behind a consistent local interface, refine measurable weaknesses and establish repeatable quality/performance evidence.
+- Deliverables: Unified `ReelRenderer` Python interface and `reel render reel` CLI; batched composition typography measurement; local font-byte and glyph-coverage caches; consistent midpoint cover selection in the unified profile; resumable 15-case benchmark and private playable gallery.
 - Dependencies: Phases 4–7.
-- Acceptance: Quality and resource thresholds are measured.
+- Status: Completed and technically validated; personal owner review of revised output is not claimed. Phase 9 remains unauthorized.
+- Acceptance evidence: 15 final Reels and supplemental V07 passed FFprobe/full decode. Forty-five encoded frames were inspected at 360x640 start/mid/end. V07 sampled 4.503:1 against its 4.5:1 target with feathered treatment. The same-input run took 196.88s versus 227.47s baseline; median changed from 14.15s to 10.34s. The full suite passed 154 tests; Ruff lint, formatting and `git diff --check` passed. Zero additional expenditure or dependencies.
+- Resource limits: Sequential CPU-only operation on the owner Windows ARM64 environment; Python planning allocation is measured, while peak memory for the Edge/FFmpeg process tree and peak temporary-disk use were not reliably sampled. V05 and V02 were slower than baseline, chiefly in background sampling/transform and encode/validation. No subject detection, temporal tracking, automatic asset selection or seamless loop work is included.
 
 ## Stage 3 — Creative Intelligence
 

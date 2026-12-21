@@ -192,4 +192,22 @@
   choices, or infer protected subjects without evidence.
 - Limits: Image luminance/edge/detail measures are not semantic understanding or subject tracking. Videos use fixed
   placements based on discrete samples; callers supply hard protected regions. Score priors do not prove creative
-  effectiveness. Keep private galleries and source provenance ignored. Do not begin Phase 8 before explicit approval.
+  effectiveness. Keep private galleries and source provenance ignored. Phase 8 may optimize and unify renderer invocation
+  without changing the composition heuristics or importing private records into production outputs.
+
+## ADR-020: Unify renderer invocation while preserving approved implementations
+
+- Status: Completed and technically validated in Phase 8. Personal owner review of the revised gallery is not claimed.
+- Decision: Provide `ReelRenderer` over the existing composition layer and route all three background modes to their
+  existing photo/video renderers. Batch the bounded candidate typography measurements in one local Edge page; cache
+  font bytes and parsed cmap coverage with file size/mtime invalidation. Through the unified profile, use a midpoint
+  cover by default and preserve explicit cover overrides. Keep older renderer and CLI entry points backward compatible.
+- Rationale: Future creative modules need one stable API, while optimization evidence identified repeated browser/page
+  setup and repeated font parsing as avoidable costs. Existing renderer encoding and full-output validation remain the
+  proven implementation.
+- Alternatives: Replace the photo or video renderer, add a third encoder pipeline, parallelize CPU work, or introduce
+  additional dependencies.
+- Limits: The API accepts an explicit background and text/composition constraints; it does not generate content,
+  discover assets, recognize subjects or track temporal changes. Performance figures are machine-specific. The benchmark
+  did not reliably measure peak Edge/FFmpeg process-tree memory or peak temporary-disk use. V05 and V02 were slower than
+  baseline in final timing; aggregate median and mean improved. Personal owner review of revised output is not claimed.

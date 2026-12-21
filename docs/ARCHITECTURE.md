@@ -131,7 +131,18 @@ representative output frames, ranks a bounded set of layouts using measured typo
 explainable visual metrics, and can render through the existing still or moving renderer. Phase 3 aggregate knowledge is
 read-only and contributes a capped soft prior. Video analysis maps output sample times through trim and playback speed;
 rendered text remains fixed through the clip. The implementation does not recognize semantic objects or track subjects.
-`reel compose plan` is read-only with respect to source media; `reel compose render` writes user-requested outputs and local reports. Private gallery media, candidate previews, source provenance and reports are ignored by Git. Phase 8 has not started and requires explicit authorization.
+`reel compose plan` is read-only with respect to source media; `reel compose render` writes user-requested outputs and local reports. Private gallery media, candidate previews, source provenance and reports are ignored by Git.
+
+Phase 8 adds `rendering/unified.py` as the stable `ReelRenderer` API for future creative-intelligence callers. It takes
+the validated `CompositionSpec`, shares one composition and validation workflow across static photos, explicitly
+animated photos and moving video, and dispatches into the existing Phase 5/6 renderers. `reel render reel` exposes the
+same interface; legacy `reel static`, `reel video` and `reel compose` commands remain available. The unified export
+profile defaults to 1080x1920, 30 fps, silent MP4/H.264/yuv420p, CRF 19 and the existing CPU `veryfast` preset while
+preserving supported caller overrides. Unless set explicitly, it selects a midpoint cover for all background types.
+Composition candidate text is browser-measured in one bounded batch, and local font bytes and cmap coverage are cached
+with size/mtime invalidation. Full FFprobe and decode validation remains in each existing renderer. Private Phase 8
+benchmarks, source provenance and review media stay Git-ignored. Phase 8 adaptive defaults preserve explicit caller
+values; its revised gallery was technically validated without claiming personal owner review.
 
 ## Failure handling
 

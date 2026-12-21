@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import time
+from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -145,6 +146,97 @@ class TypographyRenderer:
             ),
         }
 
+    def measure_many(self, specs: Sequence[TypographySpec]) -> list[dict[str, Any]]:
+        """Measure independent candidate layouts in one isolated browser page."""
+        if self._browser is None:
+            raise TypographyRenderError("Use TypographyRenderer as a context manager.")
+        if not specs:
+            return []
+        width, height, safe_area = specs[0].width, specs[0].height, specs[0].safe_area
+        if any(
+            (item.width, item.height, item.safe_area) != (width, height, safe_area)
+            for item in specs
+        ):
+            raise TypographyRenderError(
+                "Batched typography candidates must share one canvas and safe area."
+            )
+        blocks = tuple(block for item in specs for block in item.blocks)
+        families: set[str] = set()
+        for block in blocks:
+            families.add(block.font_family)
+            if script_for(block.content) in {"devanagari", "mixed"}:
+                families.add(self.catalog.devanagari_fallback(block.font_family))
+        page = None
+        started = time.perf_counter()
+        safe = asdict(safe_area)
+        enriched: list[dict[str, Any]] = []
+        try:
+            font_css = self.catalog.css(families)
+            page = self._browser.new_page(
+                viewport={"width": width, "height": height}, device_scale_factor=1
+            )
+            for start_index in range(0, len(blocks), 12):
+                block_chunk = blocks[start_index : start_index + 12]
+                combined = TypographySpec(
+                    block_chunk, width=width, height=height, safe_area=safe_area
+                )
+                page.set_content(self._document(combined, font_css), wait_until="load")
+                font_status = page.evaluate(
+                    "document.fonts.ready.then(() => ({status: document.fonts.status, "
+                    "faces: [...document.fonts].map(f => ({family:f.family,status:f.status}))}))"
+                )
+                measurements = page.evaluate(_MEASURE_SCRIPT)
+                for block, measurement in zip(block_chunk, measurements, strict=True):
+                    measurement["requested_font_size"] = block.font_size
+                    measurement["fit_mode"] = block.fit_mode
+                    measurement["font_family"] = block.font_family
+                    measurement["alignment"] = block.align
+                    measurement["anchor"] = block.anchor
+                    measurement["normalized_position"] = {"x": block.x, "y": block.y}
+                    measurement["outside_safe_area"] = (
+                        measurement["bounds"]["x"] < width * safe["left"] - 1.0
+                        or measurement["bounds"]["y"] < height * safe["top"] - 1.0
+                        or measurement["bounds"]["right"] > width * (1 - safe["right"]) + 1.0
+                        or measurement["bounds"]["bottom"] > height * (1 - safe["bottom"]) + 1.0
+                    )
+                    measurement["script"] = script_for(block.content)
+                    measurement["coverage"] = self.catalog.coverage(
+                        block.font_family, block.content
+                    )
+                    measurement["batch_font_status"] = font_status
+                    enriched.append(measurement)
+        except (self._error_type, OSError, FontLibraryError) as exc:
+            raise TypographyRenderError(f"Typography candidate measurement failed: {exc}") from exc
+        finally:
+            if page is not None:
+                try:
+                    page.close()
+                except self._error_type:
+                    pass
+        result: list[dict[str, Any]] = []
+        offset = 0
+        elapsed = round(time.perf_counter() - started, 4)
+        for spec in specs:
+            candidate_blocks = enriched[offset : offset + len(spec.blocks)]
+            offset += len(spec.blocks)
+            result.append(
+                {
+                    "width": width,
+                    "height": height,
+                    "mode": "measured",
+                    "format": None,
+                    "render_seconds": elapsed,
+                    "blocks": candidate_blocks,
+                    "valid": all(
+                        not block["overflow"]
+                        and not block["outside_safe_area"]
+                        and block["coverage"]["supported"]
+                        for block in candidate_blocks
+                    ),
+                }
+            )
+        return result
+
     def _document(self, spec: TypographySpec, font_css: str) -> str:
         background = "transparent" if spec.background == "transparent" else spec.background
         blocks = "".join(
@@ -188,7 +280,7 @@ def _block_markup(block: TextBlock, index: int, spec: TypographySpec) -> str:
         if block.anchor.startswith("center")
         else "-100%"
     )
-    shadow = "0 4px 22px rgba(0,0,0,.52)" if block.shadow else "none"
+    shadow = "0 1px 8px rgba(0,0,0,.34)" if block.shadow else "none"
     stroke = f"{block.stroke_width}px {block.stroke or 'transparent'}"
     style = (
         f"left:{block.x * spec.width}px;top:{block.y * spec.height}px;"

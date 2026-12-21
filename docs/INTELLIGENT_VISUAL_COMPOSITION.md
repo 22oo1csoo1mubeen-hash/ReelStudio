@@ -1,6 +1,6 @@
 # Phase 7 — Intelligent Visual Composition
 
-**Status:** Completed, validated and approved by the owner on 2026-12-18. Phase 8 has not started and requires explicit authorization.
+**Status:** Completed, validated and approved by the owner on 2026-12-18. Phase 8 was subsequently completed and technically validated; personal owner review of its revised gallery is not claimed.
 
 ## Purpose
 
@@ -18,7 +18,7 @@ Plan readable, intentional typography layouts over a caller-selected photograph 
 ## Local evaluation
 
 The owner-approved gallery is stored under the Git-ignored `references/reports/composition-gallery/creative-review/` directory. It has 15 unique licensed sources: four static photo renders, four subtly animated photo renders and seven moving-footage renders. Four matched centered-baseline comparisons hold the source, text, crop, color, motion, duration and frame rate constant while changing the typography layout. Each primary output is 1080×1920, five seconds, 24 fps and validated by FFprobe and full decode. Phone-sized start, middle and end frames, provenance, per-item metrics and up to six feasible candidate alternatives are included.
-V07 uses a manually specified 58px top-center line and caller-supplied protected region above a puppy's face. Its contrast estimate is below the 4.5:1 target; the rendered dark treatment was accepted in visual review. The analyzer does not detect subjects.
+V07 uses a manually specified 58px top-center line and caller-supplied protected region above a puppy's face; the analyzer does not detect subjects. Phase 7 sample contrast was below 4.5:1. Phase 8 re-rendered it with feathered treatment and measured 4.503:1 on sampled frames; this does not guarantee universal or unsampled-frame contrast.
 
 Gallery photos reuse the approved Phase 5 licensed evaluation set; videos reuse Phase 6 sources with recorded creator attribution. The gallery and its media, provenance, reports and previews are private, local-only evaluation artifacts, not a public stock library. Phase 2 reference media is not included or transmitted. No AI calls, paid services, model downloads or new dependencies are used.
 
@@ -38,4 +38,4 @@ Gallery photos reuse the approved Phase 5 licensed evaluation set; videos reuse 
 
 ## Acceptance boundary
 
-The owner manually reviewed and approved the playable gallery on 2026-12-18. All 15 primary Reels and four matched comparisons passed FFprobe and full decode; 149 tests passed. Phase 7 is complete. Do not start Phase 8 before explicit authorization.
+The owner manually reviewed and approved the playable gallery on 2026-12-18. All 15 primary Reels and four matched comparisons passed FFprobe and full decode; 149 tests passed. Phase 7 is complete. Phase 8 was later authorized and does not change these approved visual compositions.

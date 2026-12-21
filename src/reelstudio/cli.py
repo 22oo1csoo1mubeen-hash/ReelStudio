@@ -56,6 +56,7 @@ from reelstudio.rendering.knowledge import background_guidance
 from reelstudio.rendering.quality_refinement import run_quality_refinement
 from reelstudio.rendering.spec import ReelRenderSpec, RenderingSpecError
 from reelstudio.rendering.tools import MediaToolError, resolve_media_tools
+from reelstudio.rendering.unified import ReelRenderer
 from reelstudio.rendering.validation import VideoValidationError, validate_video
 from reelstudio.rendering.video import (
     MovingBackgroundRenderer,
@@ -96,12 +97,16 @@ video_app = typer.Typer(
 compose_app = typer.Typer(
     no_args_is_help=True, help="Plan or render background-aware typography compositions"
 )
+render_app = typer.Typer(
+    no_args_is_help=True, help="Render a silent Reel through the unified pipeline"
+)
 app.add_typer(reference_app, name="references")
 app.add_typer(knowledge_app, name="knowledge")
 app.add_typer(typography_app, name="typography")
 app.add_typer(static_app, name="static")
 app.add_typer(video_app, name="video")
 app.add_typer(compose_app, name="compose")
+app.add_typer(render_app, name="render")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -505,6 +510,19 @@ def composition_render(spec_file: Path = _STATIC_SPEC_ARGUMENT) -> None:
             result = engine.render(spec)
     except (OSError, ValueError, RuntimeError) as exc:
         typer.echo(f"Could not render composed Reel: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@render_app.command("reel")
+def unified_reel_render(spec_file: Path = _STATIC_SPEC_ARGUMENT) -> None:
+    """Render photos, animated photos or moving footage through one interface."""
+    try:
+        spec = _composition_spec(spec_file)
+        with ReelRenderer(find_project_root()) as renderer:
+            result = renderer.render(spec)
+    except (OSError, ValueError, RuntimeError) as exc:
+        typer.echo(f"Could not render Reel: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
 

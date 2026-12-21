@@ -62,6 +62,8 @@ class FontCatalog:
             }
         except (OSError, KeyError, TypeError, json.JSONDecodeError) as exc:
             raise FontLibraryError(f"Could not load the local font manifest: {exc}") from exc
+        self._font_cache: dict[Path, tuple[tuple[int, int], bytes]] = {}
+        self._cmap_cache: dict[Path, tuple[tuple[int, int], set[int]]] = {}
 
     def list(self) -> list[dict[str, Any]]:
         output = []
@@ -105,7 +107,7 @@ class FontCatalog:
             if family is None:
                 continue
             for font in family.files:
-                encoded = base64.b64encode(font.path.read_bytes()).decode("ascii")
+                encoded = base64.b64encode(self._font_data(font.path)).decode("ascii")
                 rules.append(
                     "@font-face{font-family:'"
                     + name
@@ -120,6 +122,25 @@ class FontCatalog:
                     + ") format('truetype');font-display:block;}"
                 )
         return "\n".join(rules)
+
+    def _font_data(self, path: Path) -> bytes:
+        stat = path.stat()
+        fingerprint = (stat.st_size, stat.st_mtime_ns)
+        cached = self._font_cache.get(path)
+        if cached is None or cached[0] != fingerprint:
+            cached = (fingerprint, path.read_bytes())
+            self._font_cache[path] = cached
+            self._cmap_cache.pop(path, None)
+        return cached[1]
+
+    def _font_cmap(self, path: Path) -> set[int]:
+        stat = path.stat()
+        fingerprint = (stat.st_size, stat.st_mtime_ns)
+        cached = self._cmap_cache.get(path)
+        if cached is None or cached[0] != fingerprint:
+            cached = (fingerprint, _cmap_codepoints(self._font_data(path)))
+            self._cmap_cache[path] = cached
+        return cached[1]
 
     def coverage(self, family_name: str, text: str) -> dict[str, Any]:
         family = self.families.get(family_name)
@@ -144,7 +165,7 @@ class FontCatalog:
             if fallback is not None and fallback_name != family_name:
                 font_files.extend(fallback.files)
         for font in font_files:
-            covered.update(_cmap_codepoints(font.path.read_bytes()))
+            covered.update(self._font_cmap(font.path))
         ignorables = {0x200C, 0x200D, 0xFE0E, 0xFE0F, *range(0xFE00, 0xFE10)}
         missing = sorted(
             {

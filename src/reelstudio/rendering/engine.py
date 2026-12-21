@@ -99,6 +99,7 @@ class PhotoReelRenderer:
                 "protected_region_count": len(spec.crop.protected_regions),
                 "canvas": {"width": spec.width, "height": spec.height},
                 "duration_seconds": spec.duration_seconds,
+                "cover_time_seconds": spec.cover_time_seconds,
                 "frame_rate": spec.frame_rate,
                 "frame_count": spec.frame_count,
                 "motion": spec.motion.__dict__,
@@ -187,7 +188,8 @@ class PhotoReelRenderer:
             "+faststart",
             str(temp_video),
         ]
-        first_frame: Image.Image | None = None
+        cover_frame: Image.Image | None = None
+        cover_index = min(spec.frame_count - 1, round(spec.cover_time_seconds * spec.frame_rate))
         process: subprocess.Popen[bytes] | None = None
         try:
             process = subprocess.Popen(
@@ -202,8 +204,8 @@ class PhotoReelRenderer:
                     prepared, spec.motion, frame_index, spec.frame_count
                 )
                 composed = _compose(background, overlay)
-                if first_frame is None:
-                    first_frame = composed.copy()
+                if frame_index == cover_index:
+                    cover_frame = composed.copy()
                 process.stdin.write(composed.tobytes())
             process.stdin.close()
             stderr = process.stderr.read() if process.stderr else b""
@@ -212,9 +214,9 @@ class PhotoReelRenderer:
                 raise ReelRenderError(
                     "FFmpeg encoding failed: " + stderr.decode("utf-8", errors="replace")[-1500:]
                 )
-            if not temp_video.is_file() or temp_video.stat().st_size == 0 or first_frame is None:
+            if not temp_video.is_file() or temp_video.stat().st_size == 0 or cover_frame is None:
                 raise ReelRenderError("FFmpeg did not create a non-empty MP4 output.")
-            first_frame.save(temp_cover, format="JPEG", quality=94, optimize=True)
+            cover_frame.save(temp_cover, format="JPEG", quality=94, optimize=True)
         except (BrokenPipeError, OSError, subprocess.TimeoutExpired) as exc:
             if process is not None:
                 process.kill()

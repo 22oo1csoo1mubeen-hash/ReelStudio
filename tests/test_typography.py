@@ -31,6 +31,22 @@ def test_specs_round_trip_rich_text_and_unicode() -> None:
     assert rebuilt.blocks[0].fit_mode == "shrink"
 
 
+def test_font_byte_and_cmap_caches_reuse_and_invalidate(tmp_path: Path) -> None:
+    catalog = FontCatalog(PROJECT_ROOT)
+    temporary_font = tmp_path / "cache-probe.ttf"
+    temporary_font.write_bytes(b"first")
+    first = catalog._font_data(temporary_font)
+    assert catalog._font_data(temporary_font) is first
+    temporary_font.write_bytes(b"second version")
+    refreshed = catalog._font_data(temporary_font)
+    assert refreshed == b"second version"
+    assert refreshed is not first
+
+    bundled_font = catalog.families["Inter"].files[0].path
+    cmap = catalog._font_cmap(bundled_font)
+    assert catalog._font_cmap(bundled_font) is cmap
+
+
 def test_unknown_spec_fields_are_rejected() -> None:
     with pytest.raises(TypographyValidationError, match="Unknown"):
         TypographySpec.from_json(json.dumps({"blocks": [], "javascript": "alert(1)"}))
@@ -112,6 +128,29 @@ def test_real_edge_multilingual_render_is_shaped_measured_and_rgba(
             face["family"] for face in result["font_status"]["faces"] if face["status"] == "loaded"
         }
         assert any("Devanagari" in family for family in loaded_families)
+
+
+def test_batched_measurement_chunks_more_than_twelve_candidate_blocks() -> None:
+    specs = [
+        TypographySpec(
+            (
+                TextBlock(
+                    text=f"Candidate {index}",
+                    font_family="Inter",
+                    font_size=48,
+                    min_font_size=48,
+                    max_font_size=48,
+                    fit_mode="fixed",
+                ),
+            )
+        )
+        for index in range(13)
+    ]
+    with TypographyRenderer(PROJECT_ROOT) as renderer:
+        results = renderer.measure_many(specs)
+    assert len(results) == 13
+    assert all(result["valid"] for result in results)
+    assert all(result["mode"] == "measured" for result in results)
 
 
 def test_rich_text_browser_render_preserves_emphasis(tmp_path: Path) -> None:

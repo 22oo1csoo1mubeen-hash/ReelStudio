@@ -45,6 +45,7 @@ class CompositionSpec:
     width: int = 1080
     height: int = 1920
     duration_seconds: float = 5.0
+    cover_time_seconds: float | None = None
     frame_rate: int = 30
     crop: CropSpec = field(default_factory=CropSpec)
     grade: ColorGradeSpec = field(default_factory=ColorGradeSpec)
@@ -73,7 +74,7 @@ class CompositionSpec:
     temporal_samples: int = 5
     allow_shadow: bool = True
     allow_scrim: bool = True
-    scrim_opacity: float = 0.34
+    scrim_opacity: float = 0.6
     diagnostics_dir: Path | None = None
     overwrite: bool = False
 
@@ -114,6 +115,8 @@ class CompositionSpec:
             "playback_speed": self.playback_speed,
             "scrim_opacity": self.scrim_opacity,
         }
+        if self.cover_time_seconds is not None:
+            finite["cover_time_seconds"] = self.cover_time_seconds
         if self.trim_end_seconds is not None:
             finite["trim_end_seconds"] = self.trim_end_seconds
         if any(
@@ -127,6 +130,10 @@ class CompositionSpec:
             )
         if not 1 <= self.frame_rate <= 60:
             raise CompositionSpecError("frame_rate must be between 1 and 60.")
+        if self.cover_time_seconds is not None and not (
+            0 <= self.cover_time_seconds < self.duration_seconds
+        ):
+            raise CompositionSpecError("cover_time_seconds must fall within the output duration.")
         if self.trim_start_seconds < 0 or (
             self.trim_end_seconds is not None and self.trim_end_seconds <= self.trim_start_seconds
         ):

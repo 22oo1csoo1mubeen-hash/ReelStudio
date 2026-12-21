@@ -123,5 +123,7 @@ source corpus establishes which aesthetic performs best. Pexels pages identify e
 as free. The private manifest stores the page URL, source dimensions, downloaded dimensions, SHA-256 and license URL.
 The photos remain local evaluation assets; do not treat this gallery as an approved production asset library.
 
-The final creative gallery was approved by the owner on 2026-12-17. Phase 5 is completed and checkpointed; Phase 6 is
-next and remains unstarted until the owner explicitly authorizes it.
+The final creative gallery was approved by the owner on 2026-12-17. Phase 5 is completed and checkpointed. The direct
+Phase 5 `ReelRenderSpec` retains its frame-zero cover default for backward compatibility; the Phase 8 unified renderer
+sets a representative midpoint cover unless the caller supplies another timestamp. Phase 8 is complete and technically
+validated; personal owner review of its revised private gallery is not claimed.

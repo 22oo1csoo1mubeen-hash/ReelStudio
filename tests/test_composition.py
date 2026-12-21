@@ -12,12 +12,16 @@ from PIL import Image, ImageChops, ImageDraw
 from reelstudio.composition import CompositionEngine, CompositionSpec, CompositionSpecError
 from reelstudio.composition.analysis import (
     analyze_background_frames,
+    contrast_for_color,
     inside_safe_area,
     region_metrics,
 )
+from reelstudio.composition.engine import _adaptive_scrim_opacity, _font_background_pairing
+from reelstudio.rendering import STANDARD_REEL_PROFILE, ReelRenderer
 from reelstudio.rendering.images import prepare_background_frame, prepare_photo
 from reelstudio.rendering.spec import MotionSpec, ReelRenderSpec
 from reelstudio.rendering.tools import MediaTools, resolve_media_tools
+from reelstudio.rendering.unified import _standardize_cover
 from reelstudio.rendering.video import extract_analysis_frames
 from reelstudio.rendering.video_spec import VideoRenderSpec
 from reelstudio.typography.spec import SafeArea, TextBlock, TextSpan, TypographySpec
@@ -129,6 +133,23 @@ def test_composition_spec_round_trip_and_rejects_conflicting_controls(tmp_path: 
             trim_start_seconds=1.0,
             video_loop_mode="repeat",
         )
+
+
+def test_unified_profile_and_midpoint_cover_defaults(tmp_path: Path) -> None:
+    request = CompositionSpec(
+        source=tmp_path / "background.jpg",
+        output=tmp_path / "reel.mp4",
+        background_type="photo",
+        text="A quiet beginning",
+        duration_seconds=8,
+    )
+    standardized = _standardize_cover(request)
+    assert standardized.cover_time_seconds == 4
+    assert request.cover_time_seconds is None
+    assert STANDARD_REEL_PROFILE["width"] == 1080
+    assert STANDARD_REEL_PROFILE["height"] == 1920
+    assert STANDARD_REEL_PROFILE["frame_rate"] == 30
+    assert ReelRenderer
 
 
 def test_background_metrics_identify_synthetic_open_space_and_safe_area() -> None:
@@ -305,3 +326,42 @@ def test_manual_typography_preserves_explicit_size_position_color_and_hindi(
     assert selected["font_sizes"] == [72]
     assert selected["colors"] == ["#FFFFFF"]
     assert selected["position"] == "manual"
+
+
+def test_adaptive_scrim_uses_minimum_opacity_to_meet_mobile_contrast(tmp_path: Path) -> None:
+    background = Image.new("RGB", (270, 480), (180, 180, 180))
+    frames, _ = analyze_background_frames([background], 270, 480)
+    rect = (0.2, 0.25, 0.8, 0.35)
+
+    opacity, treated_contrast = _adaptive_scrim_opacity(
+        frames, rect, "#FFFFFF", "#101010", 0.6, 4.5
+    )
+
+    assert 0 < opacity < 0.6
+    assert treated_contrast >= 4.5
+    assert (
+        contrast_for_color(
+            frames, rect, "#FFFFFF", scrim_color="#101010", scrim_opacity=opacity - 0.01
+        )
+        < 4.5
+    )
+
+
+def test_automatic_font_pairing_is_soft_and_respects_explicit_font(tmp_path: Path) -> None:
+    spec = CompositionSpec(
+        source=tmp_path / "unused.jpg",
+        output=tmp_path / "unused.mp4",
+        background_type="photo",
+        text="A quiet moment",
+    )
+
+    assert _font_background_pairing(spec, "Cormorant Garamond", 0.8, 0.1) == 1.0
+    assert _font_background_pairing(spec, "Inter", 0.8, 0.1) == 0.0
+    explicit = CompositionSpec(
+        source=tmp_path / "unused.jpg",
+        output=tmp_path / "unused.mp4",
+        background_type="photo",
+        text="A quiet moment",
+        font_family="Inter",
+    )
+    assert _font_background_pairing(explicit, "Cormorant Garamond", 0.8, 0.1) == 0.5

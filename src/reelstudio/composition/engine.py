@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from reelstudio.composition.analysis import (
     analyze_background_frames,
@@ -127,6 +127,7 @@ class CompositionEngine:
                 width=spec.width,
                 height=spec.height,
                 duration_seconds=spec.duration_seconds,
+                cover_time_seconds=spec.cover_time_seconds or 0.0,
                 frame_rate=spec.frame_rate,
                 source_use="user_asset",
                 source_provenance=spec.source_provenance,
@@ -155,7 +156,11 @@ class CompositionEngine:
                 loop_mode=spec.video_loop_mode,
                 grade=spec.grade,
                 effects=spec.effects,
-                cover_time_seconds=spec.duration_seconds / 2,
+                cover_time_seconds=(
+                    spec.cover_time_seconds
+                    if spec.cover_time_seconds is not None
+                    else spec.duration_seconds / 2
+                ),
                 overwrite=spec.overwrite,
             )
             render_result = MovingBackgroundRenderer(self.tools).render(renderer_spec)
@@ -173,6 +178,16 @@ class CompositionEngine:
         return {"report": str(report_path), **render_result, "composition": plan.report}
 
     def _plan(self, spec: CompositionSpec) -> _Plan:
+        tracing_was_active = tracemalloc.is_tracing()
+        if not tracing_was_active:
+            tracemalloc.start()
+        try:
+            return self._plan_measured(spec)
+        finally:
+            if not tracing_was_active and tracemalloc.is_tracing():
+                tracemalloc.stop()
+
+    def _plan_measured(self, spec: CompositionSpec) -> _Plan:
         if self._typography is None:
             raise CompositionError(
                 "Use CompositionEngine as a context manager to reuse local Edge."
@@ -184,7 +199,6 @@ class CompositionEngine:
         if spec.output.suffix.lower() != ".mp4":
             raise CompositionError("Composition output must use the .mp4 extension.")
         start = time.perf_counter()
-        tracemalloc.start()
         background_started = time.perf_counter()
         frames, transform, sample_times = self._background_frames(spec)
         background_seconds = time.perf_counter() - background_started
@@ -195,13 +209,12 @@ class CompositionEngine:
         guidance = self._knowledge(spec)
         knowledge_seconds = time.perf_counter() - knowledge_started
         candidate_started = time.perf_counter()
-        candidates, diagnostics = self._evaluate_candidates(
+        candidates, diagnostics, typography_measurement_seconds = self._evaluate_candidates(
             spec, frame_analyses, guidance, transform, frames[len(frames) // 2]
         )
         candidate_seconds = time.perf_counter() - candidate_started
         feasible = [item for item in candidates if not item["record"]["rejected_reasons"]]
         if not feasible:
-            tracemalloc.stop()
             rejected_summary = [
                 {
                     "candidate": item["record"].get("candidate_id"),
@@ -223,7 +236,6 @@ class CompositionEngine:
         selected_record = selected["record"]
         diagnostics.extend(selected_record.get("warnings", []))
         current, peak = tracemalloc.get_traced_memory()
-        tracemalloc.stop()
         report: dict[str, Any] = {
             "composition_version": 1,
             "background": {"type": spec.background_type, "path": str(spec.source), **transform},
@@ -250,9 +262,8 @@ class CompositionEngine:
                 "downscaled_image_analysis_seconds": round(analysis_seconds, 3),
                 "knowledge_lookup_seconds": round(knowledge_seconds, 3),
                 "candidate_generation_measurement_and_scoring_seconds": round(candidate_seconds, 3),
-                "typography_measurement_total_seconds": round(
-                    sum(item["record"].get("measurement_seconds", 0) for item in candidates), 3
-                ),
+                "typography_measurement_batch_seconds": round(typography_measurement_seconds, 4),
+                "typography_measurement_total_seconds": round(typography_measurement_seconds, 4),
                 "plan_total_seconds": round(time.perf_counter() - start, 3),
                 "python_tracemalloc_current_bytes_after_planning": current,
                 "python_tracemalloc_peak_bytes": peak,
@@ -399,94 +410,122 @@ class CompositionEngine:
         knowledge: dict[str, Any],
         transform: dict[str, Any],
         preview_background: Image.Image,
-    ) -> tuple[list[dict[str, Any]], list[str]]:
+    ) -> tuple[list[dict[str, Any]], list[str], float]:
         if spec.typography is not None:
-            return self._evaluate_manual(spec, frames), [
-                "Manual typography is preserved; automatic repositioning and resizing are disabled."
-            ]
+            started = time.perf_counter()
+            result = self._evaluate_manual(spec, frames)
+            return (
+                result,
+                [
+                    "Manual typography is preserved; automatic repositioning and resizing "
+                    "are disabled."
+                ],
+                time.perf_counter() - started,
+            )
         positions = self._rank_positions(spec, frames, knowledge)
         families = _font_families(spec)
         sizes = _font_sizes(spec)
+        candidate_specs: list[TypographySpec] = []
+        candidate_details: list[tuple[int, int, str]] = []
         count = 0
-        candidates = []
-        with tempfile.TemporaryDirectory(prefix="reelstudio-compose-") as temp_dir:
-            temp = Path(temp_dir)
-            for position in positions:
-                for family_index, family in enumerate(families):
-                    for size in sizes:
-                        if count >= spec.max_candidates:
-                            break
-                        count += 1
-                        align = spec.alignment or _alignment(position[1])
-                        color = spec.color or _automatic_color(
-                            frames, _coarse_rect(spec, position, size)
-                        )
-                        block = TextBlock(
-                            text=spec.text,
-                            spans=spec.spans,
-                            font_family=family,
-                            font_size=size,
-                            min_font_size=size
-                            if spec.font_size is not None
-                            else spec.minimum_font_size,
-                            max_font_size=size
-                            if spec.font_size is not None
-                            else spec.maximum_font_size,
-                            fit_mode="fixed" if spec.font_size is not None else "shrink",
-                            weight=500,
-                            line_height=1.18,
-                            align=align,
-                            anchor=spec.anchor or position[1],
-                            x=spec.position[0] if spec.position is not None else position[2],
-                            y=spec.position[1] if spec.position is not None else position[3],
-                            width=0.82,
-                            height=_block_height(spec, size),
-                            color=color,
-                            shadow=spec.allow_shadow,
-                        )
-                        candidate_spec = TypographySpec(
-                            (block,), width=spec.width, height=spec.height, safe_area=spec.safe_area
-                        )
-                        item = self._measure_candidate(
-                            spec,
-                            frames,
-                            candidate_spec,
-                            temp / f"candidate-{count:02d}.png",
-                            count,
-                            position[0],
-                            knowledge,
-                        )
-                        item["record"]["font_family_candidate_order"] = family_index
-                        image_path = item.get("overlay_path")
-                        item["record"]["temporary_overlay_bytes"] = (
-                            image_path.stat().st_size
-                            if image_path is not None and image_path.is_file()
-                            else 0
-                        )
-                        candidates.append(item)
+        for position in positions:
+            for family_index, family in enumerate(families):
+                for size in sizes:
                     if count >= spec.max_candidates:
                         break
+                    count += 1
+                    align = spec.alignment or _alignment(position[1])
+                    color = spec.color or _automatic_color(
+                        frames, _coarse_rect(spec, position, size)
+                    )
+                    content = spec.text or "".join(span.text for span in spec.spans)
+                    content_script = script_for(content)
+                    line_height = (
+                        1.24
+                        if "\n" in content
+                        else 1.2
+                        if content_script in {"devanagari", "mixed"}
+                        else 1.18
+                    )
+                    block = TextBlock(
+                        text=spec.text,
+                        spans=spec.spans,
+                        font_family=family,
+                        font_size=size,
+                        min_font_size=size
+                        if spec.font_size is not None
+                        else spec.minimum_font_size,
+                        max_font_size=size
+                        if spec.font_size is not None
+                        else spec.maximum_font_size,
+                        fit_mode="fixed" if spec.font_size is not None else "shrink",
+                        weight=500,
+                        line_height=line_height,
+                        align=align,
+                        anchor=spec.anchor or position[1],
+                        x=spec.position[0] if spec.position is not None else position[2],
+                        y=spec.position[1] if spec.position is not None else position[3],
+                        width=0.82,
+                        height=_block_height(spec, size),
+                        color=color,
+                        shadow=spec.allow_shadow,
+                    )
+                    candidate_specs.append(
+                        TypographySpec(
+                            (block,), width=spec.width, height=spec.height, safe_area=spec.safe_area
+                        )
+                    )
+                    candidate_details.append((count, family_index, position[0]))
                 if count >= spec.max_candidates:
                     break
-            if spec.diagnostics_dir:
-                spec.diagnostics_dir.mkdir(parents=True, exist_ok=True)
-                feasible_candidates = [
-                    item for item in candidates if not item["record"]["rejected_reasons"]
-                ]
-                top = sorted(
-                    feasible_candidates,
-                    key=lambda value: (
-                        -value["record"].get("score", 0),
-                        value["record"]["candidate_id"],
-                    ),
-                )[:6]
+            if count >= spec.max_candidates:
+                break
+
+        measurement_started = time.perf_counter()
+        measurements = self._typography.measure_many(candidate_specs)
+        measurement_seconds = time.perf_counter() - measurement_started
+        candidates = [
+            self._measure_candidate(
+                spec,
+                frames,
+                typography,
+                measured,
+                candidate_id,
+                position,
+                knowledge,
+            )
+            for typography, measured, (candidate_id, _family_order, position) in zip(
+                candidate_specs, measurements, candidate_details, strict=True
+            )
+        ]
+        for item, (_candidate_id, family_index, _position) in zip(
+            candidates, candidate_details, strict=True
+        ):
+            item["record"]["font_family_candidate_order"] = family_index
+            item["record"]["measurement_mode"] = "batched"
+        if spec.diagnostics_dir:
+            spec.diagnostics_dir.mkdir(parents=True, exist_ok=True)
+            feasible_candidates = [
+                item for item in candidates if not item["record"]["rejected_reasons"]
+            ]
+            top = sorted(
+                feasible_candidates,
+                key=lambda value: (
+                    -value["record"].get("score", 0),
+                    value["record"]["candidate_id"],
+                ),
+            )[:6]
+            with tempfile.TemporaryDirectory(prefix="reelstudio-compose-preview-") as temp_dir:
                 for item in top:
-                    image_path = item.get("overlay_path")
-                    if not image_path or not image_path.is_file():
-                        continue
-                    with Image.open(image_path) as overlay:
+                    image_path = (
+                        Path(temp_dir) / f"candidate-{item['record']['candidate_id']:02d}.png"
+                    )
+                    overlay = self._typography.render(item["spec"], image_path)
+                    item["overlay_path"] = image_path
+                    item["record"]["temporary_overlay_bytes"] = overlay["bytes"]
+                    with Image.open(image_path) as candidate_overlay:
                         preview = Image.alpha_composite(
-                            preview_background.convert("RGBA"), overlay.convert("RGBA")
+                            preview_background.convert("RGBA"), candidate_overlay.convert("RGBA")
                         ).convert("RGB")
                         preview.thumbnail((540, 960), Image.Resampling.LANCZOS)
                         preview.save(
@@ -494,9 +533,14 @@ class CompositionEngine:
                             / f"candidate-{item['record']['candidate_id']:02d}.jpg",
                             quality=90,
                         )
+            candidate_overlay_count = len(top)
+            for item in candidates:
+                item["record"].setdefault("temporary_overlay_bytes", 0)
+            if candidates:
+                candidates[0]["record"]["candidate_preview_overlay_count"] = candidate_overlay_count
         if not candidates:
             raise CompositionError("No typography layout candidates could be measured.")
-        return candidates, []
+        return candidates, [], measurement_seconds
 
     def _evaluate_manual(self, spec: CompositionSpec, frames: list[Any]) -> list[dict[str, Any]]:
         with tempfile.TemporaryDirectory(prefix="reelstudio-compose-manual-") as temp_dir:
@@ -532,19 +576,17 @@ class CompositionEngine:
         spec: CompositionSpec,
         frames: list[Any],
         typography: TypographySpec,
-        image_path: Path,
+        measured: dict[str, Any],
         candidate_id: int,
         position: str,
         knowledge: dict[str, Any],
     ) -> dict[str, Any]:
         rejected: list[str] = []
-        measurement_started = time.perf_counter()
         try:
-            result = self._typography.render(typography, image_path)
-            block_result = result["blocks"][0]
+            block_result = measured["blocks"][0]
             bounds = block_result["text_bounds"]
             rect = _normalize_bounds(bounds, spec.width, spec.height)
-            if not result["valid"]:
+            if not measured["valid"]:
                 rejected.append(
                     "Phase 4 text fitting, font coverage or safe-area validation failed"
                 )
@@ -563,41 +605,57 @@ class CompositionEngine:
             contrast = contrast_for_color(frames, rect, color)
             large_text = block_result["font_size"] >= 72
             threshold = 3.0 if large_text else 4.5
+            metrics = region_metrics(frames, rect)
             treatment = {"scrim": False, "shadow": spec.allow_shadow, "color": color}
             warnings = []
             if contrast < threshold and spec.allow_scrim and spec.scrim_opacity > 0:
                 scrim_color = (
                     "#101010" if color.upper() not in {"#171615", "#000000"} else "#FFFFFF"
                 )
+                opacity, contrast = _adaptive_scrim_opacity(
+                    frames, rect, color, scrim_color, spec.scrim_opacity, threshold
+                )
                 treatment = {
                     "scrim": True,
                     "scrim_color": scrim_color,
-                    "opacity": spec.scrim_opacity,
-                    "shadow": spec.allow_shadow,
+                    "opacity": opacity,
+                    "feather_radius_px": 32,
                     "color": color,
-                    "reason": (
-                        f"10th-percentile contrast {contrast:.2f}:1 is below {threshold:.1f}:1"
-                    ),
+                    "contrast_target": threshold,
                 }
-                contrast = contrast_for_color(
-                    frames,
-                    rect,
-                    color,
-                    scrim_color=scrim_color,
-                    scrim_opacity=spec.scrim_opacity,
+                padding = (24 + 1.5 * treatment["feather_radius_px"]) / min(spec.width, spec.height)
+                treatment_rect = (
+                    max(0.0, rect[0] - padding),
+                    max(0.0, rect[1] - padding),
+                    min(1.0, rect[2] + padding),
+                    min(1.0, rect[3] + padding),
                 )
-                if contrast < 2.5:
-                    rejected.append("readability remains too low after the permitted scrim")
-                padding = 22 / min(spec.width, spec.height)
-                if not inside_safe_area(rect, spec.safe_area, padding):
-                    rejected.append("readability treatment padding would cross the safe area")
+                if any(
+                    _protected_overlap(treatment_rect, protected)
+                    for protected in spec.protected_regions
+                ):
+                    rejected.append("feathered readability treatment overlaps a protected region")
+                if contrast < threshold - 0.001:
+                    message = (
+                        f"Sampled contrast remains {contrast:.2f}:1 below the "
+                        f"{threshold:.1f}:1 target at maximum scrim opacity."
+                    )
+                    if spec.color is None:
+                        rejected.append(message)
+                    else:
+                        warnings.append(message)
             elif contrast < threshold:
-                message = f"Explicit text color has low sampled contrast ({contrast:.2f}:1)."
+                message = f"Sampled contrast is {contrast:.2f}:1 below {threshold:.1f}:1."
                 if spec.color is not None:
                     warnings.append(message)
                 else:
                     rejected.append(message)
-            metrics = region_metrics(frames, rect)
+            shadow = spec.allow_shadow and not (
+                contrast >= threshold + 2.0 and metrics["visual_interest"] < 0.2
+            )
+            block = replace(typography.blocks[0], shadow=shadow)
+            typography = replace(typography, blocks=(block,))
+            treatment["shadow"] = shadow
             negative_space = metrics["negative_space"]
             protection = 1 - min(1, metrics["visual_interest"])
             temporal = max(0, 1 - metrics["temporal_contrast_stddev"] / 6)
@@ -606,27 +664,35 @@ class CompositionEngine:
                 0, 1 - abs(block_result["font_size"] - target_size) / max(target_size, 1)
             )
             contrast_score = min(1, contrast / threshold)
+            font_pairing = _font_background_pairing(
+                spec,
+                block.font_family,
+                negative_space,
+                metrics["visual_interest"],
+            )
             knowledge_bonus, knowledge_reason = _knowledge_bonus(position, spec, knowledge)
             components = {
                 "readability_contrast": round(contrast_score, 4),
-                "negative_space": negative_space,
+                "negative_space": round(negative_space, 4),
                 "visual_interest_avoidance": round(protection, 4),
                 "temporal_stability": round(temporal, 4),
                 "typographic_scale_fit": round(size_fit, 4),
+                "background_font_pairing": round(font_pairing, 4),
                 "knowledge_soft_prior": knowledge_bonus,
             }
             score = (
                 0.30 * contrast_score
-                + 0.25 * negative_space
-                + 0.19 * protection
+                + 0.23 * negative_space
+                + 0.18 * protection
                 + 0.14 * temporal
-                + 0.12 * size_fit
+                + 0.10 * size_fit
+                + 0.05 * font_pairing
                 + knowledge_bonus
             )
             return {
                 "spec": typography,
                 "treatment": treatment,
-                "overlay_path": image_path,
+                "overlay_path": None,
                 "record": {
                     "candidate_id": candidate_id,
                     "position": position,
@@ -644,13 +710,14 @@ class CompositionEngine:
                     "text_bounds": bounds,
                     "normalized_bounds": rect,
                     "score": round(score, 5),
-                    "measurement_seconds": round(time.perf_counter() - measurement_started, 4),
                     "score_components": components,
                     "region_measurements": metrics,
                     "readability": {
                         "contrast_ratio_10th_percentile": round(contrast, 3),
                         "threshold": threshold,
                     },
+                    "shadow": shadow,
+                    "background_font_pairing": round(font_pairing, 4),
                     "knowledge_note": knowledge_reason,
                     "warnings": warnings,
                     "rejected_reasons": rejected,
@@ -660,7 +727,7 @@ class CompositionEngine:
             return {
                 "spec": typography,
                 "treatment": {"scrim": False},
-                "overlay_path": image_path,
+                "overlay_path": None,
                 "record": {
                     "candidate_id": candidate_id,
                     "position": position,
@@ -813,7 +880,7 @@ def _font_sizes(spec: CompositionSpec) -> list[int]:
     count = len((spec.text or "".join(span.text for span in spec.spans)).replace("\n", " ").strip())
     base = 102 if count <= 18 else 90 if count <= 38 else 76 if count <= 70 else 64
     if spec.aesthetic == "minimal":
-        base = round(base * 0.82)
+        base = round(base * 0.88)
     elif spec.aesthetic == "expressive":
         base = round(base * 1.12)
     base = max(spec.minimum_font_size, min(spec.maximum_font_size, base))
@@ -947,13 +1014,13 @@ def _apply_readability_scrim(
         bounds = [bounds]
     with Image.open(overlay_path) as image:
         text = image.convert("RGBA")
-    back = Image.new("RGBA", text.size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(back)
+    mask = Image.new("L", text.size, 0)
+    draw = ImageDraw.Draw(mask)
     color = treatment.get("scrim_color", "#101010").lstrip("#")
-    rgba = tuple(int(color[i : i + 2], 16) for i in (0, 2, 4)) + (
-        round(treatment["opacity"] * 255),
-    )
-    padding = 22
+    rgb = tuple(int(color[i : i + 2], 16) for i in (0, 2, 4))
+    opacity = round(treatment["opacity"] * 255)
+    padding = 24
+    feather = int(treatment.get("feather_radius_px", 18))
     for rect in bounds:
         box = (
             max(0, int(rect["x"] - padding)),
@@ -961,8 +1028,61 @@ def _apply_readability_scrim(
             min(width, int(rect["right"] + padding)),
             min(height, int(rect["bottom"] + padding)),
         )
-        draw.rounded_rectangle(box, radius=18, fill=rgba)
+        draw.rounded_rectangle(box, radius=18, fill=opacity)
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=feather))
+    back = Image.new("RGBA", text.size, rgb + (0,))
+    back.putalpha(mask)
     Image.alpha_composite(back, text).save(overlay_path)
+
+
+def _adaptive_scrim_opacity(
+    frames: list[Any],
+    rect: tuple[float, float, float, float],
+    foreground: str,
+    scrim_color: str,
+    max_opacity: float,
+    target: float,
+) -> tuple[float, float]:
+    """Choose the least opaque bounded scrim that clears sampled contrast."""
+    initial = contrast_for_color(frames, rect, foreground)
+    if initial >= target:
+        return 0.0, initial
+    capped = max(0.0, min(0.6, max_opacity))
+    high_contrast = contrast_for_color(
+        frames, rect, foreground, scrim_color=scrim_color, scrim_opacity=capped
+    )
+    if high_contrast < target - 0.001:
+        return capped, high_contrast
+    low, high = 0.0, capped
+    for _ in range(12):
+        middle = (low + high) / 2
+        contrast = contrast_for_color(
+            frames, rect, foreground, scrim_color=scrim_color, scrim_opacity=middle
+        )
+        if contrast >= target - 0.001:
+            high = middle
+        else:
+            low = middle
+    opacity = round(high, 3)
+    return opacity, contrast_for_color(
+        frames, rect, foreground, scrim_color=scrim_color, scrim_opacity=opacity
+    )
+
+
+def _font_background_pairing(
+    spec: CompositionSpec,
+    family: str,
+    negative_space: float,
+    visual_interest: float,
+) -> float:
+    """Add a small, explainable serif/sans preference for automatic font choices."""
+    if spec.font_family or spec.preferred_font_families:
+        return 0.5
+    serif = "serif" in family.lower() or "cormorant" in family.lower()
+    calm_open_region = negative_space >= 0.62 and visual_interest < 0.22
+    complex_region = visual_interest >= 0.3 or negative_space < 0.4
+    preferred = (calm_open_region and serif) or (complex_region and not serif)
+    return 1.0 if preferred else 0.0
 
 
 def _pixel_rect(
