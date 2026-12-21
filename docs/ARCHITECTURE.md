@@ -146,6 +146,16 @@ values; the revised gallery passed technical validation and was owner-approved o
 is authorized and in development; its requests use a separate provider, prompt, budget and usage layer. Do not transmit
 private reference-derived knowledge to a provider without separate informed authorization.
 
+Phase 9 adds `intelligence/` as the single API for later model-assisted tasks. Requests declare their task, required
+capabilities, language, schema, generation limits and optional context. A dated registry allows only a configured
+free-tier model whose capabilities cover the request. The generic Gemini adapter reuses Phase 2B's standard-library HTTP
+transport and credential loader; a deterministic mock is local-only. Routing records its reason and has no automatic
+fallback while only Gemini is verified. Structured output is parsed and validated locally before returning. A private
+SQLite ledger stores reservations, attempts, outcomes, safe HTTP status/error codes, provider-reported tokens, local
+input estimates, output-token reservations, request pacing and cooldowns, without prompts or secrets. Knowledge Base
+retrieval emits compact generalized traits; external use fails closed unless a caller separately authorizes it.
+Phase 9 was completed, validated and owner-approved on 2026-12-21. The initial evaluation sent synthetic cases only. Prompt refinement used the same synthetic image and an owner-authorized dimension-only aggregate of Knowledge Base diversity; it excluded exact patterns, source text, IDs, evidence and media. Gemini 3.8 Flash remains an opt-in free-tier comparison candidate after timing out; the configured default remains 3.5 Flash Lite. Phase 10 is not authorized.
+
 ## Failure handling
 
 Configuration errors must be explicit. Missing required tools must be reported by `reel doctor`. Optional dependencies must

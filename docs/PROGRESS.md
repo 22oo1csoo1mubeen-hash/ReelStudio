@@ -1,8 +1,8 @@
 # Project Progress
 
-## Current status: Phases 0-8 completed, validated and approved; Phase 9 authorized
+## Current status: Phases 0-9 completed and approved; Phase 10 not authorized
 
-Stage 1 Foundation and Stage 2 Premium Video Rendering are complete. Overall progress is 9 of 25 phases (36%). Phase 7 was approved after manual visual review on 2026-12-18. Phase 8 was approved by the owner on 2026-12-21 after review of the revised gallery. Phase 9 is authorized and in development; Phase 10 has not started.
+Stage 1 Foundation and Stage 2 Premium Video Rendering are complete. Phase 9 is completed, validated and user-approved on 2026-12-21; overall approved progress is 10 of 25 phases (40%). Phase 10 has not started and requires explicit authorization.
 
 Phase 2A — Reference Collection and Technical Analysis (completed and approved)
 Phase 2B — Automated Semantic Reference Analysis (completed and approved)
@@ -24,6 +24,15 @@ Phase 2B — Automated Semantic Reference Analysis (completed and approved)
 - Analyzed the complete supported reference inventory with Pillow/NumPy and sparse-frame FFmpeg processing.
 - Generated local HTML and JSON reference reports.
 - Recorded duplicate, failure and manual-validation evidence in the private download manifest.
+
+## Phase 9 completion and validation record (completed, validated and user-approved 2026-12-21)
+
+- Added a provider-independent request/response API with capability contracts, date-stamped model registry, task-based capability routing, versioned prompt templates, structured JSON validation, deterministic offline mock, Gemini adapter reuse of the Phase 2B HTTP/key infrastructure, local private usage/cooldown accounting, CLI and resumable evaluation.
+- Gemini `gemini-3.5-flash-lite` is the only currently enabled live provider. Current official Google pricing lists Standard Free Tier input and output at no charge. The owner confirmed the configured key's project is the same unbilled Free tier project; exact account quotas remain unknown. Groq's current model has suitable documented capabilities, but the user's existing account previously returned HTTP 403 and current access is unverified, so it is not enabled.
+- Offline synthetic evaluation: 10/10 passed. Live synthetic evaluation: 10/10 passed through actual Gemini inference and local schema validation, taking 21.078 seconds. Provider-reported usage was 1,717 input and 633 output tokens. The private local report contains actual responses and per-case timing.
+- The Codex sandbox denied one live request with `network_permission_denied`; a normal PowerShell probe received HTTP 503 after bounded retries. Both failures are recorded separately in the ignored local usage database. Successful live inference and evaluation then completed. No reference media or private Knowledge Base context was sent.
+- Added 11 focused intelligence tests. Full regression passed: 167 tests in 69.97 seconds. Ruff lint passed and Ruff formatting check passed for `src`/`tests`. The tests ran in normal Windows execution with the already installed WinGet FFmpeg/FFprobe tools discoverable; no software was reinstalled.
+- No dependency or local model was added; no paid services or billing changes were used. Reported additional expenditure: $0. Keep the private report and SQLite usage database Git-ignored. Phase 9 is completed and approved; do not begin Phase 10 without explicit authorization.
 
 ## Phase 2 completion record
 
@@ -61,7 +70,7 @@ Phase 2B — Automated Semantic Reference Analysis (completed and approved)
 - Full regression: 154 passed. Ruff lint/format and `git diff --check` passed. No dependencies, downloads, AI requests,
   paid services or additional expenditure. Peak subprocess memory and peak temporary disk remain unsampled.
 - Phase 8 and Stage 2 are completed, validated and owner-approved. The owner approved the revised gallery on 2026-12-21.
-  Phase 9 is authorized and in development; Phase 10 remains outside scope.
+  Phase 9 is completed, validated and user-approved; Phase 10 remains outside scope and unauthorized.
 
 ## Historical Phase 2 test results (before Phase 2B)
 
@@ -374,7 +383,7 @@ Phase 6 is now authorized and under implementation, pending licensed-footage rev
 Phases 4 - Premium Typography Engine, 5 - Static Background Renderer and 6 - Moving Background Renderer are completed
 and approved. Phase 6 has a 15-source local visual-validation gallery; creator attribution remains unverified for eight
 sources. Phase 7 - Intelligent Visual Composition is completed, validated and approved.
-Phase 8 is completed and technically validated. Personal owner review of the revised gallery is not claimed. Do not begin Phase 9 without explicit owner authorization.
+Phase 8 is completed and owner-approved. Phase 9 is completed, validated and user-approved; Phase 10 has not started and is not authorized.
 
 ### Phase 6 supplied-footage validation update (2026-12-18)
 
@@ -411,4 +420,13 @@ Phase 8 is completed and technically validated. Personal owner review of the rev
 - The live local Creative Knowledge Base was queried: 120 source records, 1,418 observations, 184 relationships,
   535 terms and 16 profiles. Low-support associations contribute only a capped soft prior.
 - Implementation and documentation are checkpointed in the Phase 7 feature commit. Phase 8 was subsequently completed
-  and technically validated; personal owner review of its revised private gallery is not claimed. Phase 9 has not started.
+  and owner-approved. Phase 9 is completed, validated and user-approved; Phase 10 remains unauthorized.
+
+
+### Phase 9 prompt-refinement and approval record (2026-12-21)
+
+- Captured the exact original runtime prompts, system templates, schema, temperature, token cap, model, responses and synthetic image in the ignored private comparison folder. The original uses temperature 0.7, per-case max output 300 tokens and a JSON object with response/language/rationale fields.
+- Compared original-style and task-specific prompts on the same 12 synthetic tasks: English, Hindi, Hinglish, romance, heartbreak, friendship, nostalgia, motivation, relatable humor, creative reasoning, practical background-search query and visual understanding. Representative creative cases received two independent alternatives. Both Gemini `gemini-3.5-flash-lite` batches passed structured-output validation: baseline 4.828 s (1,857 input/1,550 output tokens) and improved 5.438 s (2,152 input/1,495 output tokens). Scores for the 34 paired completions and 10 original historical responses are subjective task-specific assistant review, not owner review or a statistically validated benchmark.
+- A one-batch opt-in comparison using same-provider `gemini-3.8-flash` timed out after two bounded attempts in 181.469 s; no output or token counts were returned. Gemini 3.5 remains the configured model.
+- The owner specifically authorized transmitting a sanitized dimension-only KB summary (16 profiles and 81 profile-reference links; broad diversity dimensions only). No exact trait values, source text, reference IDs, evidence or media were transmitted. The attached image was the original local synthetic illustration.
+- Private artifacts: `references/reports/ai-intelligence/phase9-prompt-refinement/comparison.md`, `comparison.json`, `original-evaluation-snapshot.json` and `original-synthetic-test-image.png`; ignored by Git. Final regression passed 167 tests in 67.47s; Ruff lint and formatting checks passed (101 files formatted); `git diff --check` passed. No paid service or additional financial expenditure was used.

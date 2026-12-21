@@ -1,12 +1,13 @@
 # ReelStudio Project
 
-Phases 0-8 are completed, validated and approved. Stage 1 Foundation and Stage 2 Premium Video Rendering are complete;
-9 of 25 phases are complete (36%). Phase 5 was approved on 2026-12-17, Phase 6 on 2026-12-18, and Phase 7
+Phases 0-9 are completed, validated and approved. Stage 1 Foundation and Stage 2 Premium Video Rendering are complete;
+10 of 25 phases are complete (40%), with Stage 3 Creative Intelligence now in progress. Phase 5 was approved on 2026-12-17, Phase 6 on 2026-12-18, and Phase 7
 was completed, validated and approved on 2026-12-18 after manual review of 15 primary Reels and four matched comparisons.
 See [`STATIC_BACKGROUND_RENDERER.md`](STATIC_BACKGROUND_RENDERER.md), [`MOVING_BACKGROUND_RENDERER.md`](MOVING_BACKGROUND_RENDERER.md),
 and [`INTELLIGENT_VISUAL_COMPOSITION.md`](INTELLIGENT_VISUAL_COMPOSITION.md). Phase 8 was owner-approved on 2026-12-21
-after review of the revised gallery. Phase 9 is authorized and in development;
-Phase 10 has not started. See [`RENDERER_REFINEMENT_AND_BENCHMARKING.md`](RENDERER_REFINEMENT_AND_BENCHMARKING.md).
+after review of the revised gallery. Phase 9 was completed, validated and approved on 2026-12-21. Phase 10 has not started and remains unauthorized.
+See [`RENDERER_REFINEMENT_AND_BENCHMARKING.md`](RENDERER_REFINEMENT_AND_BENCHMARKING.md) and
+[`AI_INTELLIGENCE_LAYER.md`](AI_INTELLIGENCE_LAYER.md).
 
 ## Vision
 
@@ -46,8 +47,8 @@ explicit moving-footage rendering. Phase 7 adds an optional explainable, backgro
 caller-selected backgrounds and text, with adaptive typography, contrast analysis, Creative Knowledge Base guidance and
 Phase 5/6 renderer integration. It uses heuristic visual analysis and does not automatically detect subjects. Trend research,
 autonomous creative direction, ranking, scheduling and publishing remain outside Phase 7. Phase 8 unifies renderer
-invocation without adding content generation, asset discovery, trend research or autonomous creative direction. Phase 9
-has not started and requires explicit authorization.
+invocation without adding content generation, asset discovery, trend research or autonomous creative direction. Phase 9 is completed and approved; it builds reusable AI infrastructure only. Full content generation and later autonomous
+features remain outside this phase. Phase 10 is not started or authorized.
 
 ## Final success criteria
 

@@ -6,8 +6,7 @@ Phase 1 was completed and approved before the remaining Phase 0 feasibility work
 approved. Phase 2A Reference Collection and Technical Analysis and corrective subphase 2B Automated Semantic Reference
 Analysis and Phase 3 Creative Knowledge Base are completed and approved. Phase 4 Premium Typography Engine was approved
 on 2026-12-16, Phase 5 Static Background Renderer on 2026-12-17, and Phase 6 Moving Background Renderer on 2026-12-18.
-Stage 1 Foundation and Stage 2 Premium Video Rendering are complete. Phases 0-8 are completed and technically validated;
-overall progress is 9 of 25 phases (36%). Phase 8 was approved by the owner on 2026-12-21 after visual review. Phase 9 is authorized and in development. Phase 2B does not
+Stage 1 Foundation and Stage 2 Premium Video Rendering are complete. Phases 0-9 are completed, validated and approved; overall progress is 10 of 25 phases (40%). Phase 8 and Phase 9 were approved by the owner on 2026-12-21. Phase 10 remains unauthorized. Phase 2B does not
 alter the seven-stage, 25-phase roadmap.
 
 ## Stage 1 — Project Foundation
@@ -106,23 +105,26 @@ alter the seven-stage, 25-phase roadmap.
 - Limitations: Visual measurements do not detect subjects, faces, objects or scene meaning. Video analysis samples
   five discrete times and text remains fixed. V07 uses manual 58px top-center placement and a supplied protected
   region; its contrast estimate remains below the 4.5:1 target although the rendered dark treatment passed visual review.
-- Phase 8 is completed and technically validated; personal owner review of revised output is not claimed. Phase 9 remains unauthorized.
+- Phase 8 is completed, validated and owner-approved on 2026-12-21. Phase 9 is completed and approved; Phase 10 remains unauthorized.
 
 ### Phase 8: Renderer refinement and benchmarking
 - Objective: Consolidate the existing rendering paths behind a consistent local interface, refine measurable weaknesses and establish repeatable quality/performance evidence.
 - Deliverables: Unified `ReelRenderer` Python interface and `reel render reel` CLI; batched composition typography measurement; local font-byte and glyph-coverage caches; consistent midpoint cover selection in the unified profile; resumable 15-case benchmark and private playable gallery.
 - Dependencies: Phases 4–7.
-- Status: Completed, validated and owner-approved on 2026-12-21 after review of the revised gallery. Phase 9 is authorized; Phase 10 is not.
+- Status: Completed, validated and owner-approved on 2026-12-21 after review of the revised gallery. Phase 9 is completed and approved; Phase 10 is not authorized.
 - Acceptance evidence: 15 final Reels and supplemental V07 passed FFprobe/full decode. Forty-five encoded frames were inspected at 360x640 start/mid/end. V07 sampled 4.503:1 against its 4.5:1 target with feathered treatment. The same-input run took 196.88s versus 227.47s baseline; median changed from 14.15s to 10.34s. The full suite passed 154 tests; Ruff lint, formatting and `git diff --check` passed. Zero additional expenditure or dependencies.
 - Resource limits: Sequential CPU-only operation on the owner Windows ARM64 environment; Python planning allocation is measured, while peak memory for the Edge/FFmpeg process tree and peak temporary-disk use were not reliably sampled. V05 and V02 were slower than baseline, chiefly in background sampling/transform and encode/validation. No subject detection, temporal tracking, automatic asset selection or seamless loop work is included.
 
 ## Stage 3 — Creative Intelligence
 
 ### Phase 9: AI model integration
-- Objective: Integrate free-tier providers with fallback.
-- Deliverables: Provider abstractions and rate limiting.
-- Dependencies: API credentials supplied by user.
-- Acceptance: Free-tier-only operation, errors and fallback are tested.
+- Objective: Build a centralized, provider-independent intelligence API for later creative modules while enforcing free-only routing and protecting private reference-derived knowledge.
+- Deliverables: Shared request/response and model capability contracts; provider adapters reusing Phase 2B transport; dated model registry; capability routing; versioned prompts; structured JSON validation; synthetic offline/live evaluation; private usage, pacing and cooldown ledger; Knowledge Base context retrieval with a fail-closed external-transmission gate; CLI diagnostics and evaluation.
+- Dependencies: Existing Phase 2B Gemini credential and transport; Phase 3 Creative Knowledge Base.
+- Status: Completed, validated and user-approved on 2026-12-21. Changes are committed and pushed; Phase 10 remains unauthorized.
+- Current provider decision: Gemini `gemini-3.5-flash-lite` is documented by Google as Standard Free Tier, and the project owner confirmed the configured key belongs to the unbilled Free tier project. Exact account quota values are not visible. Groq is not enabled as fallback because the previously used project returned HTTP 403 and current account eligibility is unverified.
+- Initial evidence: 10 deterministic offline cases passed; 10/10 live synthetic cases passed structured validation (21.078 s, 1,717 input and 633 output tokens). Refinement evidence: matched original/improved prompt batches covered 12 tasks and 17 completions each at temperature 0.7; both Gemini 3.5 Flash Lite batches passed local schema validation (4.828 s, 1,857 input/1,550 output tokens baseline; 5.438 s, 2,152 input/1,495 output tokens improved). An opt-in Gemini 3.8 Flash batch timed out after two bounded attempts (181.469 s), with no response/token usage. A dimension-only aggregate derived from 16 profiles/81 profile-reference links was transmitted under specific owner authorization; no private media, exact trait values, reference text, IDs or evidence was sent. Final refinement regression: 167 passed in 69.97s; Ruff lint passed, formatting check passed (101 files), and `git diff --check` passed.
+- Privacy/resource limits: Evaluation used synthetic text/image plus the owner-authorized dimension-only aggregate; no exact Knowledge Base values or source content left the laptop. Google may use free-tier prompts and outputs to improve products. Local safeguards cap each provider at 16 reservations/day and 20,000 estimated input plus reserved output tokens/day, pace requests by 1.5 seconds and make at most two attempts. These are local limits, not Google account quotas. Gemini 3.8 remained an opt-in comparison candidate; 3.5 remains the configured default.
 
 ### Phase 10: Multilingual content generation
 - Objective: Generate English, Hindi and Hinglish copy.

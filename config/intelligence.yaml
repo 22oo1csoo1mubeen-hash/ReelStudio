@@ -1,0 +1,10 @@
+# Local conservative caps, not Google's account-specific quota values.
+# Model eligibility and official source URLs are documented in docs/AI_INTELLIGENCE_LAYER.md.
+provider: gemini
+model: gemini-3.5-flash-lite
+free_tier_only: true
+daily_request_limit: 16
+daily_estimated_input_token_limit: 20000
+minimum_interval_seconds: 1.5
+max_attempts: 2
+timeout_seconds: 90

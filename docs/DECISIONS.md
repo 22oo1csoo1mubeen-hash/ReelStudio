@@ -210,4 +210,21 @@
 - Limits: The API accepts an explicit background and text/composition constraints; it does not generate content,
   discover assets, recognize subjects or track temporal changes. Performance figures are machine-specific. The benchmark
   did not reliably measure peak Edge/FFmpeg process-tree memory or peak temporary-disk use. V05 and V02 were slower than
-  baseline in final timing; aggregate median and mean improved. Personal owner review of revised output is not claimed.
+  baseline in final timing; aggregate median and mean improved. The revised gallery was approved by the owner on 2026-12-21.
+
+## ADR-021: Centralize AI access behind a free-tier guarded intelligence layer
+
+- Status: Completed, validated and owner-approved on 2026-12-21.
+- Decision: Expose one capability-based request API, reuse Phase 2B's Gemini HTTP/key infrastructure, route only to the
+  dated free-model allowlist, validate structured output locally, persist request accounting privately, and provide a
+  deterministic mock. Keep Gemini as the only enabled live provider; do not infer Groq account eligibility from model
+  availability. Keep reference-derived Knowledge Base context local unless separately authorized for transmission.
+- Rationale: Later phases need stable task routing and centralized reliability controls without multiplying APIs or
+  risking paid inference. Gemini is the only currently verified candidate for this unbilled project.
+- Alternatives: Add another provider now, add a local model dependency, or allow automatic provider fallback.
+- Limits: Gemini's exact project RPM/TPM/RPD is not visible from the available API and remains unknown. Google documents
+  that free-tier inputs and outputs may be used to improve products. The initial ten live synthetic calls passed, though one sandbox connection was denied and a normal PowerShell probe
+  received HTTP 503 after bounded retries. Prompt refinement covered 12 tasks: both 3.5 Flash Lite batches validated; the
+  stronger 3.8 Flash batch timed out after two bounded attempts. One specifically authorized dimension-only KB aggregate
+  was sent; raw private content was not. The unblinded quality review is small and mixed, and does not establish
+  statistical superiority or sustained availability. Final regression passed 167 tests; Ruff lint/format and diff checks passed.

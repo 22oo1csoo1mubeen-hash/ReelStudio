@@ -12,6 +12,9 @@ import typer
 from reelstudio import __version__
 from reelstudio.composition import CompositionEngine, CompositionSpec
 from reelstudio.config import ConfigurationError, load_settings
+from reelstudio.intelligence.config import load_intelligence_client
+from reelstudio.intelligence.contracts import Capability, IntelligenceRequest
+from reelstudio.intelligence.evaluation import run_evaluation
 from reelstudio.knowledge.base import (
     KnowledgeError,
     build_knowledge,
@@ -100,6 +103,9 @@ compose_app = typer.Typer(
 render_app = typer.Typer(
     no_args_is_help=True, help="Render a silent Reel through the unified pipeline"
 )
+intelligence_app = typer.Typer(
+    no_args_is_help=True, help="Use and inspect the local AI intelligence layer"
+)
 app.add_typer(reference_app, name="references")
 app.add_typer(knowledge_app, name="knowledge")
 app.add_typer(typography_app, name="typography")
@@ -107,6 +113,7 @@ app.add_typer(static_app, name="static")
 app.add_typer(video_app, name="video")
 app.add_typer(compose_app, name="compose")
 app.add_typer(render_app, name="render")
+app.add_typer(intelligence_app, name="intelligence")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -261,12 +268,13 @@ def status() -> None:
     typer.echo("Project: ReelStudio")
     typer.echo(f"Version: {settings.project.version}")
     typer.echo(f"Current development phase: {settings.project.development_phase}")
-    typer.echo(
-        "Completed phases: Phase 0 (approved), Phase 1 (approved), Phase 2A and 2B (approved)"
-    )
+    typer.echo("Completed phases: Phases 0-8 (approved)")
     typer.echo("Phase 2 status: Reference collection and analysis completed and approved")
     typer.echo("Phase 3 status: Creative Knowledge Base completed and approved")
-    typer.echo("Phase 4 status: Premium Typography Engine implementation in progress")
+    typer.echo("Phase 4-8 status: Rendering stages completed and approved")
+    typer.echo(
+        "Phase 9 status: AI intelligence layer implementation and live validation in progress"
+    )
     typer.echo(f"Daily Reel count: {settings.generation.daily_reel_count}")
     typer.echo(
         f"Resolution: {settings.generation.resolution_width}x"
@@ -276,6 +284,124 @@ def status() -> None:
     typer.echo(f"Frame rate: {settings.generation.frame_rate} FPS")
     typer.echo(f"Languages: {', '.join(settings.generation.languages)}")
     typer.echo(f"Output directory: {root / settings.paths.output}")
+
+
+@intelligence_app.command("providers")
+def intelligence_providers() -> None:
+    """List provider configuration, eligibility and capabilities without making requests."""
+    try:
+        client = load_intelligence_client(find_project_root())
+    except ValueError as exc:
+        typer.echo(f"Intelligence configuration invalid: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    for provider in client.provider_status():
+        typer.echo(
+            f"{provider.name}: configured={provider.configured}, eligible={provider.eligible}, "
+            f"model={provider.model or 'n/a'}, capabilities={','.join(provider.capabilities)}"
+        )
+        if provider.note:
+            typer.echo(f"  {provider.note}")
+
+
+@intelligence_app.command("models")
+def intelligence_models() -> None:
+    """List locally verified model capabilities and verification dates."""
+    from reelstudio.intelligence.registry import MODEL_REGISTRY
+
+    for provider in MODEL_REGISTRY.values():
+        typer.echo(
+            f"{provider.provider}/{provider.model} [{provider.verified_on}] "
+            f"free={provider.free_tier_eligible and provider.enabled}; "
+            f"capabilities={','.join(sorted(cap.value for cap in provider.capabilities))}"
+        )
+        typer.echo(f"  {provider.availability_note}")
+
+
+@intelligence_app.command("check")
+def intelligence_check() -> None:
+    """Check local config and credential presence without contacting a provider."""
+    try:
+        client = load_intelligence_client(find_project_root())
+    except ValueError as exc:
+        typer.echo(f"Configuration: invalid ({exc})", err=True)
+        raise typer.Exit(code=2) from exc
+    gemini = next(
+        item for item in client.provider_status(include_mock=False) if item.name == "gemini"
+    )
+    typer.echo(f"Free-tier allowlist: eligible model {gemini.model}")
+    typer.echo(f"Credential configured: {'yes' if gemini.configured else 'no'}")
+    typer.echo("Provider connectivity and inference: not tested by this command")
+
+
+@intelligence_app.command("mock")
+def intelligence_mock() -> None:
+    """Run a deterministic structured request offline."""
+    client = load_intelligence_client(find_project_root())
+    request = IntelligenceRequest(
+        task="offline_smoke",
+        prompt="Return one short original line.",
+        capabilities=frozenset({Capability.TEXT, Capability.STRUCTURED}),
+        template_id="creative_eval",
+        language="English",
+        response_schema={
+            "type": "object",
+            "required": ["response"],
+            "properties": {"response": {"type": "string", "minLength": 1}},
+        },
+    )
+    response = client.generate(request, offline=True)
+    typer.echo(json.dumps(response.data, ensure_ascii=False))
+
+
+@intelligence_app.command("usage")
+def intelligence_usage() -> None:
+    """Show local reservations and provider-reported token counters."""
+    client = load_intelligence_client(find_project_root())
+    for name in ("gemini", "groq", "mock"):
+        typer.echo(f"{name}: {json.dumps(client.ledger.summary(provider=name), indent=2)}")
+    typer.echo(
+        "Estimated input tokens are local approximations; "
+        "provider token fields are reported separately."
+    )
+
+
+@intelligence_app.command("evaluate")
+def intelligence_evaluate(
+    live: bool = typer.Option(
+        False, "--live", help="Make synthetic-only requests to the configured free provider."
+    ),
+    resume: bool = typer.Option(
+        True, "--resume/--no-resume", help="Reuse completed cases from the private local report."
+    ),
+    limit: int = typer.Option(
+        10, "--limit", min=1, max=10, help="Run up to this many of the 10 synthetic cases."
+    ),
+) -> None:
+    """Run 10 synthetic multilingual and multimodal cases; offline unless --live is supplied."""
+    try:
+        client = load_intelligence_client(find_project_root())
+        report = run_evaluation(
+            client,
+            output_dir=find_project_root()
+            / "references"
+            / "reports"
+            / "ai-intelligence"
+            / "phase9-evaluation",
+            offline=not live,
+            resume=resume,
+            max_cases=limit,
+        )
+    except ValueError as exc:
+        typer.echo(f"Configuration invalid: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(
+        f"Mode: {report['mode']}; "
+        f"completed: {report['completed_cases']}/{report['requested_cases']}; "
+        f"successful: {report['successes']}; failed: {report['failures']}"
+    )
+    typer.echo("Private report: references/reports/ai-intelligence/phase9-evaluation/evaluation.md")
+    if report["failures"]:
+        raise typer.Exit(code=1)
 
 
 @typography_app.command("fonts")
