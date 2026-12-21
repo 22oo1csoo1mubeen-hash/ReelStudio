@@ -197,7 +197,7 @@
 
 ## ADR-020: Unify renderer invocation while preserving approved implementations
 
-- Status: Completed and technically validated in Phase 8. Personal owner review of the revised gallery is not claimed.
+- Status: Completed, validated and owner-approved on 2026-12-21 after review of the revised Phase 8 gallery.
 - Decision: Provide `ReelRenderer` over the existing composition layer and route all three background modes to their
   existing photo/video renderers. Batch the bounded candidate typography measurements in one local Edge page; cache
   font bytes and parsed cmap coverage with file size/mtime invalidation. Through the unified profile, use a midpoint

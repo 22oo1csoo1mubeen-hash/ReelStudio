@@ -1,11 +1,12 @@
 # ReelStudio Project
 
-Phases 0-8 are completed and technically validated. Stage 1 Foundation and Stage 2 Premium Video Rendering are complete;
+Phases 0-8 are completed, validated and approved. Stage 1 Foundation and Stage 2 Premium Video Rendering are complete;
 9 of 25 phases are complete (36%). Phase 5 was approved on 2026-12-17, Phase 6 on 2026-12-18, and Phase 7
 was completed, validated and approved on 2026-12-18 after manual review of 15 primary Reels and four matched comparisons.
 See [`STATIC_BACKGROUND_RENDERER.md`](STATIC_BACKGROUND_RENDERER.md), [`MOVING_BACKGROUND_RENDERER.md`](MOVING_BACKGROUND_RENDERER.md),
-and [`INTELLIGENT_VISUAL_COMPOSITION.md`](INTELLIGENT_VISUAL_COMPOSITION.md). Phase 8 is completed and technically
-validated; personal owner review of revised output is not claimed. See [`RENDERER_REFINEMENT_AND_BENCHMARKING.md`](RENDERER_REFINEMENT_AND_BENCHMARKING.md).
+and [`INTELLIGENT_VISUAL_COMPOSITION.md`](INTELLIGENT_VISUAL_COMPOSITION.md). Phase 8 was owner-approved on 2026-12-21
+after review of the revised gallery. Phase 9 is authorized and in development;
+Phase 10 has not started. See [`RENDERER_REFINEMENT_AND_BENCHMARKING.md`](RENDERER_REFINEMENT_AND_BENCHMARKING.md).
 
 ## Vision
 

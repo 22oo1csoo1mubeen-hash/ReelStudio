@@ -1,8 +1,8 @@
 # Project Progress
 
-## Current status: Phases 0-8 completed and technically validated
+## Current status: Phases 0-8 completed, validated and approved; Phase 9 authorized
 
-Stage 1 Foundation and Stage 2 Premium Video Rendering are complete. Overall progress is 9 of 25 phases (36%). Phase 7 was approved after manual visual review on 2026-12-18. Phase 8's revised outputs were technically checked; personal owner review of the revised gallery is not claimed. Phase 9 has not started and remains unauthorized.
+Stage 1 Foundation and Stage 2 Premium Video Rendering are complete. Overall progress is 9 of 25 phases (36%). Phase 7 was approved after manual visual review on 2026-12-18. Phase 8 was approved by the owner on 2026-12-21 after review of the revised gallery. Phase 9 is authorized and in development; Phase 10 has not started.
 
 Phase 2A — Reference Collection and Technical Analysis (completed and approved)
 Phase 2B — Automated Semantic Reference Analysis (completed and approved)
@@ -60,8 +60,8 @@ Phase 2B — Automated Semantic Reference Analysis (completed and approved)
   at start/mid/end at 360x640. Before/after playback covers P01, A02, P03, A03 and V07 in the private ignored gallery.
 - Full regression: 154 passed. Ruff lint/format and `git diff --check` passed. No dependencies, downloads, AI requests,
   paid services or additional expenditure. Peak subprocess memory and peak temporary disk remain unsampled.
-- Phase 8 and Stage 2 are complete and technically validated. Personal owner review of revised output is not claimed.
-  Phase 9 remains unauthorized.
+- Phase 8 and Stage 2 are completed, validated and owner-approved. The owner approved the revised gallery on 2026-12-21.
+  Phase 9 is authorized and in development; Phase 10 remains outside scope.
 
 ## Historical Phase 2 test results (before Phase 2B)
 

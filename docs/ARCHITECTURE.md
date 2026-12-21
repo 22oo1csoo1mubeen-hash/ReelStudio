@@ -142,7 +142,9 @@ preserving supported caller overrides. Unless set explicitly, it selects a midpo
 Composition candidate text is browser-measured in one bounded batch, and local font bytes and cmap coverage are cached
 with size/mtime invalidation. Full FFprobe and decode validation remains in each existing renderer. Private Phase 8
 benchmarks, source provenance and review media stay Git-ignored. Phase 8 adaptive defaults preserve explicit caller
-values; its revised gallery was technically validated without claiming personal owner review.
+values; the revised gallery passed technical validation and was owner-approved on 2026-12-21. Phase 9's AI integration
+is authorized and in development; its requests use a separate provider, prompt, budget and usage layer. Do not transmit
+private reference-derived knowledge to a provider without separate informed authorization.
 
 ## Failure handling
 

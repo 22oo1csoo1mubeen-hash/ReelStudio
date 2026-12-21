@@ -2,9 +2,9 @@
 
 ## Status
 
-Phase 8 and Stage 2 are complete and technically validated. The revised gallery was generated and checked at mobile
-size; this does not claim the owner personally reviewed the revised outputs. Phase 9 has not started and is not
-authorized. No AI service, media download, added dependency or paid service was used; additional expenditure was $0.
+Phase 8 and Stage 2 are completed, validated and owner-approved. The owner reviewed the revised gallery on 2026-12-21.
+Phase 9 is authorized and in development. No AI service, media download, added dependency or paid service was used for
+Phase 8; additional expenditure was $0.
 
 ## Unified rendering interface
 
@@ -125,11 +125,11 @@ sizes; it does not present these as peak disk usage.
 - Ruff format: `88 files already formatted`
 - `git diff --check`: passed.
 - Final gallery: 15/15 primary MP4s and supplemental V07 passed FFprobe and full decode; 1080x1920, 30 fps, silent H.264/yuv420p outputs.
-- Revised gallery owner review is not claimed. Private media, gallery and benchmark files remain Git-ignored.
+- Owner approval of the revised gallery occurred on 2026-12-21. Private media, gallery and benchmark files remain Git-ignored.
 
 ## Future integration
 
 Future creative-intelligence modules should call `ReelRenderer` with a validated `CompositionSpec` and rely on its
 structured composition/render result. They should keep content generation, asset selection, provider policy, provenance
 and creative constraints outside this rendering boundary. Do not bypass output validation or assume visual heuristics
-prove that a layout is semantically appropriate. Phase 8 is completed and technically validated; Phase 9 remains unstarted.
+prove that a layout is semantically appropriate. Phase 8 is completed, validated and approved; Phase 9 is authorized.
