@@ -41,15 +41,16 @@ def test_status(project_root: Path, monkeypatch) -> None:
 
     assert result.exit_code == 0
     assert "Project: ReelStudio" in result.output
-    assert "Current development phase: 9" in result.output
-    assert "Completed phases: Phases 0-8 (approved)" in result.output
+    assert "Current development phase: 10" in result.output
+    assert "Completed phases: Phases 0-10 (approved)" in result.output
     assert (
         "Phase 2 status: Reference collection and analysis completed and approved" in result.output
     )
     assert "Phase 3 status: Creative Knowledge Base completed and approved" in result.output
     assert "Phase 4-8 status: Rendering stages completed and approved" in result.output
+    assert "Phase 9 status: AI intelligence layer completed and owner-approved" in result.output
     assert (
-        "Phase 9 status: AI intelligence layer implementation and live validation in progress"
+        "Phase 10 status: Multilingual content generation completed and owner-approved"
         in result.output
     )
     assert "Daily Reel count: 2" in result.output

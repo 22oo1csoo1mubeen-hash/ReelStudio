@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 9 was completed, validated and user-approved on 2026-12-21. Do not begin Phase 10 without explicit authorization.
+Phase 9 was completed, validated and user-approved on 2026-12-21. Phase 10 used this layer for a 12-candidate prompt-v4 multilingual pilot and was completed, validated and owner-approved on 2026-12-22. Its final status and evidence are recorded in [Multilingual content generation](MULTILINGUAL_CONTENT_GENERATION.md). Phase 11 is not authorized.
 
 ## Provider selection and dated evidence
 
@@ -17,8 +17,11 @@ Official references: [Gemini models](https://ai.google.dev/gemini-api/docs/model
 
 Google states that quotas vary by project and model; the active RPM, input TPM and RPD are visible to the account in AI
 Studio but not exposed by the currently available application lookup. No exact account quota is asserted here. The local
-policy of 16 reservations and 20,000 estimated input plus reserved output tokens per provider per UTC day is a
-conservative application limit, not a provider quota. Requests are paced at 1.5-second intervals, retried at most once
+policy of 16 reservations and 20,000 estimated input plus reserved output tokens per provider per Google quota day
+(midnight Pacific) is a conservative application limit, not a provider quota. Successful requests are accounted with
+provider-reported token counts when available; estimates and output reservations remain for failed/unknown requests.
+Only requests definitively denied before inference by the local sandbox are reconciled out. HTTP failures and timeouts
+remain conservatively counted. Requests are paced at 1.5-second intervals, retried at most once
 after a retryable failure, and stopped with a persisted cooldown on rate limits. A configured 90-second timeout is used.
 
 The project owner confirmed the Google project is unbilled and remains on its Free tier. The selected model is listed

@@ -194,6 +194,10 @@ class IntelligenceClient:
                         self.ledger.set_cooldown(
                             provider.spec.provider, exc.retry_after_seconds or 900
                         )
+                    elif _status(exc) == 503:
+                        # Retry within this reservation, then pause before another new
+                        # reservation can be consumed by an unavailable provider.
+                        self.ledger.set_cooldown(provider.spec.provider, 300)
                     self.ledger.finish(
                         request_id,
                         status="failed",

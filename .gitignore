@@ -4,6 +4,8 @@ ENV/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.pytest-phase10-*/
+.pytest-tmp*/
 .phase4-*/
 .phase5-*/
 .phase6-*/

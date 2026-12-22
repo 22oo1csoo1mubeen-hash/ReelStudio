@@ -6,7 +6,7 @@ Phase 1 was completed and approved before the remaining Phase 0 feasibility work
 approved. Phase 2A Reference Collection and Technical Analysis and corrective subphase 2B Automated Semantic Reference
 Analysis and Phase 3 Creative Knowledge Base are completed and approved. Phase 4 Premium Typography Engine was approved
 on 2026-12-16, Phase 5 Static Background Renderer on 2026-12-17, and Phase 6 Moving Background Renderer on 2026-12-18.
-Stage 1 Foundation and Stage 2 Premium Video Rendering are complete. Phases 0-9 are completed, validated and approved; overall progress is 10 of 25 phases (40%). Phase 8 and Phase 9 were approved by the owner on 2026-12-21. Phase 10 remains unauthorized. Phase 2B does not
+Stage 1 Foundation and Stage 2 Premium Video Rendering are complete. Phases 0-10 are completed, validated and owner-approved; approved progress is 11 of 25 phases (44%). Phase 8 and Phase 9 were approved on 2026-12-21; Phase 10 was approved on 2026-12-22. Phase 11 is not authorized. Phase 2B does not
 alter the seven-stage, 25-phase roadmap.
 
 ## Stage 1 — Project Foundation
@@ -105,13 +105,13 @@ alter the seven-stage, 25-phase roadmap.
 - Limitations: Visual measurements do not detect subjects, faces, objects or scene meaning. Video analysis samples
   five discrete times and text remains fixed. V07 uses manual 58px top-center placement and a supplied protected
   region; its contrast estimate remains below the 4.5:1 target although the rendered dark treatment passed visual review.
-- Phase 8 is completed, validated and owner-approved on 2026-12-21. Phase 9 is completed and approved; Phase 10 remains unauthorized.
+- At this Phase 8 checkpoint, Phase 9 was next and Phase 10 had not yet been authorized; the current Phase 10 status is recorded below.
 
 ### Phase 8: Renderer refinement and benchmarking
 - Objective: Consolidate the existing rendering paths behind a consistent local interface, refine measurable weaknesses and establish repeatable quality/performance evidence.
 - Deliverables: Unified `ReelRenderer` Python interface and `reel render reel` CLI; batched composition typography measurement; local font-byte and glyph-coverage caches; consistent midpoint cover selection in the unified profile; resumable 15-case benchmark and private playable gallery.
 - Dependencies: Phases 4–7.
-- Status: Completed, validated and owner-approved on 2026-12-21 after review of the revised gallery. Phase 9 is completed and approved; Phase 10 is not authorized.
+- Status: Completed, validated and owner-approved on 2026-12-21 after review of the revised gallery. At this Phase 8 checkpoint, Phase 10 was not yet authorized.
 - Acceptance evidence: 15 final Reels and supplemental V07 passed FFprobe/full decode. Forty-five encoded frames were inspected at 360x640 start/mid/end. V07 sampled 4.503:1 against its 4.5:1 target with feathered treatment. The same-input run took 196.88s versus 227.47s baseline; median changed from 14.15s to 10.34s. The full suite passed 154 tests; Ruff lint, formatting and `git diff --check` passed. Zero additional expenditure or dependencies.
 - Resource limits: Sequential CPU-only operation on the owner Windows ARM64 environment; Python planning allocation is measured, while peak memory for the Edge/FFmpeg process tree and peak temporary-disk use were not reliably sampled. V05 and V02 were slower than baseline, chiefly in background sampling/transform and encode/validation. No subject detection, temporal tracking, automatic asset selection or seamless loop work is included.
 
@@ -121,22 +121,24 @@ alter the seven-stage, 25-phase roadmap.
 - Objective: Build a centralized, provider-independent intelligence API for later creative modules while enforcing free-only routing and protecting private reference-derived knowledge.
 - Deliverables: Shared request/response and model capability contracts; provider adapters reusing Phase 2B transport; dated model registry; capability routing; versioned prompts; structured JSON validation; synthetic offline/live evaluation; private usage, pacing and cooldown ledger; Knowledge Base context retrieval with a fail-closed external-transmission gate; CLI diagnostics and evaluation.
 - Dependencies: Existing Phase 2B Gemini credential and transport; Phase 3 Creative Knowledge Base.
-- Status: Completed, validated and user-approved on 2026-12-21. Changes are committed and pushed; Phase 10 remains unauthorized.
+- Status: Completed, validated and user-approved on 2026-12-21. Changes are committed and pushed. Phase 10 was authorized afterward and its current state is recorded below.
 - Current provider decision: Gemini `gemini-3.5-flash-lite` is documented by Google as Standard Free Tier, and the project owner confirmed the configured key belongs to the unbilled Free tier project. Exact account quota values are not visible. Groq is not enabled as fallback because the previously used project returned HTTP 403 and current account eligibility is unverified.
 - Initial evidence: 10 deterministic offline cases passed; 10/10 live synthetic cases passed structured validation (21.078 s, 1,717 input and 633 output tokens). Refinement evidence: matched original/improved prompt batches covered 12 tasks and 17 completions each at temperature 0.7; both Gemini 3.5 Flash Lite batches passed local schema validation (4.828 s, 1,857 input/1,550 output tokens baseline; 5.438 s, 2,152 input/1,495 output tokens improved). An opt-in Gemini 3.8 Flash batch timed out after two bounded attempts (181.469 s), with no response/token usage. A dimension-only aggregate derived from 16 profiles/81 profile-reference links was transmitted under specific owner authorization; no private media, exact trait values, reference text, IDs or evidence was sent. Final refinement regression: 167 passed in 69.97s; Ruff lint passed, formatting check passed (101 files), and `git diff --check` passed.
 - Privacy/resource limits: Evaluation used synthetic text/image plus the owner-authorized dimension-only aggregate; no exact Knowledge Base values or source content left the laptop. Google may use free-tier prompts and outputs to improve products. Local safeguards cap each provider at 16 reservations/day and 20,000 estimated input plus reserved output tokens/day, pace requests by 1.5 seconds and make at most two attempts. These are local limits, not Google account quotas. Gemini 3.8 remained an opt-in comparison candidate; 3.5 remains the configured default.
 
 ### Phase 10: Multilingual content generation
-- Objective: Generate English, Hindi and Hinglish copy.
-- Deliverables: Language-aware generation.
-- Dependencies: Phase 9.
-- Acceptance: Native text quality and language controls pass.
+- Objective: Generate original English, Devanagari Hindi and Roman Hinglish content for Reels.
+- Deliverables: Typed candidates, category/tone/format controls, concept-first structured prompts, dynamically selected owner-approved few-shot examples, aggregate writing-structure context, optional manually curated research inputs, language/originality checks, local persistence/resume, CLI and private review artifacts.
+- Dependencies: Phase 3 Knowledge Base and Phase 9 intelligence layer.
+- Acceptance: Representative live output passes a documented qualitative review across languages, themes and formats; technical schema validity alone is insufficient.
+- Status: Completed, regression-validated and owner-approved on 2026-12-22. Prompt v4 generated 12 candidates, four each in English, Hindi and Hinglish; the owner approved its creative direction. A final check accepts 11/12 and rejects one English-only sample labelled Hinglish. The same validation corrected one prompt-v2 sample; all six v3 samples pass. Prompt v1/v2/v3/v4 histories remain distinct. The planned 54-candidate evaluation was not run. Local reference text was inspected only to derive line/length/POV/question/quote structure counts; category-specific guidance is used only with sufficient matching evidence, otherwise labeled language-level. Full native Windows regression: 193 passed in 65.32s with FFmpeg/FFprobe integrations; Ruff lint, formatting and diff checks passed. The current local quota-day ledger is 11/16 reservations and 14,456/20,000 estimated-plus-reserved tokens. No billing or additional expenditure. Phase 11 remains unauthorized.
 
 ### Phase 11: Background discovery engine
 - Objective: Find suitable licensed real-world backgrounds.
 - Deliverables: Source adapters and provenance.
 - Dependencies: Future media providers.
 - Acceptance: Only permitted sources and licenses are used.
+- Planning note: [Background Discovery Technical Plan](BACKGROUND_DISCOVERY_PLAN.md) is an offline draft only. No source is selected or verified, no media was downloaded, and Phase 11 implementation has not started. Recheck current terms and costs only after explicit authorization.
 
 ### Phase 12: Creative direction engine
 - Objective: Coordinate category, mood and visual direction.

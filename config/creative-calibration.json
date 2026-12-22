@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "examples": [
+    {"id":"love-en","language":"English","themes":["love","romance"],"formats":["one-line","direct"],"text":"Sometimes the only thing I look forward to after a long day is talking to you."},
+    {"id":"heartbreak-en","language":"English","themes":["heartbreak","separation"],"formats":["one-line","direct"],"text":"Imagine having so much to say to someone you don't talk to anymore."},
+    {"id":"emotion-hi","language":"Hindi","themes":["emotion","heartbreak"],"formats":["one-line","direct"],"text":"अब तुम्हें बताने के लिए बहुत कुछ होता है, बस तुम नहीं होते।"},
+    {"id":"emotion-hinglish","language":"Hinglish","themes":["emotion","heartbreak"],"formats":["one-line","direct"],"text":"Baat karne ka mann aaj bhi karta hai, bas haq nahi raha."},
+    {"id":"pov-en","language":"English","themes":["pov","romance","friendship"],"formats":["pov"],"text":"POV: Someone remembers a tiny detail you mentioned months ago."},
+    {"id":"humor-en","language":"English","themes":["humor","friendship"],"formats":["relatable observation","one-line"],"text":"My friends and I planning a trip with absolutely no money and no permission."},
+    {"id":"nostalgia-hi","language":"Hindi","themes":["nostalgia"],"formats":["one-line","direct"],"text":"पहले छुट्टियों का इंतज़ार होता था, अब पुराने दिनों का।"},
+    {"id":"friendship-hinglish","language":"Hinglish","themes":["friendship","nostalgia"],"formats":["one-line","direct"],"text":"Kabhi socha nahi tha ki roz milne wale doston se milne ke liye bhi ek din plan banana padega."},
+    {"id":"life-en","language":"English","themes":["life","reflection"],"formats":["one-line","direct"],"text":"The older I get, the more I appreciate people who make life feel simple."},
+    {"id":"motivation-hinglish","language":"Hinglish","themes":["motivation","life"],"formats":["one-line","direct"],"text":"Abhi bas mehnat karte rehna hai. Ek din ghar pe achhi khabar deni hai."},
+    {"id":"shayari-hi","language":"Hindi","themes":["shayari","love"],"formats":["shayari","two-line"],"text":"तेरे होने से कोई शोर नहीं होता,\nबस मन थोड़ा शांत हो जाता है।"}
+  ]
+}

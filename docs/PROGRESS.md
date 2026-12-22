@@ -1,8 +1,8 @@
 # Project Progress
 
-## Current status: Phases 0-9 completed and approved; Phase 10 not authorized
+## Current status: Phases 0-10 completed, validated and owner-approved
 
-Stage 1 Foundation and Stage 2 Premium Video Rendering are complete. Phase 9 is completed, validated and user-approved on 2026-12-21; overall approved progress is 10 of 25 phases (40%). Phase 10 has not started and requires explicit authorization.
+Stage 1 Foundation and Stage 2 Premium Video Rendering are complete. Phase 9 was approved on 2026-12-21 and Phase 10 on 2026-12-22. Eleven of 25 phases are complete (44%). Phase 11 is not authorized.
 
 Phase 2A — Reference Collection and Technical Analysis (completed and approved)
 Phase 2B — Automated Semantic Reference Analysis (completed and approved)
@@ -32,7 +32,19 @@ Phase 2B — Automated Semantic Reference Analysis (completed and approved)
 - Offline synthetic evaluation: 10/10 passed. Live synthetic evaluation: 10/10 passed through actual Gemini inference and local schema validation, taking 21.078 seconds. Provider-reported usage was 1,717 input and 633 output tokens. The private local report contains actual responses and per-case timing.
 - The Codex sandbox denied one live request with `network_permission_denied`; a normal PowerShell probe received HTTP 503 after bounded retries. Both failures are recorded separately in the ignored local usage database. Successful live inference and evaluation then completed. No reference media or private Knowledge Base context was sent.
 - Added 11 focused intelligence tests. Full regression passed: 167 tests in 69.97 seconds. Ruff lint passed and Ruff formatting check passed for `src`/`tests`. The tests ran in normal Windows execution with the already installed WinGet FFmpeg/FFprobe tools discoverable; no software was reinstalled.
-- No dependency or local model was added; no paid services or billing changes were used. Reported additional expenditure: $0. Keep the private report and SQLite usage database Git-ignored. Phase 9 is completed and approved; do not begin Phase 10 without explicit authorization.
+- No dependency or local model was added; no paid services or billing changes were used. Reported additional expenditure: $0. Keep the private report and SQLite usage database Git-ignored. At the Phase 9 checkpoint, Phase 10 had not yet been authorized; the current Phase 10 state is documented below.
+
+## Phase 10 completion and validation (completed and owner-approved 2026-12-22)
+
+- Added typed English/Hindi/Hinglish content requests, concept-first structured generation, category/tone/format controls, dynamic calibration-example selection, local persistence/resume, CLI and private review reports.
+- Owner-approved examples are stored in a configurable JSON file and selected by language, theme and format. At most four examples are included in one request. All candidates are locally checked against every approved example; 36 saved candidates were checked with zero close-match rejections.
+- Actual local reference inspection derives coarse writing structures from visible-text shape. Only aggregate structure labels and unique-reference support counts of at least three enter model requests. The private supporting-ID map remains local. Semantic `format` fields often denote media layout, so category-specific writing guidance is used only when direct evidence supports it; otherwise context is labeled language-level.
+- Prompt v1 retains six evaluation examples plus three separately requested probes; four of the six evaluation cases used everyday props/metaphors. Prompt v2 generated nine candidates, with eight usable after one English-only Hinglish label was corrected. Prompt v3 generated six candidates, all passing language validation. Prompt v4 completed twelve candidates (four each per language); the owner approved the direction. Eleven pass final checks; one English-only response labelled Hinglish is rejected. The planned 54-candidate evaluation was not run.
+- Language validation requires a Roman Hindi marker for Latin-only Hinglish and permits mixed-script Hinglish. Historical review examined nine Hinglish-labelled records and reclassified one v2 and one v4 English-only response.
+- Optional manually curated writing formats, topics and unverified trend notes are supported. No automatic research, current-trend claim, ranking or background discovery is implemented.
+- Gemini `gemini-3.5-flash-lite` remains the only enabled live model through the confirmed unbilled Free Tier project. Local daily caps remain 16 requests/20,000 estimated-plus-reserved tokens. Current ledger: 11 reservations (9 success, 2 failed), 7,292 reported input and 3,792 output; 9,432 estimated input + 5,024 reserved/reported output = 14,456 counted, with 5,544 tokens and five request slots remaining. A confirmed pre-inference denial was reconciled; HTTP 503 reservations remain counted. Reported additional expenditure: $0.
+- Exact prompts, selected examples, actual responses (including rejected/weak cases), usage and latency are in the private ignored evaluation report/gallery. The reference ID map is in the private ignored writing-grounding audit. The 54-candidate evaluation was not completed. Phase 11 has not started.
+- Full native Windows regression passed 193 tests in 65.32 seconds with installed WinGet FFmpeg/FFprobe 9.1 and real video integration. `ruff check .` passed; `ruff format --check .` passed (113 files); `git diff --check` passed. Git privacy checks confirmed `.env.local`, both local SQLite databases, and private gallery/report/audit paths are ignored. No dependency was added. Reported additional expenditure: $0.
 
 ## Phase 2 completion record
 
@@ -70,7 +82,7 @@ Phase 2B — Automated Semantic Reference Analysis (completed and approved)
 - Full regression: 154 passed. Ruff lint/format and `git diff --check` passed. No dependencies, downloads, AI requests,
   paid services or additional expenditure. Peak subprocess memory and peak temporary disk remain unsampled.
 - Phase 8 and Stage 2 are completed, validated and owner-approved. The owner approved the revised gallery on 2026-12-21.
-  Phase 9 is completed, validated and user-approved; Phase 10 remains outside scope and unauthorized.
+  Phase 9 was completed and user-approved at this checkpoint; Phase 10 was authorized afterward and its current status is above.
 
 ## Historical Phase 2 test results (before Phase 2B)
 
@@ -383,7 +395,7 @@ Phase 6 is now authorized and under implementation, pending licensed-footage rev
 Phases 4 - Premium Typography Engine, 5 - Static Background Renderer and 6 - Moving Background Renderer are completed
 and approved. Phase 6 has a 15-source local visual-validation gallery; creator attribution remains unverified for eight
 sources. Phase 7 - Intelligent Visual Composition is completed, validated and approved.
-Phase 8 is completed and owner-approved. Phase 9 is completed, validated and user-approved; Phase 10 has not started and is not authorized.
+Phase 8 is completed and owner-approved. Phase 9 is completed, validated and user-approved. Phase 10 was authorized afterward; its current status is recorded at the top and in the Phase 10 record.
 
 ### Phase 6 supplied-footage validation update (2026-12-18)
 
@@ -420,7 +432,7 @@ Phase 8 is completed and owner-approved. Phase 9 is completed, validated and use
 - The live local Creative Knowledge Base was queried: 120 source records, 1,418 observations, 184 relationships,
   535 terms and 16 profiles. Low-support associations contribute only a capped soft prior.
 - Implementation and documentation are checkpointed in the Phase 7 feature commit. Phase 8 was subsequently completed
-  and owner-approved. Phase 9 is completed, validated and user-approved; Phase 10 remains unauthorized.
+  and owner-approved. Phase 9 was completed and user-approved at this checkpoint. Phase 10 was authorized afterward; see the current record above.
 
 
 ### Phase 9 prompt-refinement and approval record (2026-12-21)

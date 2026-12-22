@@ -144,6 +144,39 @@ def test_rate_limit_retry_is_bounded_and_failure_is_persisted(tmp_path):
     assert client.ledger.summary()["failed"] == 1
 
 
+def test_repeated_http_503_sets_cooldown_before_a_new_reservation(tmp_path):
+    provider = SequenceProvider(
+        [
+            SemanticProviderError(
+                "service unavailable",
+                error_code="provider_http_503",
+                retryable=True,
+                diagnostics={"http_status": 503},
+            ),
+            SemanticProviderError(
+                "service unavailable",
+                error_code="provider_http_503",
+                retryable=True,
+                diagnostics={"http_status": 503},
+            ),
+        ]
+    )
+    client = IntelligenceClient(
+        tmp_path, providers={"gemini": provider}, minimum_interval_seconds=0, sleep=lambda _: None
+    )
+    request = IntelligenceRequest("small_probe", "Write three short candidates")
+    with pytest.raises(IntelligenceError) as error:
+        client.generate(request)
+    assert error.value.code == "provider_http_503"
+    assert provider.calls == 2
+    assert client.ledger.summary()["reservations"] == 1
+    assert client.ledger.cooldown_remaining("gemini") > 299
+    with pytest.raises(IntelligenceError) as cooled:
+        client.generate(request)
+    assert cooled.value.code == "provider_cooldown"
+    assert client.ledger.summary()["reservations"] == 1
+
+
 def test_local_daily_request_budget_stops_before_provider_call(tmp_path):
     provider = SequenceProvider([('{"line":"ok"}', {})])
     client = IntelligenceClient(

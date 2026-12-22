@@ -1,5 +1,14 @@
 # Architectural Decisions
 
+## ADR-022: Phase 10 reuses the guarded AI and local knowledge layers
+
+- Status: Accepted; Phase 10 completed and owner-approved on 2026-12-22.
+- Reuse Phase 9 `IntelligenceClient`, verified free-tier routing, bounded retries, pacing and its private request ledger. Keep display text separate from structured candidate metadata.
+- Query Phase 3 dynamically. The owner authorized sanitized short aggregate trait labels and support counts only. Drop profile identity, source associations, evidence, explanations, visible text and media before prompt construction.
+- Persist prompts, results, rejection reasons and resume metadata in the existing ignored intelligence database. Deterministic language/script, length, exact-hash and within-batch similarity checks are safeguards, not worldwide originality or creative-quality claims.
+- Keep semantic duplication, long-term diversity, quality ranking, background selection, trends, music, scheduling and rendering-direction decisions in their later phases.
+- Initial connectivity and token-reservation failures were preserved in the local ledger. Subsequent native Windows Free Tier calls completed the separate prompt-v2, v3 and v4 pilots; see ADR-024. The 54-candidate evaluation was not run.
+
 ## ADR-014: Phase 2B semantic analysis uses provider-neutral contracts and private local persistence
 
 - Status: Accepted; Phase 2B completed and approved by the project owner on 2026-12-14.
@@ -228,3 +237,41 @@
   stronger 3.8 Flash batch timed out after two bounded attempts. One specifically authorized dimension-only KB aggregate
   was sent; raw private content was not. The unblinded quality review is small and mixed, and does not establish
   statistical superiority or sustained availability. Final regression passed 167 tests; Ruff lint/format and diff checks passed.
+
+## ADR-022: Account local daily usage by the provider's quota date and reconcile only proven pre-inference denials
+
+- Status: Accepted; this accounting policy remains in use after Phase 10 completion.
+- Decision: Keep the existing local limits (16 reservations and 20,000 estimated input plus reserved output tokens),
+  but bucket Gemini usage by the midnight-Pacific quota date documented by Google. On successful responses use
+  provider-reported token counts when available. Reconcile only a request explicitly rejected by the local network
+  sandbox before HTTP/provider inference; retain reservations for HTTP errors, timeouts and ambiguous outcomes.
+- Evidence: The saved Phase 10 run was stopped by `local_token_budget` despite having no matching intelligence request
+  reservation. The ledger had bucketed rows by UTC, mixing requests from an earlier Google quota day into its 16-request
+  and 20,000-token bucket, and counted a `network_permission_denied` row with null HTTP status.
+  Native PowerShell then passed the local budget check and reached Gemini, which returned HTTP 503 after bounded retries.
+  The 18-candidate batch estimate is 594 input plus 2,970 reserved output tokens and fits within the unchanged cap.
+- Alternatives: Raise local limits, erase the ledger, or reconcile uncertain provider failures. These were rejected
+  because account quota values are unavailable and there is no reliable evidence of zero inference for HTTP/timeouts.
+- Limits: Google's project/model quota values remain account-specific and unknown. Pacific DST date conversion is
+  covered by boundary tests and assumes current U.S. daylight-saving rules. A 3-candidate probe and two 3-candidate
+  English evaluation batches succeeded; a later 3-candidate request returned HTTP 503. The application pauses five
+  minutes after two failed 503 attempts before a new reservation and resumes using 3-candidate batches. The current
+  local token ledger has 620 tokens remaining, so it cannot safely start another batch in this quota day.
+
+## ADR-023: Keep prompt refinements separately versioned and pilot-gated
+
+- Status: Accepted; the v2/v3 pilot history is preserved as a separately versioned Phase 10 record.
+- Decision: Preserve the prompt-v2 pilot and introduce prompt v3 as a separate version and task-key namespace. Use a six-case follow-up (two per language) when v2 review identifies specific weaknesses. Keep the full 54-candidate evaluation gated until the owner approves the latest pilot.
+- Rationale: The v2 pilot passed structured usability checks but retained recognizable stock imagery in Hindi and scripted/generic humor. V3 adds a private cliché and spoken-rhythm review while preserving assigned format variety and all earlier candidates.
+- Evidence: V2 completed 9/9 candidates. V3 completed 6/6 after the first English request returned HTTP 503 and the saved run resumed successfully after the configured cooldown. Preliminary review found improvements in Hindi heartbreak and Hinglish humor, with familiar turns remaining in English/Hindi love and Hinglish heartbreak.
+- Limits: The targeted samples are small. Deterministic checks do not establish idiom, originality, emotional impact or audience response. The owner later approved the v4 direction; the planned 54-candidate evaluation was not run.
+
+## ADR-024: Calibrate v4 with selected owner examples and local writing-shape evidence
+
+- Status: Accepted; Phase 10 completed and owner-approved on 2026-12-22.
+- Decision: Keep prompt v4 as the Phase 10 generation strategy. Select up to four owner-approved examples by requested language/theme/format, while locally checking all candidates against all examples for close lexical matches. Ask for a relatable concept and audience connection before writing the final on-screen text within one structured request.
+- Reference boundary: Inspect private visible text locally only to derive coarse line/length/POV/question/quote structures. Send only structure labels and unique-reference support counts (minimum three). Require at least three matching references for category-level structure guidance; otherwise label fallback as language-level. Never send source text, IDs, evidence or media.
+- Research boundary: Accept optional manually curated format, topic and unverified trend-note inputs. Do not implement automatic research or claim an item is currently trending.
+- Evidence: Twelve live v4 candidates were generated, four per language. After final language validation, eleven passed and one English-only Hinglish-labelled candidate was rejected. The owner reviewed and approved the creative direction. The full 54-candidate evaluation was not run. One additional v2 English-only Hinglish label was reclassified. Across 36 stored candidates, none exceeded the calibration-example similarity rejection threshold.
+- Verification: Full native Windows regression passed 193 tests in 65.32 seconds, including FFmpeg/FFprobe integration. Ruff lint, Ruff formatting check (113 files), `git diff --check` and private-artifact ignore checks passed. No additional expenditure was reported.
+- Limits: The Hinglish validator uses a small Roman Hindi marker lexicon and can miss valid transliterations. Visible-text structure classification is heuristic. Similarity uses token-set Jaccard and does not establish worldwide originality. No audience response or trend effectiveness is measured.

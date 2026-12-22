@@ -1,4 +1,4 @@
-# Local conservative caps, not Google's account-specific quota values.
+# Local conservative caps by Google's midnight-Pacific quota date, not account-specific limits.
 # Model eligibility and official source URLs are documented in docs/AI_INTELLIGENCE_LAYER.md.
 provider: gemini
 model: gemini-3.5-flash-lite

@@ -6,12 +6,18 @@ import shutil
 import sqlite3
 import sys
 from pathlib import Path
+from typing import Annotated
 
 import typer
 
 from reelstudio import __version__
 from reelstudio.composition import CompositionEngine, CompositionSpec
 from reelstudio.config import ConfigurationError, load_settings
+from reelstudio.creativity.engine import ContentGenerationEngine, ContentGenerationError
+from reelstudio.creativity.knowledge import write_reference_writing_audit
+from reelstudio.creativity.models import ContentRequest
+from reelstudio.creativity.reports import write_evaluation_report, write_gallery_with_status
+from reelstudio.creativity.store import ContentStore
 from reelstudio.intelligence.config import load_intelligence_client
 from reelstudio.intelligence.contracts import Capability, IntelligenceRequest
 from reelstudio.intelligence.evaluation import run_evaluation
@@ -106,6 +112,9 @@ render_app = typer.Typer(
 intelligence_app = typer.Typer(
     no_args_is_help=True, help="Use and inspect the local AI intelligence layer"
 )
+content_app = typer.Typer(
+    no_args_is_help=True, help="Generate and review original multilingual content"
+)
 app.add_typer(reference_app, name="references")
 app.add_typer(knowledge_app, name="knowledge")
 app.add_typer(typography_app, name="typography")
@@ -114,6 +123,7 @@ app.add_typer(video_app, name="video")
 app.add_typer(compose_app, name="compose")
 app.add_typer(render_app, name="render")
 app.add_typer(intelligence_app, name="intelligence")
+app.add_typer(content_app, name="content")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -268,13 +278,12 @@ def status() -> None:
     typer.echo("Project: ReelStudio")
     typer.echo(f"Version: {settings.project.version}")
     typer.echo(f"Current development phase: {settings.project.development_phase}")
-    typer.echo("Completed phases: Phases 0-8 (approved)")
+    typer.echo("Completed phases: Phases 0-10 (approved)")
     typer.echo("Phase 2 status: Reference collection and analysis completed and approved")
     typer.echo("Phase 3 status: Creative Knowledge Base completed and approved")
     typer.echo("Phase 4-8 status: Rendering stages completed and approved")
-    typer.echo(
-        "Phase 9 status: AI intelligence layer implementation and live validation in progress"
-    )
+    typer.echo("Phase 9 status: AI intelligence layer completed and owner-approved")
+    typer.echo("Phase 10 status: Multilingual content generation completed and owner-approved")
     typer.echo(f"Daily Reel count: {settings.generation.daily_reel_count}")
     typer.echo(
         f"Resolution: {settings.generation.resolution_width}x"
@@ -402,6 +411,227 @@ def intelligence_evaluate(
     typer.echo("Private report: references/reports/ai-intelligence/phase9-evaluation/evaluation.md")
     if report["failures"]:
         raise typer.Exit(code=1)
+
+
+@content_app.command("generate")
+def content_generate(
+    language: str | None = typer.Option(
+        None, "--language", help="English, Hindi, Hinglish, or automatic."
+    ),
+    mode: str = typer.Option("focused", "--mode", help="focused or mixed-language generation."),
+    category: str | None = typer.Option(None, "--category"),
+    tone: str | None = typer.Option(None, "--tone"),
+    format_name: str | None = typer.Option(None, "--format"),
+    count: int = typer.Option(5, "--count", min=1, max=18),
+    guidance: str | None = typer.Option(None, "--guidance"),
+    trend_context: str | None = typer.Option(
+        None, "--trend-context", help="Optional user-supplied, unverified trend notes."
+    ),
+    research_format: Annotated[
+        list[str] | None,
+        typer.Option("--research-format", help="Manually curated writing format; repeatable."),
+    ] = None,
+    research_topic: Annotated[
+        list[str] | None,
+        typer.Option("--research-topic", help="Relevant research topic; repeatable."),
+    ] = None,
+    research_trend_note: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--research-trend-note",
+            help="Manually curated, unverified trend note; repeatable.",
+        ),
+    ] = None,
+    minimum_words: int | None = typer.Option(None, "--minimum-words", min=1),
+    maximum_words: int | None = typer.Option(None, "--maximum-words", min=1),
+    offline: bool = typer.Option(
+        False, "--offline", help="Use explicit local mock fixtures without a provider request."
+    ),
+) -> None:
+    """Generate one focused or mixed-language candidate batch."""
+    normalized = {"english": "English", "hindi": "Hindi", "hinglish": "Hinglish"}
+    selected = normalized.get(language.lower()) if language else None
+    if language and selected is None:
+        typer.echo("Language must be English, Hindi, or Hinglish.", err=True)
+        raise typer.Exit(code=2)
+    if mode not in {"focused", "mixed"}:
+        typer.echo("Mode must be focused or mixed.", err=True)
+        raise typer.Exit(code=2)
+    if mode == "mixed" and selected is not None:
+        typer.echo("Mixed mode chooses languages automatically; omit --language.", err=True)
+        raise typer.Exit(code=2)
+    try:
+        request = ContentRequest(
+            language=selected,
+            category=category,
+            emotional_tone=tone,
+            format=format_name,
+            count=count,
+            minimum_words=minimum_words,
+            maximum_words=maximum_words,
+            creative_guidance=guidance,
+            trend_context=trend_context,
+            research_formats=tuple(research_format or ()),
+            research_topics=tuple(research_topic or ()),
+            research_trend_notes=tuple(research_trend_note or ()),
+        )
+        result = ContentGenerationEngine(
+            find_project_root(), load_intelligence_client(find_project_root())
+        ).generate(request, offline=offline)
+    except (ValueError, ContentGenerationError) as exc:
+        typer.echo(f"Content generation stopped: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Run: {result['run_id']} · {result['provider']}/{result['model']}")
+    typer.echo(f"Usable: {result['usable']} · rejected: {result['rejected']}")
+    for candidate in result["candidates"]:
+        marker = "OK" if candidate["record_status"] == "usable" else "REJECTED"
+        _echo_content(
+            f"\n[{marker}] {candidate['language']} · "
+            f"{candidate['primary_category']} · {candidate['format']}\n"
+            f"{candidate['display_text']}"
+        )
+
+
+def _echo_content(value: str) -> None:
+    """Keep persisted multilingual output from turning a successful command into a failure."""
+    try:
+        typer.echo(value)
+    except UnicodeEncodeError:
+        encoding = getattr(sys.stdout, "encoding", None) or "ascii"
+        typer.echo(value.encode(encoding, errors="replace").decode(encoding))
+
+
+@content_app.command("evaluate")
+def content_evaluate(
+    live: bool = typer.Option(
+        False,
+        "--live",
+        help="Use configured verified free-tier Gemini; otherwise use local fixtures.",
+    ),
+    resume: bool = typer.Option(True, "--resume/--no-resume"),
+    pilot: bool = typer.Option(
+        False, "--pilot", help="Run the targeted six-candidate English/Hindi/Hinglish refinement."
+    ),
+    calibration: bool = typer.Option(
+        False,
+        "--calibration",
+        help="Run the separate 12-candidate owner-calibrated prompt-v4 evaluation.",
+    ),
+    creative_approved: bool = typer.Option(
+        False,
+        "--creative-approved",
+        help="Owner-reviewed the v3 pilot and approves starting the new 54-candidate evaluation.",
+    ),
+) -> None:
+    """Run the focused creative pilot, then the separately gated full evaluation."""
+    if (pilot or calibration) and not live:
+        typer.echo(
+            "The creative pilot requires --live; offline fixtures are not live candidates.",
+            err=True,
+        )
+        raise typer.Exit(code=2)
+    if (pilot or calibration) and creative_approved:
+        typer.echo(
+            "--creative-approved applies only to the full evaluation, not --pilot.", err=True
+        )
+        raise typer.Exit(code=2)
+    try:
+        root = find_project_root()
+        engine = ContentGenerationEngine(root, load_intelligence_client(root))
+        if pilot and calibration:
+            typer.echo("Choose either --pilot or --calibration, not both.", err=True)
+            raise typer.Exit(code=2)
+        if pilot:
+            result = engine.evaluate_creative_pilot(offline=False, resume=resume)
+        elif calibration:
+            result = engine.evaluate_calibration(resume=resume)
+        elif live:
+            if not creative_approved:
+                typer.echo(
+                    "Run reel content evaluate --live --pilot, review its private gallery, "
+                    "then use --creative-approved only after approving the direction.",
+                    err=True,
+                )
+                raise typer.Exit(code=2)
+            progress = engine.store.evaluation_progress()
+            missing = [
+                language
+                for language in ("english", "hindi", "hinglish")
+                if progress.get(f"phase10-pilot:live:v3:{language}") != "complete"
+            ]
+            if missing:
+                typer.echo(
+                    "The complete live v3 creative pilot is required first; missing: "
+                    + ", ".join(missing),
+                    err=True,
+                )
+                raise typer.Exit(code=2)
+            result = engine.evaluate(offline=False, resume=resume)
+        else:
+            result = engine.evaluate(offline=True, resume=resume)
+    except ValueError as exc:
+        typer.echo(f"Content evaluation configuration failed: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(
+        f"Candidates: {result['candidate_total']}/{result['target']}; "
+        f"usable={result['usable_total']}; complete={result['complete']}"
+    )
+    for item in result["results"]:
+        label = f"batch {item['batch']}" if "batch" in item else "pilot"
+        typer.echo(f"{item['language']} {label}: {item['status']}")
+        if item.get("error"):
+            typer.echo(item["error"])
+    report = write_evaluation_report(find_project_root())
+    writing_audit = write_reference_writing_audit(find_project_root())
+    gallery = write_gallery_with_status(find_project_root())
+    typer.echo(f"Private evaluation report: {report}")
+    typer.echo(f"Private reference writing audit: {writing_audit}")
+    typer.echo(f"Private review gallery: {gallery}")
+
+
+@content_app.command("gallery")
+def content_gallery(
+    open_browser: bool = typer.Option(True, "--open/--no-open"),
+) -> None:
+    """Write and optionally open the private generated-content review gallery."""
+    root = find_project_root()
+    path = write_gallery_with_status(root)
+    report = write_evaluation_report(root)
+    writing_audit = write_reference_writing_audit(root)
+    typer.echo(f"Private gallery: {path}")
+    typer.echo(f"Private evaluation report: {report}")
+    typer.echo(f"Private reference writing audit: {writing_audit}")
+    if open_browser:
+        try:
+            import webbrowser
+
+            webbrowser.open(path.resolve().as_uri())
+        except OSError as exc:
+            typer.echo(f"Could not open browser automatically: {exc}", err=True)
+
+
+@content_app.command("validate")
+def content_validate() -> None:
+    """Recheck stored candidate language labels and refresh private review artifacts."""
+    root = find_project_root()
+    result = ContentStore(root).revalidate_hinglish_language()
+    similarity = ContentStore(root).revalidate_calibration_similarity()
+    typer.echo(
+        f"Hinglish candidates checked: {result['checked']}; "
+        f"reclassified rejected: {result['reclassified_rejected']}"
+    )
+    if result["by_prompt_version"]:
+        typer.echo(f"Reclassified by prompt version: {result['by_prompt_version']}")
+    typer.echo(
+        f"Calibration similarity checked: {similarity['checked']}; "
+        f"too-close candidates rejected: {similarity['reclassified_rejected']}"
+    )
+    report = write_evaluation_report(root)
+    writing_audit = write_reference_writing_audit(root)
+    gallery = write_gallery_with_status(root)
+    typer.echo(f"Private evaluation report: {report}")
+    typer.echo(f"Private reference writing audit: {writing_audit}")
+    typer.echo(f"Private review gallery: {gallery}")
 
 
 @typography_app.command("fonts")
@@ -969,7 +1199,10 @@ def references_semantic(
         None, "--limit", min=1, help="Maximum references for this run."
     ),
     daily_budget: int = typer.Option(
-        10, "--daily-budget", min=1, help="Local request cap per UTC day."
+        10,
+        "--daily-budget",
+        min=1,
+        help="Local request cap per Google quota day (midnight Pacific).",
     ),
     resume: bool = typer.Option(
         True, "--resume/--no-resume", help="Retry failed references when resuming."
