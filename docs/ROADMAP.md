@@ -6,7 +6,7 @@ Phase 1 was completed and approved before the remaining Phase 0 feasibility work
 approved. Phase 2A Reference Collection and Technical Analysis and corrective subphase 2B Automated Semantic Reference
 Analysis and Phase 3 Creative Knowledge Base are completed and approved. Phase 4 Premium Typography Engine was approved
 on 2026-12-16, Phase 5 Static Background Renderer on 2026-12-17, and Phase 6 Moving Background Renderer on 2026-12-18.
-Stage 1 Foundation, Stage 2 Premium Video Rendering and Stage 3 Creative Intelligence are complete. Phases 0-12 are completed and validated; 13 of 25 phases are complete (52%). Phases 11 and 12 were completed on 2026-12-23. Phase 11's reduced evaluation was owner-approved. Phase 12 finalization was owner-authorized; the revised gallery is not represented as personally reviewed. Provider access and production-use limits remain documented. Phase 2B does not
+Stage 1 Foundation, Stage 2 Premium Video Rendering and Stage 3 Creative Intelligence are complete. Phases 0-13 are completed and validated for development; 14 of 25 phases are complete (56%). Phase 13 was conditionally owner-approved on 2026-12-23 after the Instagram integration and token passed native live validation. The final bounded run reached four accounts but yielded zero new relevant captions; recent evidence remains concentrated in two creators, and language labels are heuristic. Phase 14 is not authorized. Its planned opening priorities are creator diversity, multilingual coverage and research relevance through Tavily assessment/integration and watchlist refinement. Provider terms, data safeguards, production access and unattended-use gates must be rechecked before implementation or operation.
 alter the seven-stage, 25-phase roadmap.
 
 ## Stage 1 — Project Foundation
@@ -158,20 +158,26 @@ alter the seven-stage, 25-phase roadmap.
   subjects, faces, text-safe regions or semantic scene meaning. Evaluation assets are not production-cleared.
   Reference-derived profiles are used only when a recurring match has at least three unique-reference supports;
   unsupported requests are labeled as insufficient evidence.
-- Gate: Phase 12 is complete. Do not begin Phase 13 until separately authorized.
+- Gate: Phase 12 is complete. Phase 13 was separately authorized on 2026-12-23 and is now in progress.
 
 ## Stage 4 — Trend Intelligence
 
-### Phase 13: Automatic internet research
-- Objective: Research permitted current trends.
-- Deliverables: Source adapters and retrieval limits.
-- Dependencies: Approved sources.
-- Acceptance: Provenance and freshness are retained.
+### Phase 13: Instagram-first creative signal collection
+- Objective: Collect fresh, permitted signals from a selected set of relevant Instagram professional creators and clearly separated supplementary sources.
+- Deliverables: Meta Business Discovery adapter, configurable local watchlist, bounded cursor pagination and request pacing, caption/metric evidence, conservative metadata labels, provider-specific retention and private report.
+- Dependencies: Owner-authorized Meta credentials and applicable access.
+- Status: Implementation is ready for review, but the final research-quality gate remains open; not approved/completed.
+- Live evidence: prior run `d80a850f-f847-477f-84ec-a17da29b31d2` remains the only successful collection (65 records received, 44 new unique saves, 21 duplicate skips, 34 possible caption matches, four accessible accounts, one invalid-user-id; 12 requests). The owner reported a debugger-valid long-lived User token (expires 2027-02-21 14:42:51 UTC; data access expires 2027-03-23 16:32:12 UTC). The earlier one-request Graph code-190 result did not reproduce: a native Python request matching the successful Blue Bottle query and the existing provider both succeeded. The latest bounded niche run `579c16ab-5c59-46aa-8150-d628d37eaf3d` reached four accounts, received 52 records, saved 24 new records and skipped 28 duplicates at the 12-request limit. All 24 new records were classified unrelated; zero new relevant records were added. The current 98-record active set is classified as 45 possible, 51 unrelated and two tag-only. Current publication-age counts are 11/21/48 total records and 3/7/16 possible/relevant records at <=7/14/30 days; the 16 recent relevant records remain concentrated in two creators.
+- Refinement: added provenance-backed comedy (`dharnaaaaa`) and Roman-Hinglish/work-life (`shivannitiwari_`) candidates, removed broad `student`/`relatable` relevance terms, separated direct-caption from RSS explanations, refreshed stale Trends labels, and separated recent, historical and excluded evidence in the private report. The two new accounts are not API-verified because the token failed.
+- Limitations/gates: metadata only; no media or visuals. The owner-reported app remains in Development mode. Owner-reported debugger values are documented; current token loading and app account/version pairing checks passed, and minimal and full-field provider calls succeeded. The earlier code-190 request preceded the `.env.local` write by about eight minutes, supporting a stale prior token as the cause; its subcode/message was not captured. Token loading, minimal Python and full-provider calls now succeed. New-account metadata had no substantive matching caption terms, leaving the requested diversity/relevance improvement unproven. Production/app-review access and exact DPA applicability remain unverified. Expiry cleanup is command-triggered; SQLite secure-delete and post-expiry compaction are enabled, but app-level encryption is not. Tavily is optional and not configured. The successful bounded run confirms request-path operation but found zero new relevant captions; the requested creative diversity/relevance improvement remains unproven.
+- Acceptance: Review actual Reel links/evidence, approve the watchlist and evidence quality, and accept documented privacy, credential and operational limitations. Regression/privacy checks must pass. No long-term trend claim.
+- Details: [Instagram-First Creative Signal Collection](AUTOMATIC_INTERNET_RESEARCH.md).
 
 ### Phase 14: Trend analysis and memory
 - Objective: Detect useful patterns and retain history.
 - Deliverables: Trend summaries and memory.
 - Dependencies: Phase 13.
+- Gate: Phase 14 is not authorized; do not begin it until Phase 13 is validated and approved.
 - Acceptance: Trends are deduplicated and debuggable.
 
 ### Phase 15: Music recommendation engine

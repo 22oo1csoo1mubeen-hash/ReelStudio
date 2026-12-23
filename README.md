@@ -1,16 +1,14 @@
 # ReelStudio
 
 ReelStudio is a local-first Python system planned to generate premium, original Instagram Reels.
-Phase 0 — Environment and Feasibility Analysis, Phase 1 — Project Initialization and Phase 2 — Reference Collection and
-Analysis are completed and approved. Phase 2A technical analysis and Phase 2B Gemini semantic analysis are completed
-and approved. Phase 3 — Creative Knowledge Base and Phase 4 — Premium Typography Engine are completed and approved.
-Phases 5-12 are completed and validated. Phase 10 generated and reviewed a 12-candidate prompt-v4 pilot with four candidates each in English, Hindi and Hinglish. Final deterministic validation accepts 11/12; one English-only response labelled Hinglish was rejected, and one earlier v2 Hinglish label was also corrected. The planned 54-candidate evaluation was not run. Phase 11's reduced visual evaluation of 10 videos and two Openverse photos was approved on 2026-12-23; outstanding provider and per-asset production-use limitations are documented in [Background discovery](docs/BACKGROUND_DISCOVERY_ENGINE.md). Phase 12 was completed after a focused aesthetic restoration and nine autonomous multilingual Reel renders. The owner authorized completion; the final revised gallery is not represented as personally reviewed. Thirteen of 25 phases are complete (52%); Phase 13 has not started.
-contains 121 files (50 image files, one an exact duplicate, and 71 videos) and 120 unique
-references (49 images and 71 videos), with 100% technical and semantic coverage, 1,418 observations and 184 creative
-relationships. Reported financial expenditure through Phase 3 is $0. Autonomous content and full production pipeline
-generation remain unimplemented.
+
+Phases 0-13 are completed and validated; Phase 13 is conditionally approved for development completion. Meta integration passed the exact minimal native Python query and the existing provider request using the owner-verified long-lived User token. A bounded niche watchlist run reached four accounts in 12 requests, received 52 items, saved 24 new unique records and skipped 28 duplicates; all 24 new captions were classified unrelated. The local store has 98 unique records (45 possible, 51 unrelated, two tag-only); 16 possible/relevant records in the last 30 days remain concentrated in two creators. The latest run did not improve relevant creator diversity. The full native regression passed 275 tests; Ruff lint/format and privacy checks passed. No media or AI inference was used and additional expenditure was $0. Research quality and production authorization remain limited; Phase 14 is not started or authorized.
+
+The private reference collection contains 121 files (50 image files, one an exact duplicate, and 71 videos) representing 120 unique references (49 images and 71 videos), with 100% technical and semantic coverage, 1,418 observations and 184 creative relationships. Reported financial expenditure through Phase 3 was $0. Autonomous content and the full production pipeline remain unimplemented.
 
 - Phase 12 adds local, explainable and autonomous creative direction from saved Phase 10 candidates, relevant aggregate Knowledge Base guidance and locally available evaluation assets. The nine-sample gallery has distinct backgrounds and covers static photos, subtle photo motion and moving footage, adaptive multilingual typography, measured placement and contrast. The final aesthetic refinement restored more natural text sizing, placement, text flow and quiet background pairing while retaining the readability floor and sampled contrast checks. All nine actual 1080x1920 MP4s passed FFprobe and full decode; final sampled contrast ranged from 4.546:1 to 18.174:1. Full-resolution frames, 360x640 mobile views and before/after comparisons are in the private gallery. No AI calls, provider searches, downloads, dependencies or additional expenditure were used. Evaluation backgrounds are not production-cleared. See [Creative direction engine](docs/CREATIVE_DIRECTION_ENGINE.md).
+
+- Phase 13 is conditionally completed for development: bounded, read-only Meta Business Discovery, local caption heuristics, freshness windows, privacy controls and a private evidence report are implemented and live-validated. The latest bounded run reached four accounts; 24 new records were saved and all were classified unrelated. The 98-record store contains 45 possible, 51 unrelated and two tag-only items; 16 possible/relevant items in the last 30 days remain concentrated in two creators. This is not evidence of adequate relevance, creator diversity or multilingual coverage. SQLite uses secure-delete and compaction after expiry but remains application-unencrypted with command-triggered cleanup. Broader production access, unattended collection and applicable compliance determinations remain gated. Phase 14 is not started or authorized. Its opening priorities are creator diversity, multilingual coverage and relevance through Tavily evaluation/integration and watchlist refinement, subject to provider terms and data safeguards. See [research documentation](docs/AUTOMATIC_INTERNET_RESEARCH.md).
 
 ## Requirements
 
@@ -52,6 +50,14 @@ reel background --help
 reel background provider-status
 reel background discover --category nostalgia --concept "quiet autumn walk" --type mixed
 reel background gallery
+reel research --help
+reel research sources
+reel research watchlist list
+reel research watchlist seed
+reel research meta-run --max-creators 5 --per-creator 10 --refresh-verified
+reel research runs
+reel research report <run-id>
+reel research delete-local-data
 ```
 
 ## Verification
@@ -77,6 +83,8 @@ Documentation:
 - [Automated semantic reference analysis](docs/SEMANTIC_ANALYSIS.md)
 - [Creative Knowledge Base](docs/CREATIVE_KNOWLEDGE_BASE.md)
 - [Typography engine](docs/TYPOGRAPHY_ENGINE.md)
+- [Automatic internet research](docs/AUTOMATIC_INTERNET_RESEARCH.md)
+- [Research policy hosting draft](docs/RESEARCH_POLICY_HOSTING.md)
 
 ## Known limitations
 

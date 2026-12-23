@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>ReelStudio Research — Privacy Notice Draft</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.65 system-ui, sans-serif; color: #222; background: #f4f1e9; }
+    body { max-width: 800px; margin: 3rem auto; padding: 0 1.25rem 3rem; }
+    main { background: #fff; border: 1px solid #ded8cb; border-radius: 16px; padding: 2rem; }
+    h1, h2 { line-height: 1.2; } a { color: #1558a6; } .draft { padding: 1rem; background: #fff4d8; border-left: 4px solid #ad7710; }
+  </style>
+</head>
+<body>
+<main>
+  <p class="draft"><strong>Draft for owner review — not published, not in effect, and not evidence of YouTube API compliance.</strong></p>
+  <h1>ReelStudio research privacy notice</h1>
+  <p>Last drafted: 23 December 2026. This notice describes the current local research prototype and must be reviewed before any public use.</p>
+
+  <h2>Current operation</h2>
+  <p>ReelStudio is a local Windows application. Its current Phase 13 research command can request public Google Trends Trending Now RSS and the official YouTube Blog RSS. Providers receive ordinary HTTP request metadata such as the device's network address and user agent. The application stores normalized source titles, summaries, links, timestamps, query/run metadata and cache entries in a local SQLite database, and can write a local HTML review report.</p>
+  <p>The current implementation does not call YouTube Data API Services, does not send the configured YouTube API key, does not connect to an Instagram API, and does not transmit private reference files or reference text. The local key may be detected to show whether it is configured, but is not displayed, stored in research records, or sent in a request.</p>
+
+  <h2>Local storage and deletion</h2>
+  <p>Research records are stored in <code>data/research.sqlite3</code>. The default private report is written to <code>references/reports/internet-research/phase13-review/index.html</code>. Use <code>reel research delete-local-data</code> to delete the local research database and default report. Custom report exports must be deleted from their selected paths separately. This command does not delete source material hosted by a provider.</p>
+
+  <h2>External services</h2>
+  <p>Google Trends RSS and YouTube Blog RSS are independent services. Their own privacy notices and terms govern requests made to them. ReelStudio does not currently use YouTube API Services. If a future owner-reviewed version changes this, the purpose, data, processing, retention, deletion and applicable terms must be revised before access is enabled.</p>
+  <p>For reference, see the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>, <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>, and <a href="https://developers.google.com/youtube/terms/developer-policies">YouTube API Services Developer Policies</a>.</p>
+
+  <h2>Contact and changes</h2>
+  <p>A public contact address has not been supplied. This draft must not be published as a final user-facing privacy policy until the owner supplies and approves an appropriate contact method and reviews the complete notice.</p>
+</main>
+</body>
+</html>

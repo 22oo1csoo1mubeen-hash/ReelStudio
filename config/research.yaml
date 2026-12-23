@@ -1,0 +1,32 @@
+# User-invoked, free-source research guardrails. No scheduler is configured.
+timeout_seconds: 15
+max_queries_per_run: 6
+max_requests_per_run: 12
+max_results_per_query: 5
+minimum_request_interval_seconds: 1.0
+max_retry_wait_seconds: 10
+meta_max_requests_per_run: 12
+meta_media_fields:
+  - id
+  - caption
+  - timestamp
+  - permalink
+  - media_type
+  - media_product_type
+  - like_count
+  - comments_count
+  - view_count
+cache_seconds:
+  google_trends_rss: 3600
+  youtube_blog_rss: 3600
+default_categories:
+  - friendship
+  - humor
+  - love
+  - nostalgia
+  - pov
+  - shayari
+# YouTube Data API use is disabled for this workflow: current policy guidance conflicts
+# with the intended creative-category inference and cross-source research.
+youtube_api_privacy_policy_url: null
+youtube_api_terms_url: null

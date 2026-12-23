@@ -5,6 +5,8 @@ import platform
 import shutil
 import sqlite3
 import sys
+import webbrowser
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated
 
@@ -86,6 +88,9 @@ from reelstudio.rendering.video import (
 )
 from reelstudio.rendering.video_benchmark import run_video_benchmark
 from reelstudio.rendering.video_spec import VideoRenderSpec, VideoRenderSpecError
+from reelstudio.research.engine import ResearchEngine
+from reelstudio.research.reports import write_research_report
+from reelstudio.research.watchlist import CreatorWatchlist
 from reelstudio.typography.fonts import FontCatalog, FontLibraryError
 from reelstudio.typography.gallery import (
     run_benchmark,
@@ -133,6 +138,21 @@ background_app = typer.Typer(
 direction_app = typer.Typer(
     no_args_is_help=True, help="Plan and render locally directed Reels from saved content"
 )
+research_app = typer.Typer(
+    no_args_is_help=True, help="Collect and review permitted public creative research"
+)
+research_watchlist_app = typer.Typer(
+    no_args_is_help=True, help="Manage the private creator watchlist"
+)
+_RESEARCH_CATEGORY_OPTION = typer.Option(
+    [], "--category", help="Category; repeat for multiple categories."
+)
+_RESEARCH_LANGUAGE_OPTION = typer.Option(
+    ["English", "Hindi", "Hinglish"],
+    "--language",
+    help="Language; repeat for multiple languages.",
+)
+_RESEARCH_OUTPUT_OPTION = typer.Option(None, "--output")
 app.add_typer(reference_app, name="references")
 app.add_typer(knowledge_app, name="knowledge")
 app.add_typer(typography_app, name="typography")
@@ -144,6 +164,8 @@ app.add_typer(intelligence_app, name="intelligence")
 app.add_typer(content_app, name="content")
 app.add_typer(background_app, name="background")
 app.add_typer(direction_app, name="direction")
+app.add_typer(research_app, name="research")
+research_app.add_typer(research_watchlist_app, name="watchlist")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -299,12 +321,15 @@ def status() -> None:
     typer.echo("Project: ReelStudio")
     typer.echo(f"Version: {settings.project.version}")
     typer.echo(f"Current development phase: {settings.project.development_phase}")
-    typer.echo("Completed phases: Phases 0-10 (approved)")
+    typer.echo("Completed phases: Phases 0-12 (approved)")
     typer.echo("Phase 2 status: Reference collection and analysis completed and approved")
     typer.echo("Phase 3 status: Creative Knowledge Base completed and approved")
     typer.echo("Phase 4-8 status: Rendering stages completed and approved")
     typer.echo("Phase 9 status: AI intelligence layer completed and owner-approved")
     typer.echo("Phase 10 status: Multilingual content generation completed and owner-approved")
+    typer.echo("Phase 11 status: Background discovery completed and owner-approved")
+    typer.echo("Phase 12 status: Creative direction completed and owner-approved")
+    typer.echo("Phase 13 status: Internet research in progress; pending research-quality approval")
     typer.echo(f"Daily Reel count: {settings.generation.daily_reel_count}")
     typer.echo(
         f"Resolution: {settings.generation.resolution_width}x"
@@ -1859,3 +1884,138 @@ def direction_gallery() -> None:
         typer.echo(f"Could not create creative-direction gallery: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(str(index))
+
+
+@research_app.command("sources")
+def research_sources() -> None:
+    """List supported public sources and their evidence limits."""
+    root = find_project_root()
+    engine = ResearchEngine(root)
+    typer.echo(json.dumps(engine.sources(), ensure_ascii=False, indent=2))
+
+
+@research_watchlist_app.command("list")
+def research_watchlist_list() -> None:
+    """List local creator candidates and qualification status."""
+    values = CreatorWatchlist(find_project_root()).list()
+    typer.echo(json.dumps(values, ensure_ascii=False, indent=2))
+
+
+@research_watchlist_app.command("seed")
+def research_watchlist_seed() -> None:
+    """Add attributed public-editorial candidates for live qualification."""
+    added = CreatorWatchlist(find_project_root()).seed_candidates()
+    typer.echo(
+        json.dumps(
+            {"added_candidates": len(added), "candidates": added}, ensure_ascii=False, indent=2
+        )
+    )
+
+
+@research_app.command("meta-run")
+def research_meta_run(
+    max_creators: int = typer.Option(
+        6, min=1, max=10, help="Enabled candidates to check sequentially."
+    ),
+    per_creator: int = typer.Option(5, min=1, max=25, help="Recent media records per account."),
+    open_report: bool = typer.Option(
+        True, "--open/--no-open", help="Open the private report in the browser."
+    ),
+    refresh_verified: bool = typer.Option(
+        False, "--refresh-verified", help="Refresh accounts verified within the last 30 days."
+    ),
+) -> None:
+    """Run a bounded read-only Meta Business Discovery pilot."""
+    root = find_project_root()
+    try:
+        engine = ResearchEngine(root)
+        result = engine.run_meta(
+            max_creators=max_creators,
+            per_creator=per_creator,
+            refresh_verified=refresh_verified,
+        )
+        report = write_research_report(root, result.run_id)
+    except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
+        typer.echo(f"Meta research run failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(asdict(result), ensure_ascii=False, indent=2))
+    typer.echo(f"Private review: {report}")
+    if open_report:
+        webbrowser.open(report.as_uri())
+    if result.status == "failed":
+        raise typer.Exit(code=1)
+
+
+@research_app.command("run")
+def research_run(
+    category: list[str] = _RESEARCH_CATEGORY_OPTION,
+    language: list[str] = _RESEARCH_LANGUAGE_OPTION,
+    region: str = typer.Option("IN", "--region"),
+    window: str = typer.Option("7d", "--window"),
+    youtube_api: bool = typer.Option(
+        False,
+        "--youtube-api",
+        help="Blocked: policy guidance prohibits this workflow's derived classifications.",
+    ),
+) -> None:
+    """Run bounded sequential public research and write a private review page."""
+    root = find_project_root()
+    try:
+        engine = ResearchEngine(root)
+        result = engine.run(
+            categories=tuple(category),
+            languages=tuple(language),
+            region=region,
+            window=window,
+            include_youtube_api=youtube_api,
+        )
+        report = write_research_report(root, result.run_id)
+    except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
+        typer.echo(f"Research run failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(asdict(result), ensure_ascii=False, indent=2))
+    typer.echo(f"Private review: {report}")
+    if result.status == "failed":
+        raise typer.Exit(code=1)
+
+
+@research_app.command("runs")
+def research_runs(limit: int = typer.Option(20, min=1, max=100)) -> None:
+    """List saved local research runs."""
+    typer.echo(
+        json.dumps(
+            ResearchEngine(find_project_root()).list_runs(limit), ensure_ascii=False, indent=2
+        )
+    )
+
+
+@research_app.command("report")
+def research_report(run_id: str, output: Path | None = _RESEARCH_OUTPUT_OPTION) -> None:
+    """Regenerate the private HTML report for a saved run."""
+    try:
+        destination = write_research_report(find_project_root(), run_id, output)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        typer.echo(f"Could not write research report: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(str(destination))
+
+
+@research_app.command("delete-local-data")
+def research_delete_local_data(
+    yes: bool = typer.Option(
+        False, "--yes", help="Confirm deletion without an interactive prompt."
+    ),
+) -> None:
+    """Delete the local research database and the standard private review report."""
+    root = find_project_root()
+    if not yes and not typer.confirm("Delete all research data and the default Phase 13 report?"):
+        raise typer.Abort()
+    engine = ResearchEngine(root)
+    engine.store.delete_all()
+    (root / "data" / "creator_watchlist.json").unlink(missing_ok=True)
+    default_report = (
+        root / "references" / "reports" / "internet-research" / "phase13-review" / "index.html"
+    )
+    default_report.unlink(missing_ok=True)
+    typer.echo("Local research database and default Phase 13 report deleted.")
+    typer.echo("Custom report exports must be deleted from their chosen output paths separately.")

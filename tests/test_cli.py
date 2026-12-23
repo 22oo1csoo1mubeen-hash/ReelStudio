@@ -41,8 +41,8 @@ def test_status(project_root: Path, monkeypatch) -> None:
 
     assert result.exit_code == 0
     assert "Project: ReelStudio" in result.output
-    assert "Current development phase: 10" in result.output
-    assert "Completed phases: Phases 0-10 (approved)" in result.output
+    assert "Current development phase: 13" in result.output
+    assert "Completed phases: Phases 0-12 (approved)" in result.output
     assert (
         "Phase 2 status: Reference collection and analysis completed and approved" in result.output
     )
@@ -53,6 +53,9 @@ def test_status(project_root: Path, monkeypatch) -> None:
         "Phase 10 status: Multilingual content generation completed and owner-approved"
         in result.output
     )
+    assert "Phase 11 status: Background discovery completed and owner-approved" in result.output
+    assert "Phase 12 status: Creative direction completed and owner-approved" in result.output
+    assert "Phase 13 status: Internet research in progress" in result.output
     assert "Daily Reel count: 2" in result.output
     assert "Resolution: 1080x1920" in result.output
     assert str(project_root / "output") in result.output

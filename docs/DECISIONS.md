@@ -308,3 +308,105 @@
 - Rationale: Existing local content, background and rendering functions are sufficient for a focused direction layer without transmitting private information, searching providers, adding dependencies or duplicating rendering behavior. Evidence and uncertainty remain inspectable.
 - Evidence: Nine 1080x1920 multilingual MP4s use nine distinct autonomous local asset/mode choices and all pass FFprobe/full decode; final sampled contrast ranges from 4.546:1 to 18.174:1. The private gallery includes 360x640 previews, full-resolution encoded midpoints and before/after pairs. The full test and code-quality results are recorded in `docs/PROGRESS.md`.
 - Limits: Provider tags and content metadata are weak indicators, not semantic vision. Query phrases cannot establish a match. Background negative space and scene meaning are not automatically detected. Gallery backgrounds are evaluation-only. The final revised gallery is not represented as personally reviewed by the owner.
+
+## ADR-029: Keep Phase 13 evidence provider-specific and gate YouTube API requests
+
+- Status: Provisional implementation decision; superseded for phase approval by ADR-036, which accepts development completion while retaining research-quality limitations.
+- Decision: Use Google Trends Trending Now RSS for search-interest evidence and the official YouTube Blog
+  RSS for editorial evidence. Store short normalized metadata and provenance, never raw feed payloads or
+  audiovisual content. Keep the optional YouTube Data API adapter behind an explicit CLI flag and require
+  valid public client privacy-policy and terms URLs before making a request. Keep private reference text,
+  IDs, media and evidence local. Treat source text as untrusted data.
+- Rationale: The Google Trends API is still limited alpha, Meta Content Library requires controlled
+  research access, and RSS permits a no-key live path. YouTube Data API policies require accessible
+  privacy disclosures and user agreement, and non-authorized API data needs refresh or deletion within
+  30 calendar days. A local API key alone does not satisfy those conditions.
+- Evidence: The initial native Windows RSS run received 10 Google Trends and 20 YouTube Blog entries.
+  After rejecting a broad exam-news false positive, the final 30-day run retained two possible YouTube
+  Blog metadata items and no Google Trends niche match. Two HTTP requests were made for that run. This
+  does not meet the requested 15–25 relevant-item target.
+- Limits: Provider-wide RSS is not query-specific; headlines and summaries do not establish audiovisual
+  content or broad audience behavior. Search-interest buckets and YouTube metrics are not Instagram
+  engagement. Public privacy/terms URL configuration and reliable expiry cleanup remain unresolved, so
+  no YouTube Data API request was made. Phase 14 scoring and trend memory are out of scope.
+- References: [Google Trends RSS export](https://support.google.com/trends/answer/3076011?hl=en-uk),
+  [Google Trends API alpha](https://developers.google.com/search/apis/trends),
+  [YouTube API Developer Policies](https://developers.google.com/youtube/terms/developer-policies),
+  [YouTube Terms of Service](https://www.youtube.com/t/terms),
+  [Meta Content Library](https://developers.facebook.com/documentation/meta-content-library).
+
+## ADR-030: Disable YouTube API data for Phase 13 creative inference
+
+- Status: Accepted implementation safeguard; final phase disposition is recorded in ADR-036.
+- Decision: Do not call YouTube Data API Services for the current creative-research use. The adapter
+  fails before credential or network access, the engine reports the use as disallowed, and local
+  storage rejects YouTube API evidence. Privacy/terms pages and a 30-day purge mechanism cannot
+  override the prohibited data use. Do not create an acceptance record or claim the owner accepted
+  YouTube terms.
+- Rationale: The official policy compliance guide prohibits inferring a video's category/type from
+  API Data and prohibits merging API Data with other data; the policy document also prohibits using
+  API Data to create new/derived data or metrics except where explicit audit/approval applies. The
+  current Phase 13 plan depends on classifying search results and combining sources for creative
+  conclusions, which is incompatible. The YouTube Researcher Program is limited to qualified
+  academics at accredited higher-education institutions intending to publish research; eligibility
+  has not been established.
+- Data handling: No API data was fetched or stored. The local key is configured but not used. The
+  general research deletion command clears database records/cache and the default private report;
+  report retrieval excludes expired evidence. RSS evidence remains provider-specific.
+- Policy hosting: `site/research-policy/` contains unpublished draft pages and a manual-only workflow.
+  Publishing them requires a later explicit owner approval and does not enable YouTube API calls.
+- References: [Developer Policies](https://developers.google.com/youtube/terms/developer-policies),
+  [policy compliance guide](https://developers.google.com/youtube/terms/developer-policies-guide),
+  [YouTube Researcher Program](https://www.research.youtube/policies/),
+  [Meta Content Library](https://developers.facebook.com/documentation/meta-content-library).
+
+
+## ADR-031: Use read-only Meta Business Discovery for selected Instagram creators
+
+- Status: Implemented and live-pilot validated; Phase 13 disposition is recorded in ADR-036.
+- Decision: Query only Business Discovery public metadata for a curated local list of professional accounts. Keep requests sequential and capped at 12 per run, persist pages immediately, use in-run cursors, skip known media IDs, and never fetch media URLs/objects. Label captions locally and mark tag-only hits as `query_match_only`.
+- Evidence: On 2026-12-23, run `d80a850f-f847-477f-84ec-a17da29b31d2` received 65 records, saved 44 new unique records, skipped 21, found 34 possible caption matches, and reached four of five attempted accounts. The current 74-record active set has 47 possible, 25 unrelated and two tag-only records. The latest run reached the 12-request ceiling; one candidate returned an invalid-user-id error.
+- Data handling: No media, AI or private reference content was sent. Captions, metrics, handles, IDs and derived labels are treated as Meta Platform Data and purged locally after 30 days on the next command; custom HTML exports need manual removal. SQLite is not encrypted at the application layer. Exact Data Protection Assessment applicability, production access and token expiry remain unknown.
+- Limits: Language/category classifications are caption-only heuristics. Hindi dominates; English-like text is not verified English and one Hinglish label is marker-based. The pilot does not prove visuals, trends, long-term reliability or unattended readiness.
+- References: [Business Discovery](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/business-discovery), [endpoint permissions/pagination](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/business_discovery), [token debugging](https://developers.facebook.com/docs/facebook-login/guides/access-tokens/debugging), [Meta Platform Data FAQ](https://developers.facebook.com/docs/resp-plat-initiatives/individual-processes/data-protection-assessment/faq).
+
+
+## ADR-032: Keep Phase 13 freshness, relevance, and token gates evidence-based
+
+- Status: Implemented; the renewed-token live check passed. Final disposition is recorded in ADR-036.
+- Decision: Use published timestamps for cumulative 7/14/30-day windows. Keep older captions as historical inspiration and missing dates unknown. Show only substantive caption-matched possible/relevant records in the default recent view; retain unrelated and tag-only records in collapsed diagnostics. Do not infer visuals, on-screen typography, sentiment or trend strength from captions/metrics.
+- Watchlist: Add only publicly sourced candidates with recorded provenance. Business Discovery responses, not editorial descriptions, determine account access; current new candidates are unverified because Meta rejected the existing token.
+- Retention: Enable SQLite secure-delete and compact/truncate after expiry deletion. Preserve command-triggered 30-day cleanup and explicitly describe unencrypted DB/offline timing limits; do not claim legal compliance.
+- Evidence: Earlier pilot remains 74 records; refreshed classifier gives 45 possible, 27 unrelated and two tag-only. Current 30-day relevant count is 16 across two creators. One bounded native run returned token_expired_or_invalid after one request, with zero saved records. No additional live attempts follow until owner reauthorization.
+- Sources: Meta [App Review](https://developers.facebook.com/docs/resp-plat-initiatives/app-review/introduction/), [data handling FAQ](https://developers.facebook.com/docs/resp-plat-initiatives/individual-processes/data-handling-questions/faqs/), [DPA content/deletion](https://developers.facebook.com/docs/resp-plat-initiatives/individual-processes/data-protection-assessment/content), [token debugger](https://developers.facebook.com/docs/facebook-login/guides/access-tokens/debugging).
+
+
+## ADR-033: Treat the debugger-valid/API-rejected token as unresolved
+
+- Status: Resolved operationally by the owner-updated token; conditional development approval is recorded in ADR-036.
+- Evidence: The owner reports a valid User token, required permissions and ReelStudio Page authorization. Owner-provided expiry is 2027-02-21 14:42:51 UTC and data-access expiry 2027-03-23 16:32:12 UTC. After updating `.env.local`, minimal Python and provider calls succeeded. The bounded niche run reached four accounts and saved 24 new records, all caption-classified unrelated.
+- Resolution: The code-190 request started at 16:36:05 UTC; `.env.local` was written at 16:44:16 UTC. A metadata-only loader check found one token entry and no environment override/formatting issue. The new file value passed the minimal native Python query and the existing full-field provider request. The prior token is the supported root cause; the prior handler discarded the exact error subcode/message. No persistent provider or account/version configuration defect was found.
+- Renewal: No automatic refresh exists. The owner must use the official same-app Meta flow, inspect token type/permissions/expiry in the Access Token Debugger and manually update the ignored `.env.local`. Token invalidation may occur before the displayed expiry.
+- References: [Graph API Explorer](https://developers.facebook.com/tools/explorer/), [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/), [token debugging](https://developers.facebook.com/docs/facebook-login/guides/access-tokens/debugging), [long-lived token guidance](https://developers.facebook.com/documentation/facebook-login/guides/access-tokens/get-long-lived).
+
+
+## ADR-034: Preserve sanitized Meta Graph error detail and distinguish API success from relevance
+
+- Status: Implemented; conditional Phase 13 development approval is recorded in ADR-036.
+- Decision: Keep provider request errors sanitized and retain bounded Graph code, subcode, type and message after replacing token values and removing URLs/authorization values. Do not include request URLs or auth headers in messages. A regression test covers redaction.
+- Diagnosis: The earlier code-190 failure preceded the `.env.local` write by about eight minutes, supporting that a stale prior token was loaded. Local parsing, account ID and API version are correct. The updated token passed both the exact minimal Blue Bottle request and existing full-field provider request. The previous subcode was discarded; its exact message is unavailable. The current provider path is functional.
+- Latest niche evidence: Run `579c16ab-5c59-46aa-8150-d628d37eaf3d` made 12 requests, reached four accounts, received 52 records, saved 24 and skipped 28. All 24 new captions were locally classified unrelated; zero new relevant records were saved. Do not loosen the filter or count external account descriptions as creative evidence. Phase 13 remains technically ready but its relevance/diversity gate requires owner judgment.
+- Token lifecycle: owner-reported expiry 2027-02-21 14:42:51 UTC, data-access expiry 2027-03-23 16:32:12 UTC; no automatic refresh. Renew/re-authorize manually before expiration or earlier invalidation.
+
+## ADR-035: Treat the watchlist batch as API-valid but relevance-insufficient
+
+- Status: Implemented; owner-approved for conditional development completion under ADR-036.
+- Evidence: Run `579c16ab-5c59-46aa-8150-d628d37eaf3d` reached four accounts in 12 requests, received 52 items, saved 24 new unique items and skipped 28 duplicates. All new captions had zero configured substantive topic matches and were classified unrelated.
+- Decision: Keep the narrow classifier and accurately present the result; do not convert public account descriptions or hashtags into relevant creative evidence. The API is working, but the new batch does not demonstrate requested creator/content diversity.
+
+## ADR-036: Conditionally complete Phase 13 development while retaining research and production gates
+
+- Status: Accepted by the owner on 2026-12-23 for conditional development completion.
+- Evidence: The updated owner-verified long-lived token passed a minimal native Python HTTPS request matching Graph API Explorer and the existing full-field provider request. The prior code-190 request preceded the local token-file write by about eight minutes; stale prior token state is supported by chronology, but the original subcode/message was not retained. The latest bounded watchlist run used 12 requests, reached four accounts, received 52 items, saved 24 unique records, skipped 28 duplicates and found zero new relevant captions. The native regression passed 275 tests.
+- Decision: Mark Phase 13 development complete without claiming research-quality sufficiency or production readiness. Keep the narrow relevance filter. Current diversity/language coverage, metadata-only evidence and heuristic classification are limitations. Token renewal remains manual; production access, App Review/Advanced Access, exact DPA/Data Use Checkup obligations and unattended collection remain unresolved gates.
+- Phase 14 boundary: Not authorized. Its first planned priorities are watchlist/creator diversity, multilingual coverage and research relevance, including evaluation of Tavily under then-current terms, cost and privacy rules. Never send Meta Platform Data or private reference material to Tavily.

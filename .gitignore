@@ -5,6 +5,8 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .pytest-phase10-*/
+.pytest-phase13-*/
+.pytest-phase12-tmp/
 .pytest-tmp*/
 .phase4-*/
 .phase5-*/
@@ -44,6 +46,7 @@ output/
 *.sqlite3-journal
 *.sqlite3-wal
 *.sqlite3-shm
+data/creator_watchlist.json
 *.db-journal
 *.db-wal
 *.db-shm

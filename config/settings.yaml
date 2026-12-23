@@ -1,7 +1,7 @@
 project:
   name: ReelStudio
   version: 0.1.0
-  development_phase: 10
+  development_phase: 13
 
 generation:
   daily_reel_count: 2
