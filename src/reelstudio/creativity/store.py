@@ -142,6 +142,21 @@ class ContentStore:
                 for row in db.execute(query, params)
             ]
 
+    def get_candidate(self, candidate_id: str) -> dict[str, Any] | None:
+        """Retrieve one saved candidate by its stable ID for later local workflows."""
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT candidate_json,status,rejection_json FROM content_candidates "
+                "WHERE candidate_id=?",
+                (candidate_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        value = json.loads(row["candidate_json"])
+        value["record_status"] = row["status"]
+        value["rejection_reasons"] = json.loads(row["rejection_json"])
+        return value
+
     def revalidate_hinglish_language(self) -> dict[str, Any]:
         """Persist rejection of Latin-only Hinglish records with no Hindi lexical marker."""
         from reelstudio.creativity.integrity import has_roman_hindi_marker

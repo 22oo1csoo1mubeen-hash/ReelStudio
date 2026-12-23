@@ -1,0 +1,11 @@
+provider: pixabay
+search_cache_hours: 24
+minimum_request_interval_seconds: 1.0
+per_query_limit: 12
+download:
+  photo_max_mb: 25
+  video_max_mb: 45
+  library_max_mb: 600
+  max_video_seconds: 120
+  minimum_portrait_width: 1080
+  minimum_portrait_height: 1920

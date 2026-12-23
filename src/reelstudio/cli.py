@@ -32,6 +32,16 @@ from reelstudio.knowledge.base import (
     validate_knowledge,
     validate_source_corpus,
 )
+from reelstudio.media.background_download import BackgroundProviderError, download_candidate
+from reelstudio.media.background_gallery import write_background_gallery
+from reelstudio.media.background_library import BackgroundLibrary
+from reelstudio.media.background_models import (
+    BackgroundBrief,
+    BackgroundSearch,
+)
+from reelstudio.media.background_queries import build_search_queries
+from reelstudio.media.background_service import BackgroundDiscovery
+from reelstudio.media.background_settings import load_background_settings
 from reelstudio.paths import ensure_project_directories, find_project_root
 from reelstudio.references.analysis import ReferenceAnalysisError, analyze_references
 from reelstudio.references.annotations import AnnotationValidationError, annotate_reference
@@ -115,6 +125,9 @@ intelligence_app = typer.Typer(
 content_app = typer.Typer(
     no_args_is_help=True, help="Generate and review original multilingual content"
 )
+background_app = typer.Typer(
+    no_args_is_help=True, help="Discover and review licensed background media"
+)
 app.add_typer(reference_app, name="references")
 app.add_typer(knowledge_app, name="knowledge")
 app.add_typer(typography_app, name="typography")
@@ -124,6 +137,7 @@ app.add_typer(compose_app, name="compose")
 app.add_typer(render_app, name="render")
 app.add_typer(intelligence_app, name="intelligence")
 app.add_typer(content_app, name="content")
+app.add_typer(background_app, name="background")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -632,6 +646,299 @@ def content_validate() -> None:
     typer.echo(f"Private evaluation report: {report}")
     typer.echo(f"Private reference writing audit: {writing_audit}")
     typer.echo(f"Private review gallery: {gallery}")
+
+
+@background_app.command("provider-status")
+def background_provider_status() -> None:
+    """Report configured background providers without displaying credentials."""
+    root = find_project_root()
+    client = BackgroundDiscovery(root)
+    for provider in client.providers:
+        typer.echo(f"{provider.name}: {'configured' if provider.available() else 'not configured'}")
+
+
+@background_app.command("search")
+def background_search(
+    text: str = typer.Option(..., "--text", help="Short visual concept or provider search query."),
+    media_type: str = typer.Option("photo", "--type", help="photo or video"),
+    provider: str = typer.Option("pixabay", "--provider", help="Configured provider or local"),
+    page: int = typer.Option(1, "--page", min=1, max=50),
+    per_page: int = typer.Option(12, "--per-page", min=3, max=50),
+) -> None:
+    """Search one provider page or the private local background library."""
+    root = find_project_root()
+    if provider == "local":
+        items = BackgroundDiscovery(root).local_search(text)
+        typer.echo(json.dumps([item.to_dict() for item in items], ensure_ascii=False, indent=2))
+        return
+    try:
+        request = BackgroundSearch(query=text, media_kind=media_type, page=page, per_page=per_page)  # type: ignore[arg-type]
+        result = BackgroundDiscovery(root).search(request, provider_name=provider)
+    except (OSError, RuntimeError, ValueError) as exc:
+        typer.echo(f"Background search failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        f"Provider: {result.provider}; candidates: {len(result.candidates)}; "
+        f"provider total: {result.total_results}; page: {result.page}; cached: {result.cached}"
+    )
+    if result.rate_limit:
+        typer.echo("Rate limits: " + json.dumps(result.rate_limit, sort_keys=True))
+    for item in result.candidates:
+        typer.echo(
+            f"{item.asset_id} {item.media_kind} {item.width}x{item.height} "
+            f"{item.license_name} {item.title!r} "
+            f"{item.creator!r} {item.listing_url}"
+        )
+
+
+@background_app.command("discover")
+def background_discover(
+    content_id: str = typer.Option(
+        "", "--content-id", help="Use a saved Phase 10 candidate locally."
+    ),
+    text: str = typer.Option("", "--text", help="Optional original text; it is not sent verbatim."),
+    category: str = typer.Option("", "--category"),
+    tone: str = typer.Option("", "--tone"),
+    concept: str = typer.Option("", "--concept", help="Short visual interpretation, not a quote."),
+    subject: str = typer.Option("", "--subject", help="Optional concrete visual subject."),
+    essential_subject: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--require-subject",
+            help="Required provider title/tag phrase; repeat for accepted alternatives.",
+        ),
+    ] = None,
+    aesthetic_preference: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--aesthetic",
+            help="Optional soft preference such as warm light or candid; repeatable.",
+        ),
+    ] = None,
+    media_type: str = typer.Option("mixed", "--type", help="photo, video, or mixed"),
+    provider_name: str | None = typer.Option(
+        None, "--provider", help="pixabay or openverse (Openverse is photos only)."
+    ),
+    query_count: int = typer.Option(4, "--query-count", min=1, max=4),
+    per_query: int | None = typer.Option(None, "--per-query", min=3, max=30),
+    download_top: int = typer.Option(0, "--download-top", min=0, max=18),
+) -> None:
+    """Expand a creative brief locally, search sequentially, and optionally download top crops."""
+    root = find_project_root()
+    try:
+        if content_id:
+            content = ContentStore(root).get_candidate(content_id)
+            if content is None:
+                raise ValueError(f"Unknown Phase 10 candidate ID: {content_id}")
+            if content.get("record_status") == "rejected":
+                raise ValueError("A rejected Phase 10 candidate cannot be used for discovery.")
+            text = str(content.get("display_text", ""))
+            category = str(content.get("primary_category", category))
+            tone = str(content.get("emotional_tone", tone))
+            concept = str(content.get("creative_intent", concept))
+        brief = BackgroundBrief(
+            category=category,
+            emotional_tone=tone,
+            concept=concept,
+            subject=subject,
+            text=text,
+            media_kind=media_type,  # type: ignore[arg-type]
+            essential_subjects=tuple(essential_subject or ()),
+            aesthetic_preferences=tuple(aesthetic_preference or ()),
+        )
+        queries = build_search_queries(brief, limit=query_count)
+        discovery = BackgroundDiscovery(root)
+        settings = load_background_settings(root)
+        effective_per_query = per_query or settings.per_query_limit
+        items = discovery.discover(
+            brief,
+            queries=queries,
+            per_query=effective_per_query,
+            provider_name=provider_name,
+        )
+    except (OSError, RuntimeError, ValueError) as exc:
+        typer.echo(f"Background discovery failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo("Local concepts: " + json.dumps(queries, ensure_ascii=False))
+    typer.echo(f"Unique candidates: {len(items)}")
+    for failure in discovery.last_failures:
+        typer.echo(
+            f"Search failure ({failure['media_kind']} / {failure['query']}): {failure['error']}",
+            err=True,
+        )
+    for item in items:
+        typer.echo(
+            f"{item.asset_id} {item.media_kind} {item.width}x{item.height} "
+            f"score={item.suitability_score:.3f} {item.listing_url}"
+        )
+    if download_top:
+        selected = [
+            item
+            for item in items
+            if item.suitability_score >= 0.3
+            and int(item.technical.get("expected_portrait_crop_width", 0))
+            >= settings.minimum_portrait_width
+            and int(item.technical.get("expected_portrait_crop_height", 0))
+            >= settings.minimum_portrait_height
+        ][:download_top]
+        library = BackgroundLibrary(root)
+        selected_ids = {item.asset_id for item in selected}
+        for item in items:
+            crop_width = int(item.technical.get("expected_portrait_crop_width", 0))
+            crop_height = int(item.technical.get("expected_portrait_crop_height", 0))
+            if (
+                item.suitability_score >= 0.3
+                and (
+                    crop_width < settings.minimum_portrait_width
+                    or crop_height < settings.minimum_portrait_height
+                )
+                and item.asset_id not in selected_ids
+            ):
+                library.record_rejection(
+                    item.asset_id,
+                    item.query,
+                    "Rejected before download: effective 9:16 crop "
+                    f"{crop_width}x{crop_height} is below "
+                    f"{settings.minimum_portrait_width}x{settings.minimum_portrait_height}.",
+                )
+        for candidate in selected:
+            try:
+                saved = download_candidate(root, candidate, library=library)
+                typer.echo(f"Downloaded and validated {saved.asset_id}: {saved.file_path}")
+            except BackgroundProviderError as exc:
+                typer.echo(f"Provider download failure for {candidate.asset_id}: {exc}", err=True)
+                if exc.status == 429:
+                    break
+            except (OSError, RuntimeError, ValueError) as exc:
+                library.record_rejection(candidate.asset_id, candidate.query, str(exc))
+                typer.echo(f"Rejected {candidate.asset_id}: {exc}", err=True)
+    typer.echo("Rate-limit responses are recorded per search and are not blindly retried.")
+
+
+@background_app.command("download")
+def background_download(asset_id: str = typer.Argument(...)) -> None:
+    """Download and technically validate one previously discovered candidate."""
+    root = find_project_root()
+    library = BackgroundLibrary(root)
+    candidate = library.get(asset_id)
+    if candidate is None:
+        typer.echo(f"Unknown background candidate: {asset_id}", err=True)
+        raise typer.Exit(code=2)
+    try:
+        result = download_candidate(root, candidate, library=library)
+    except BackgroundProviderError as exc:
+        typer.echo(f"Download failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    except (OSError, RuntimeError, ValueError) as exc:
+        library.record_rejection(candidate.asset_id, candidate.query, str(exc))
+        typer.echo(f"Download failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+
+
+@background_app.command("list")
+def background_list(
+    media_type: str | None = typer.Option(None, "--type", help="Filter by photo or video."),
+) -> None:
+    """List privately stored local background candidate records."""
+    items = BackgroundLibrary(find_project_root()).list(media_kind=media_type)
+    typer.echo(json.dumps([item.to_dict() for item in items], ensure_ascii=False, indent=2))
+
+
+@background_app.command("review")
+def background_review(
+    asset_id: str = typer.Argument(...),
+    accept: bool = typer.Option(False, "--accept"),
+    reject: bool = typer.Option(False, "--reject"),
+) -> None:
+    """Record explicit human review; only accepted and technically valid assets become eligible."""
+    if accept == reject:
+        typer.echo("Choose exactly one of --accept or --reject.", err=True)
+        raise typer.Exit(code=2)
+    try:
+        candidate = BackgroundLibrary(find_project_root()).mark_review(
+            asset_id, "accepted" if accept else "rejected"
+        )
+    except (KeyError, OSError, ValueError) as exc:
+        typer.echo(f"Could not review background: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    if reject:
+        BackgroundLibrary(find_project_root()).record_rejection(
+            candidate.asset_id, candidate.query, "Rejected during owner visual review."
+        )
+    typer.echo(
+        f"{candidate.asset_id}: {candidate.review_status}; "
+        f"production_eligible={candidate.production_eligible}"
+    )
+
+
+@background_app.command("record-use")
+def background_record_use(
+    asset_id: str = typer.Argument(...),
+    reel_id: str = typer.Option(..., "--reel-id"),
+    evaluation: bool = typer.Option(False, "--evaluation"),
+) -> None:
+    """Record actual asset use after an evaluation or completed Reel."""
+    try:
+        BackgroundLibrary(find_project_root()).record_usage(
+            asset_id, reel_id, usage_type="evaluation" if evaluation else "final_reel"
+        )
+    except (KeyError, OSError, ValueError) as exc:
+        typer.echo(f"Could not record background use: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    label = "evaluation" if evaluation else "final Reel"
+    typer.echo(f"Recorded {asset_id} as {label} for {reel_id}.")
+
+
+@background_app.command("usage")
+def background_usage(asset_id: str | None = typer.Option(None, "--id")) -> None:
+    """List background assets explicitly recorded as used."""
+    result = BackgroundLibrary(find_project_root()).usage_history(asset_id)
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@background_app.command("gallery")
+def background_gallery(
+    open_browser: bool = typer.Option(True, "--open/--no-open"),
+    include_search_results: bool = typer.Option(
+        False, "--include-search-results", help="Include metadata-only search results."
+    ),
+    include: Annotated[
+        list[str] | None,
+        typer.Option("--include", help="Include only this downloaded candidate ID. Repeatable."),
+    ] = None,
+    exclude: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--exclude", help="Exclude a candidate ID from this review gallery. Repeatable."
+        ),
+    ] = None,
+) -> None:
+    """Generate and optionally open the private background discovery gallery."""
+    root = find_project_root()
+    library = BackgroundLibrary(root)
+    candidates = library.list()
+    if not include_search_results:
+        candidates = [item for item in candidates if item.file_path]
+    included = set(include or ())
+    if included:
+        candidates = [item for item in candidates if item.asset_id in included]
+    excluded = set(exclude or ())
+    candidates = [item for item in candidates if item.asset_id not in excluded]
+    path = write_background_gallery(
+        root,
+        candidates,
+        rejected=library.rejections(),
+        provider_events=library.provider_events(),
+    )
+    typer.echo(f"Private gallery: {path}")
+    if open_browser:
+        try:
+            import webbrowser
+
+            webbrowser.open(path.resolve().as_uri())
+        except OSError as exc:
+            typer.echo(f"Could not open browser automatically: {exc}", err=True)
 
 
 @typography_app.command("fonts")
