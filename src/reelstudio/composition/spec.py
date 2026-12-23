@@ -63,8 +63,13 @@ class CompositionSpec:
     font_family: str | None = None
     preferred_font_families: tuple[str, ...] = ()
     font_size: int | None = None
+    preferred_font_size: int | None = None
     minimum_font_size: int = 34
     maximum_font_size: int = 128
+    font_weight: int = 500
+    font_italic: bool = False
+    line_height: float | None = None
+    letter_spacing: float = 0.0
     alignment: str | None = None
     position: tuple[float, float] | None = None
     anchor: str | None = None
@@ -75,6 +80,7 @@ class CompositionSpec:
     allow_shadow: bool = True
     allow_scrim: bool = True
     scrim_opacity: float = 0.6
+    contrast_margin: float = 0.0
     diagnostics_dir: Path | None = None
     overwrite: bool = False
 
@@ -114,6 +120,7 @@ class CompositionSpec:
             "trim_start_seconds": self.trim_start_seconds,
             "playback_speed": self.playback_speed,
             "scrim_opacity": self.scrim_opacity,
+            "contrast_margin": self.contrast_margin,
         }
         if self.cover_time_seconds is not None:
             finite["cover_time_seconds"] = self.cover_time_seconds
@@ -182,10 +189,23 @@ class CompositionSpec:
             not isinstance(self.font_size, int) or not 12 <= self.font_size <= 400
         ):
             raise CompositionSpecError("Explicit font_size must be an integer from 12 through 400.")
+        if self.preferred_font_size is not None and (
+            not isinstance(self.preferred_font_size, int)
+            or not 12 <= self.preferred_font_size <= 400
+        ):
+            raise CompositionSpecError(
+                "preferred_font_size must be an integer from 12 through 400."
+            )
         if not 12 <= self.minimum_font_size <= self.maximum_font_size <= 400:
             raise CompositionSpecError(
                 "Font-size bounds must satisfy 12 <= minimum <= maximum <= 400."
             )
+        if not 100 <= self.font_weight <= 900:
+            raise CompositionSpecError("font_weight must be from 100 through 900.")
+        if self.line_height is not None and not 0.8 <= self.line_height <= 2.5:
+            raise CompositionSpecError("line_height must be from 0.8 through 2.5.")
+        if not math.isfinite(self.letter_spacing) or abs(self.letter_spacing) > 12:
+            raise CompositionSpecError("letter_spacing must be finite and within ±12 pixels.")
         if self.alignment is not None and self.alignment not in _ALIGNMENTS:
             raise CompositionSpecError(f"alignment must be one of {sorted(_ALIGNMENTS)}.")
         if self.anchor is not None and self.anchor not in _ANCHORS:
@@ -208,6 +228,8 @@ class CompositionSpec:
             raise CompositionSpecError("temporal_samples must be between 1 and 9.")
         if not 0 <= self.scrim_opacity <= 0.6:
             raise CompositionSpecError("scrim_opacity must be between 0 and 0.6.")
+        if not 0 <= self.contrast_margin <= 1:
+            raise CompositionSpecError("contrast_margin must be between 0 and 1.")
         if self.background_type == "video" and self.frame_rate not in {24, 25, 30, 50, 60}:
             raise CompositionSpecError("Video frame_rate must be one of 24, 25, 30, 50 or 60.")
 

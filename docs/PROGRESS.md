@@ -56,8 +56,48 @@ Phase 2B — Automated Semantic Reference Analysis (completed and approved)
 - Pexels was checked without displaying credentials: no existing `PEXELS_API_KEY` is configured. Official Pexels guidance currently says new key issuance is paused. The owner's Pixabay full API request remains pending; standard Pixabay photo results cannot meet the no-upscale crop gate. Pixabay's API documentation requests real human requests, cautions against many automated queries, requires 24-hour search caching and disallows systematic mass downloads. Discovery is user-invoked and sequential; full-resolution entitlement does not confer unattended-search permission. Openverse use follows its API terms and live rate headers without scraping or quota evasion. Pexels remains unintegrated until a valid key is available.
 - The owner approved the reduced private gallery of 10 videos and two high-resolution Openverse photos on 2026-12-23. It records source listings, creator/license metadata, actual dimensions, technical validation and warnings. Automated metadata filtering, sampled-frame inspection and owner visual approval are distinguished. See [Background discovery engine](BACKGROUND_DISCOVERY_ENGINE.md).
 - HTTP 429 responses from search and media download retain status and rate headers, parse `Retry-After` as seconds or an HTTP date, and persist provider cooldowns. Searches and batch downloads stop on 429 rather than retrying in a loop. Reports separate candidate rejections, rate-limit events and other provider failures while preserving diagnostics.
-- No AI calls, new dependencies or paid services were used. Reported additional expenditure: $0. Final native Windows regression passed 224 tests in 65.79 seconds, including FFmpeg/FFprobe integration and existing rendering/content-generation coverage. Ruff lint passed; Ruff format check reports 123 files already formatted; `git diff --check` passed. Git ignore checks confirm `.env.local`, the local SQLite database, downloaded backgrounds, private references and generated gallery/reports are excluded. Per-asset production eligibility still requires local acceptance and applicable license/third-party-rights review. Phase 11 is complete and owner-approved with the accepted reduced photo sample; Phase 12 is not authorized.
+- No AI calls, new dependencies or paid services were used. Reported additional expenditure: $0. Final native Windows regression passed 224 tests in 65.79 seconds, including FFmpeg/FFprobe integration and existing rendering/content-generation coverage. Ruff lint passed; Ruff format check reports 123 files already formatted; `git diff --check` passed. Git ignore checks confirm `.env.local`, the local SQLite database, downloaded backgrounds, private references and generated gallery/reports are excluded. Per-asset production eligibility still requires local acceptance and applicable license/third-party-rights review. Phase 11 is complete and owner-approved with the accepted reduced photo sample; Phase 12 is in final visual review.
 - Details and usage: [Background discovery engine](BACKGROUND_DISCOVERY_ENGINE.md).
+
+## Phase 12 completion and final aesthetic refinement
+
+- Added `reelstudio.direction` with typed briefs, saved-candidate validation, separate sanitized Knowledge Base
+  retrieval groups, metadata-led asset and mode choice, adaptive typography/playback, warning/provenance records,
+  explicit override support and a `CompositionSpec` adapter. CLI commands include `create`, `inspect`, `validate`,
+  `render` and `gallery`.
+- The private gallery at `references/reports/creative-direction/phase12-review/index.html` contains nine silent
+  1080x1920 MP4s, three each in English, Hindi and Hinglish, covering heartbreak, friendship, humor, nostalgia,
+  motivation, Shayari, romance and POV. All nine assets are distinct and selected without per-sample background,
+  mode, typography or layout overrides. All outputs passed FFprobe and full decode. Each has a 1080x1920 encoded
+  midpoint, a 360x640 mobile preview and previous-versus-refined comparisons. The owner authorized completion after this
+  final refinement; the revised gallery is not described as personally reviewed by the owner.
+- Source/provider tags and category compatibility lead asset selection. Search-query text is a weak tie-breaker only;
+  query-only dog/friend wording was rejected. Low or uncertain metadata matches are flagged. Automated filtering does
+  not detect scene meaning, faces, subjects or negative space.
+- Local retrieval covers content/emotion, language, aesthetic/composition, typography, background/motion and
+  sanitized visible-text writing structure. Only generalized labels with at least three unique-reference supports
+  are recorded. The brief contains no reference IDs, original wording, evidence or media. This evidence describes
+  patterns and does not establish effectiveness or audience preference.
+- Final aesthetic comparison identified over-restrictive safe zones, heavier text, unnecessary line breaks on ordinary
+  copy and a less preferred rainy-city sequence. The refined engine restores standard safe-area use, moderate weight,
+  renderer-measured phrase flow and autonomous selection of the earlier quiet rain-window footage. A 48px requested
+  minimum protects mobile legibility; a low-weight aesthetic cue may rank already subject-matched backgrounds but
+  cannot satisfy essential-subject matching. Static photos, animated photos and moving footage remain supported.
+- Phase 7/8 renderers choose auto alignment and foreground color, measure font fit and position, apply a small
+  contrast margin, and can use a localized feathered scrim when necessary. Candidate words remain unchanged; natural
+  word-boundary line breaks exist only in the rendering request. Safe-area and a lower-right UI exclusion are checked.
+  All nine final 10th-percentile sampled contrast values exceed the 4.5:1 target (range 4.546:1 to 18.174:1).
+- The static-photo motion check was calibrated after direct inspection of decoded output: low-amplitude H.264
+  reconstruction drift on an unchanged photo exceeded the old changed-pixel fraction, while mean frame difference
+  stayed below 1.0 and the frames looked unchanged. Validation now retains a mean-difference limit of 1.5 and a
+  changed-pixel limit of 12%; a synthetic test confirms visible change still fails.
+- Final native Windows regression: **242 passed in 65.54 seconds**, with installed FFmpeg/FFprobe on `PATH`. Ruff
+  lint passed; `ruff format --check .` reports **128 files already formatted**; `git diff --check` passed. Git-ignore
+  rules were verified for `.env.local`, all three SQLite databases, downloaded backgrounds and the generated Phase 12
+  gallery. The only tracked paths under `references/` are the public `README.md` and three `.gitkeep` placeholders;
+  no reference media, report, database, credential or downloaded asset is tracked.
+- No AI calls, provider searches, asset downloads, dependencies or paid services were used. Additional expenditure is
+  $0. Phase 12 is complete following the authorized refinement. Phase 13 has not started.
 
 ## Phase 2 completion record
 

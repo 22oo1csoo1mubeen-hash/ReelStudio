@@ -459,8 +459,9 @@ class CompositionEngine:
                         if spec.font_size is not None
                         else spec.maximum_font_size,
                         fit_mode="fixed" if spec.font_size is not None else "shrink",
-                        weight=500,
-                        line_height=line_height,
+                        weight=spec.font_weight,
+                        italic=spec.font_italic,
+                        line_height=spec.line_height or line_height,
                         align=align,
                         anchor=spec.anchor or position[1],
                         x=spec.position[0] if spec.position is not None else position[2],
@@ -468,6 +469,7 @@ class CompositionEngine:
                         width=0.82,
                         height=_block_height(spec, size),
                         color=color,
+                        letter_spacing=spec.letter_spacing,
                         shadow=spec.allow_shadow,
                     )
                     candidate_specs.append(
@@ -613,7 +615,12 @@ class CompositionEngine:
                     "#101010" if color.upper() not in {"#171615", "#000000"} else "#FFFFFF"
                 )
                 opacity, contrast = _adaptive_scrim_opacity(
-                    frames, rect, color, scrim_color, spec.scrim_opacity, threshold
+                    frames,
+                    rect,
+                    color,
+                    scrim_color,
+                    spec.scrim_opacity,
+                    threshold + spec.contrast_margin,
                 )
                 treatment = {
                     "scrim": True,
@@ -878,7 +885,9 @@ def _font_sizes(spec: CompositionSpec) -> list[int]:
     if spec.font_size is not None:
         return [spec.font_size]
     count = len((spec.text or "".join(span.text for span in spec.spans)).replace("\n", " ").strip())
-    base = 102 if count <= 18 else 90 if count <= 38 else 76 if count <= 70 else 64
+    base = spec.preferred_font_size or (
+        102 if count <= 18 else 90 if count <= 38 else 76 if count <= 70 else 64
+    )
     if spec.aesthetic == "minimal":
         base = round(base * 0.88)
     elif spec.aesthetic == "expressive":
@@ -889,7 +898,7 @@ def _font_sizes(spec: CompositionSpec) -> list[int]:
 
 
 def _preferred_size(spec: CompositionSpec) -> int:
-    return spec.font_size or _font_sizes(spec)[0]
+    return spec.font_size or spec.preferred_font_size or _font_sizes(spec)[0]
 
 
 def _alignment(position: str) -> str:
@@ -902,8 +911,8 @@ def _block_height(spec: CompositionSpec, size: int) -> float:
     content = spec.text or "".join(span.text for span in spec.spans)
     lines = content.count("\n") + 1
     chars = max((len(line) for line in content.splitlines() or [content]), default=1)
-    if chars > 36:
-        lines += math.ceil(chars / 36) - 1
+    if chars > 28:
+        lines += math.ceil(chars / 28) - 1
     return min(0.65, max(0.14, (lines * size * 1.24 + 30) / spec.height))
 
 

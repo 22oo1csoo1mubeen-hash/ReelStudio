@@ -6,7 +6,7 @@ Phase 1 was completed and approved before the remaining Phase 0 feasibility work
 approved. Phase 2A Reference Collection and Technical Analysis and corrective subphase 2B Automated Semantic Reference
 Analysis and Phase 3 Creative Knowledge Base are completed and approved. Phase 4 Premium Typography Engine was approved
 on 2026-12-16, Phase 5 Static Background Renderer on 2026-12-17, and Phase 6 Moving Background Renderer on 2026-12-18.
-Stage 1 Foundation and Stage 2 Premium Video Rendering are complete. Phases 0-11 are completed, validated and owner-approved; 12 of 25 phases are complete (48%). Phase 11 was completed and approved on 2026-12-23 after the owner accepted its reduced photo evaluation. Provider access and production-use limits remain documented; Phase 12 is not authorized. Phase 2B does not
+Stage 1 Foundation, Stage 2 Premium Video Rendering and Stage 3 Creative Intelligence are complete. Phases 0-12 are completed and validated; 13 of 25 phases are complete (52%). Phases 11 and 12 were completed on 2026-12-23. Phase 11's reduced evaluation was owner-approved. Phase 12 finalization was owner-authorized; the revised gallery is not represented as personally reviewed. Provider access and production-use limits remain documented. Phase 2B does not
 alter the seven-stage, 25-phase roadmap.
 
 ## Stage 1 — Project Foundation
@@ -143,9 +143,22 @@ alter the seven-stage, 25-phase roadmap.
 
 ### Phase 12: Creative direction engine
 - Objective: Coordinate category, mood and visual direction.
-- Deliverables: Creative direction pipeline.
+- Deliverables: Typed creative briefs, local content/KB/media resolution, background-mode selection,
+  typography and renderer integration, validation/override CLI, and a private playable review gallery.
 - Dependencies: Phases 3, 9–11.
-- Acceptance: Output diversity and premium aesthetics pass evaluation.
+- Status: Completed and technically validated after the owner authorized a final targeted aesthetic refinement. The final revised outputs are not represented as personally reviewed by the owner.
+- Evidence: Nine actual 1080x1920 silent MP4s from usable Phase 10 candidates cover English, Hindi and Hinglish,
+  eight themes and all three background modes. The gallery selects all nine assets without supplied mode, asset,
+  typography or layout overrides; all assets are distinct. FFprobe and full decode passed for all nine. Each has a
+  full-resolution encoded midpoint, 360x640 preview, and a previous-versus-refined comparison. Sampled 10th-percentile
+  contrast ranges from 4.546:1 to 18.174:1 in the final run. The final native regression, Ruff, privacy and diff checks are recorded
+  in `docs/PROGRESS.md`.
+- Limitations: Decisions use local heuristics over candidate metadata and provider tags. Search-query text is a weak
+  tie-breaker only and cannot establish scene suitability. They do not detect
+  subjects, faces, text-safe regions or semantic scene meaning. Evaluation assets are not production-cleared.
+  Reference-derived profiles are used only when a recurring match has at least three unique-reference supports;
+  unsupported requests are labeled as insufficient evidence.
+- Gate: Phase 12 is complete. Do not begin Phase 13 until separately authorized.
 
 ## Stage 4 — Trend Intelligence
 

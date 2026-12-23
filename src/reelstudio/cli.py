@@ -18,6 +18,8 @@ from reelstudio.creativity.knowledge import write_reference_writing_audit
 from reelstudio.creativity.models import ContentRequest
 from reelstudio.creativity.reports import write_evaluation_report, write_gallery_with_status
 from reelstudio.creativity.store import ContentStore
+from reelstudio.direction import CreativeDirectionEngine, run_phase12_gallery
+from reelstudio.direction.models import composition_request
 from reelstudio.intelligence.config import load_intelligence_client
 from reelstudio.intelligence.contracts import Capability, IntelligenceRequest
 from reelstudio.intelligence.evaluation import run_evaluation
@@ -128,6 +130,9 @@ content_app = typer.Typer(
 background_app = typer.Typer(
     no_args_is_help=True, help="Discover and review licensed background media"
 )
+direction_app = typer.Typer(
+    no_args_is_help=True, help="Plan and render locally directed Reels from saved content"
+)
 app.add_typer(reference_app, name="references")
 app.add_typer(knowledge_app, name="knowledge")
 app.add_typer(typography_app, name="typography")
@@ -138,6 +143,7 @@ app.add_typer(render_app, name="render")
 app.add_typer(intelligence_app, name="intelligence")
 app.add_typer(content_app, name="content")
 app.add_typer(background_app, name="background")
+app.add_typer(direction_app, name="direction")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -171,6 +177,7 @@ _STATIC_GALLERY_OUTPUT_OPTION = typer.Option(
 _STATIC_QUALITY_GALLERY_OUTPUT_OPTION = typer.Option(
     None, "--output", help="Private quality-refinement output directory."
 )
+_DIRECTION_OUTPUT_OPTION = typer.Option(..., "--output", help="Private JSON brief destination.")
 _STATIC_BENCHMARK_GALLERY_OPTION = typer.Option(
     ...,
     "--gallery",
@@ -1762,3 +1769,93 @@ def _directory_accessible(directory: Path) -> bool:
         return os.access(directory, os.W_OK)
     except OSError:
         return False
+
+
+@direction_app.command("create")
+def direction_create(
+    candidate_id: str,
+    output: Path = _DIRECTION_OUTPUT_OPTION,
+    mode: str | None = typer.Option(None, help="static_photo, animated_photo, or moving_footage"),
+    asset_id: str | None = typer.Option(None, help="Optional exact local asset ID."),
+    evaluation: bool = typer.Option(False, help="Allow private evaluation-only assets."),
+) -> None:
+    """Create an explainable local brief from an accepted saved Phase 10 candidate."""
+    try:
+        brief = CreativeDirectionEngine(find_project_root()).create_brief(
+            candidate_id, mode=mode, asset_id=asset_id, evaluation_mode=evaluation
+        )
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(brief.to_json(), encoding="utf-8")
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        typer.echo(f"Could not create creative brief: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(str(output.resolve()))
+
+
+@direction_app.command("render")
+def direction_render(brief_file: Path, output: Path) -> None:
+    """Render a saved brief using the Phase 5–7 renderer pipeline."""
+    try:
+        from reelstudio.direction.models import CreativeBrief
+
+        brief = CreativeBrief.from_json(brief_file.read_text(encoding="utf-8"))
+        request = composition_request(brief, output, overwrite=True)
+        with ReelRenderer(find_project_root()) as renderer:
+            result = renderer.render(request)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        typer.echo(f"Could not render directed Reel: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    if not result.get("valid", True):
+        raise typer.Exit(code=1)
+
+
+@direction_app.command("inspect")
+def direction_inspect(brief_file: Path) -> None:
+    """Print a validated creative brief and its recorded decision inputs."""
+    try:
+        from reelstudio.direction.models import CreativeBrief
+
+        brief = CreativeBrief.from_json(brief_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        typer.echo(f"Could not inspect creative brief: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(brief.to_json())
+
+
+@direction_app.command("validate")
+def direction_validate(brief_file: Path) -> None:
+    """Check brief structure, local source presence and production-use boundary."""
+    try:
+        from reelstudio.direction.models import CreativeBrief
+
+        brief = CreativeBrief.from_json(brief_file.read_text(encoding="utf-8"))
+        source = Path(brief.background.source_path)
+        result = {
+            "valid": source.is_file(),
+            "brief_id": brief.brief_id,
+            "asset_id": brief.background.asset_id,
+            "source_exists": source.is_file(),
+            "evaluation_only": brief.background.evaluation_only,
+            "production_eligible": brief.background.production_eligible,
+            "production_ready": (
+                brief.background.production_eligible and not brief.background.evaluation_only
+            ),
+        }
+    except (OSError, ValueError) as exc:
+        typer.echo(f"Could not validate creative brief: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    if not result["valid"]:
+        raise typer.Exit(code=1)
+
+
+@direction_app.command("gallery")
+def direction_gallery() -> None:
+    """Render the private nine-example Phase 12 visual review gallery."""
+    try:
+        index = run_phase12_gallery(find_project_root())
+    except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
+        typer.echo(f"Could not create creative-direction gallery: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(str(index))
