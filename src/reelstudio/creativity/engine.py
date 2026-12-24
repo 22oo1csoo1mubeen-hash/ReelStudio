@@ -60,6 +60,7 @@ class ContentGenerationEngine:
         created_at = now_utc()
         request_data = {
             "language": request.language,
+            "output_script": request.output_script,
             "category": request.category,
             "emotional_tone": request.emotional_tone,
             "format": request.format,
@@ -110,6 +111,7 @@ class ContentGenerationEngine:
         prompt = build_prompt(
             count=request.count,
             language=request.language,
+            output_script=request.output_script,
             category=request.category,
             emotional_tone=request.emotional_tone,
             format=request.format,
@@ -195,12 +197,7 @@ class ContentGenerationEngine:
                 if self.font_catalog is None:
                     warnings.append("local_glyph_check_unavailable")
                 else:
-                    family = (
-                        "Noto Sans Devanagari"
-                        if candidate.language in {"Hindi", "Hinglish"}
-                        else "Inter"
-                    )
-                    coverage = self.font_catalog.coverage(family, candidate.display_text)
+                    coverage = self.font_catalog.coverage("Inter", candidate.display_text)
                     if not coverage.get("supported", False):
                         reasons.append("missing_bundled_font_glyphs")
                 if similarity >= 0.78:
@@ -209,7 +206,14 @@ class ContentGenerationEngine:
                     warnings.append("possibly_similar_within_batch")
                 example_similarity = max(
                     (
-                        batch_similarity(candidate.display_text, str(example["text"]))
+                        batch_similarity(
+                            candidate.display_text,
+                            str(
+                                example.get("roman_text", example["text"])
+                                if candidate.language == "Hindi"
+                                else example["text"]
+                            ),
+                        )
                         for example in all_calibration_examples
                     ),
                     default=0,
@@ -354,6 +358,7 @@ class ContentGenerationEngine:
                     generated_at=now_utc(),
                     validation_status="pending",
                     run_id=run_id,
+                    presentation="Roman Hindi" if language == "Hindi" else language,
                 )
             )
         return result
@@ -706,9 +711,9 @@ def _offline_payload(request: ContentRequest, slots: tuple[dict[str, str], ...])
             "We split the last samosa and both pretended not to notice the smaller half.",
         ],
         "Hindi": [
-            "चाय ठंडी हो गई, पर बात अभी ख़त्म नहीं हुई थी।",
-            "कभी-कभी शुरुआत बस इतनी होती है—आज एक काम पूरा कर लिया।",
-            "घर की याद तब आई, जब दाल में नमक बिल्कुल वैसा ही था।",
+            "Chai thandi ho gayi, par baat abhi khatam nahi hui thi.",
+            "Kabhi kabhi shuruat bas itni hoti hai: aaj ek kaam poora kar liya.",
+            "Ghar ki yaad tab aati hai, jab dal mein namak bilkul waisa hi ho.",
         ],
         "Hinglish": [
             "Usne ‘reached?’ poocha; bas itna sa text kaafi tha.",

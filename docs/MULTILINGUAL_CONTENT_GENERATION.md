@@ -91,3 +91,12 @@ passed. Git privacy checks confirmed credentials, databases and private reports 
 dependencies were added. Reported additional expenditure is $0. The Phase 10 change is checkpointed
 in GitHub as recorded in `docs/PROGRESS.md`. Phase 11 has not started and requires explicit owner
 authorization.
+# Permanent production language/script contract (Phase 14, 2026-12-24)
+
+ReelStudio supports the content languages English, Hindi, and Hinglish. New production Reel text must use Latin-script letters only. Hindi-language text in Latin letters is represented as `language=Hindi`, `script=Latin`, `presentation=Roman Hindi`; Hinglish remains a separate language label and requires meaningful Hindi/English lexical mixing. The schema keeps language, script, and presentation separate rather than adding Roman Hindi as a fourth language.
+
+`ContentRequest.output_script` is fixed to Latin for production generation. Prompt v5 explains natural contemporary Roman Hindi and conversational Hinglish. Deterministic checks reject Devanagari, Arabic/Urdu, mixed-script, and other non-Latin alphabetic output. Creative-direction validation repeats the production boundary. Lower-level typography remains multilingual for source-faithful evaluation and historical compatibility; callers must use validated production creative-direction data.
+
+Hindi calibration examples have a `roman_text` variant selected only when generating Hindi. The approved original example text and all historical source/reference/evaluation records remain unchanged. Generalized Knowledge Base retrieval can match abstract language/category patterns across source scripts; it does not fabricate topic/language overlap when the evidence lacks a shared reference set.
+
+Language detection is a conservative lexical heuristic. It can miss spelling variants, code-switching nuance, short captions, and new vocabulary. A language label is not evidence of creative quality or a current trend. The owner-watchlist sample showed no verified English, Roman Hindi, or Hinglish account coverage.

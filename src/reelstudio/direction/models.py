@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -36,12 +37,20 @@ class ContentDirection:
     audience_context: str
     reading_time_seconds: int
     word_count: int
+    presentation: str = ""
 
     def __post_init__(self) -> None:
         if not self.candidate_id.strip() or not self.display_text.strip():
             raise DirectionError("Creative direction requires a saved candidate and exact text.")
         if self.language not in {"English", "Hindi", "Hinglish"}:
             raise DirectionError("Candidate language must be English, Hindi or Hinglish.")
+        if self.script.casefold() != "latin" or any(
+            character.isalpha() and "LATIN" not in unicodedata.name(character, "")
+            for character in self.display_text
+        ):
+            raise DirectionError("Production Reel text must use Latin-script letters only.")
+        if self.language == "Hindi" and self.presentation not in {"", "Roman Hindi"}:
+            raise DirectionError("Hindi production text must use the Roman Hindi convention.")
         if not 1 <= self.reading_time_seconds <= 60 or self.word_count < 1:
             raise DirectionError("Reading-time metadata is outside supported bounds.")
 

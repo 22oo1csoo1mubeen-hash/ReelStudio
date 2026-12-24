@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from reelstudio.creativity.integrity import classify_latin_language, detect_script
 from reelstudio.media.background_providers import load_local_api_key
 from reelstudio.research.models import PopularityMetric, SourceItem, utc_now
 from reelstudio.research.providers import USER_AGENT, ResearchProviderError
@@ -341,12 +342,16 @@ def reclassify_meta_item(item: SourceItem) -> SourceItem:
     else:
         relevance = "unrelated"
         basis = "No configured creative-theme term matched substantive Instagram caption text."
-    language = _caption_language(body) if substantive else None
+    detected_language, script, detected_presentation = _caption_profile(body)
+    language = detected_language if substantive else None
+    presentation = detected_presentation if language else None
     if language:
         observations = tuple(observations) + (f"Caption language heuristic: {language}.",)
     return replace(
         item,
         language=language,
+        script=script,
+        presentation=presentation,
         themes=tuple(categories),
         categories=tuple(categories),
         content_format=content_format or item.content_format,
@@ -364,20 +369,21 @@ def _instagram_permalink(value: Any) -> bool:
 
 
 def _caption_language(text: str) -> str | None:
+    """Compatibility wrapper for callers that need only the heuristic language."""
+    return _caption_profile(text)[0]
+
+
+def _caption_profile(text: str) -> tuple[str | None, str | None, str | None]:
     if not text.strip():
-        return None
-    has_devanagari = bool(re.search(r"[\u0900-\u097f]", text))
-    has_latin = bool(re.search(r"[a-z]", text, re.IGNORECASE))
-    if has_devanagari and has_latin:
-        return "Mixed Devanagari and Latin scripts; language is not verified"
-    if has_devanagari:
-        return "Hindi (Devanagari-script heuristic)"
-    words = set(re.findall(r"[a-z]+", text.casefold()))
-    if words & {"hai", "hain", "kya", "nahi", "nhi", "tum", "mera", "meri", "yaar", "abhi"}:
-        return "Hinglish (Roman-Hindi marker heuristic)"
-    if re.search(r"[a-z]", text, re.IGNORECASE):
-        return "English-like Latin script; language is not verified"
-    return None
+        return None, None, None
+    script = detect_script(text)
+    if script == "devanagari":
+        return "Hindi", "Devanagari", None
+    if script != "latin":
+        return None, script.title() if script != "other" else None, None
+    language = classify_latin_language(text)
+    presentation = "Roman Hindi" if language == "Hindi" else language
+    return language, "Latin", presentation
 
 
 def _iso_timestamp(value: Any) -> str | None:

@@ -272,7 +272,9 @@ def test_meta_normalizer_preserves_missing_metrics_and_classification_basis() ->
     assert item is not None
     assert item.source_type == "direct_instagram_evidence"
     assert item.content_format == "reel_confirmed_by_media_product_type"
-    assert item.language == "Hinglish (Roman-Hindi marker heuristic)"
+    assert item.language == "Hindi"
+    assert item.script == "Latin"
+    assert item.presentation == "Roman Hindi"
     assert [metric.name for metric in item.popularity_metrics] == ["like_count"]
     assert "on-screen text" in item.limitations[0]
     assert item.published_at == "2026-12-20T10:00:00Z"
@@ -319,7 +321,9 @@ def test_meta_caption_labels_require_substantive_text_and_support_hindi_terms() 
         ),
     )
     hindi_labeled = reclassify_meta_item(hindi)
-    assert hindi_labeled.language == "Hindi (Devanagari-script heuristic)"
+    assert hindi_labeled.language == "Hindi"
+    assert hindi_labeled.script == "Devanagari"
+    assert hindi_labeled.presentation is None
     assert "heartbreak" in hindi_labeled.categories
     assert hindi_labeled.relevance == "possible"
     english = SourceItem(
@@ -331,7 +335,8 @@ def test_meta_caption_labels_require_substantive_text_and_support_hindi_terms() 
         summary="A relatable friendship story about old college friends and growing apart.",
     )
     english_labeled = reclassify_meta_item(english)
-    assert english_labeled.language == "English-like Latin script; language is not verified"
+    assert english_labeled.language == "English"
+    assert english_labeled.script == "Latin"
 
 
 def test_meta_verified_refresh_paginates_past_existing_ids(
@@ -564,6 +569,127 @@ def test_watchlist_seed_has_provenance_and_local_file_is_reusable(tmp_path: Path
     assert len(watchlist.list()) == len(added)
 
 
+def test_reference_attribution_creates_unverified_local_candidate(tmp_path: Path) -> None:
+    watchlist = CreatorWatchlist(tmp_path)
+    reference_id = "ref_" + "a" * 64
+    assert watchlist.add_reference_attribution_candidate(
+        username="reference_credit",
+        reference_id=reference_id,
+        observed_language="English",
+    )
+    candidate = watchlist.list()[0]
+    assert candidate["identity_status"] == "visible_attribution_unverified_profile"
+    assert candidate["supporting_reference_ids"] == [reference_id]
+    assert candidate["qualification_status"] == "candidate_unverified"
+    assert candidate["creative_suitability_status"] == "insufficient_single_reference"
+    assert candidate["original_creator_status"] == "unknown"
+
+
+def test_owner_reviewed_reference_mappings_group_publishers_without_claiming_authorship(
+    tmp_path: Path,
+) -> None:
+    watchlist = CreatorWatchlist(tmp_path)
+    mappings = [
+        {
+            "reference_id": "ref_" + "c" * 64,
+            "shortcode": "AbCdEf12345",
+            "original_url": "https://www.instagram.com/reel/AbCdEf12345/",
+            "language": "English",
+            "category": "quote",
+            "publishing_username": "example.creator",
+        },
+        {
+            "reference_id": "ref_" + "d" * 64,
+            "shortcode": "XyZabc12345",
+            "original_url": "https://www.instagram.com/reel/XyZabc12345/",
+            "language": "English",
+            "category": "friendship",
+            "publishing_username": "example.creator",
+        },
+    ]
+
+    assert watchlist.import_reference_mappings(mappings) == 2
+    candidate = watchlist.list()[0]
+    assert candidate["identity_status"] == "owner_confirmed_publisher_for_reference"
+    assert candidate["supporting_reference_ids"] == ["ref_" + "c" * 64, "ref_" + "d" * 64]
+    assert candidate["creative_suitability_status"] == "historical_multiple_reference_support"
+    assert candidate["original_creator_status"] == "unknown"
+    assert candidate["recent_activity_status"] == "unknown"
+    assert candidate["qualification_status"] == "candidate_unverified"
+
+
+def test_owner_reviewed_reference_mappings_reject_noncanonical_url(tmp_path: Path) -> None:
+    watchlist = CreatorWatchlist(tmp_path)
+    with pytest.raises(ValueError, match="canonical Reel shortcode"):
+        watchlist.import_reference_mappings(
+            [
+                {
+                    "reference_id": "ref_" + "e" * 64,
+                    "shortcode": "AbCdEf12345",
+                    "original_url": "https://example.invalid/reel/AbCdEf12345/",
+                    "language": "English",
+                    "category": "quote",
+                    "publishing_username": "example.creator",
+                }
+            ]
+        )
+
+
+def test_owner_curated_watchlist_keeps_supplied_username_and_unverified_states(
+    tmp_path: Path,
+) -> None:
+    watchlist = CreatorWatchlist(tmp_path)
+    candidates = [
+        {
+            "username": "rohank.05__",
+            "language": "Hinglish",
+            "profile_url": "https://www.instagram.com/rohank.05__/reels/",
+        }
+    ]
+
+    assert watchlist.add_owner_curated_candidates(candidates) == 1
+    assert watchlist.add_owner_curated_candidates(candidates) == 0
+    candidate = watchlist.list()[0]
+    assert candidate["username"] == "rohank.05__"
+    assert candidate["provenance_kind"] == "owner_curated"
+    assert candidate["owner_intended_language"] == "Hinglish"
+    assert candidate["identity_status"] == "owner_curated_username_unverified"
+    assert candidate["qualification_status"] == "candidate_unverified"
+    assert candidate["original_creator_status"] == "unknown"
+    assert candidate["recent_activity_status"] == "unknown"
+
+
+def test_meta_run_can_check_one_exact_watchlist_username(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "research.yaml").write_text(
+        Path("config/research.yaml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    engine = ResearchEngine(tmp_path)
+    engine.watchlist.seed_candidates()
+    assert engine.watchlist.add_reference_attribution_candidate(
+        username="reference_credit", reference_id="ref_" + "b" * 64
+    )
+
+    class FakeMeta:
+        calls: list[str] = []
+
+        def configured(self) -> bool:
+            return True
+
+        def fetch_creator(self, username: str, *, limit: int, after: str | None = None):
+            self.calls.append(username)
+            return type("Page", (), {"items": (), "next_cursor": None, "request_count": 1})()
+
+    fake = FakeMeta()
+    engine.meta = fake  # type: ignore[assignment]
+    monkeypatch.setattr(engine, "_pace", lambda: None)
+    result = engine.run_meta(max_creators=1, per_creator=1, username="reference_credit")
+    assert fake.calls == ["reference_credit"]
+    assert result.providers["meta_business_discovery"]["request_count"] == 1
+
+
 def test_evidence_json_round_trip_keeps_unknown_fields() -> None:
     value = ResearchEvidence(
         evidence_id="e1",
@@ -622,8 +748,10 @@ def test_meta_caption_classifier_distinguishes_mixed_script_and_roman_hinglish()
         title="Instagram Reel by @sample_creator",
         summary="Aaj bhi tumhari yaad aati hai after a long day.",
     )
-    assert "Mixed Devanagari and Latin" in reclassify_meta_item(mixed).language
-    assert "Hinglish" in reclassify_meta_item(roman).language
+    mixed_result = reclassify_meta_item(mixed)
+    assert mixed_result.language is None
+    assert mixed_result.script == "Mixed"
+    assert reclassify_meta_item(roman).language == "Hinglish"
 
 
 def test_search_interest_refresh_removes_stale_broad_motivation_labels(tmp_path: Path) -> None:

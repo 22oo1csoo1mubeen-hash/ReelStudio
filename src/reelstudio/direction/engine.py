@@ -181,9 +181,7 @@ class CreativeDirectionEngine:
         elif language == "Hindi":
             target_size = round(target_size * 0.94)
         family = (
-            "Noto Serif Devanagari"
-            if language == "Hindi"
-            else "Inter"
+            "Inter"
             if category in {"friendship", "humor", "motivation", "pov"}
             else "Caveat"
             if category == "romance" and char_count <= 48
@@ -234,6 +232,7 @@ class CreativeDirectionEngine:
             audience_context=str(candidate.get("audience_hint", "Instagram Reels audience")),
             reading_time_seconds=reading,
             word_count=len(str(candidate["display_text"]).split()),
+            presentation=str(candidate.get("presentation", "")),
         )
         recorded_overrides = dict(overrides or {})
         if mode is not None:

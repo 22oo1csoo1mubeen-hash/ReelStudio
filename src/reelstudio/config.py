@@ -26,6 +26,7 @@ class GenerationSettings:
     languages: list[str]
     categories: list[str]
     background_types: list[str]
+    output_script: str = "Latin"
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,9 @@ def load_settings(project_root: Path) -> Settings:
         frame_rate = _int(generation, "frame_rate", minimum=1)
 
         languages = _string_list(generation, "languages")
+        output_script = generation.get("output_script", "Latin")
+        if output_script != "Latin":
+            raise ConfigurationError("generation.output_script must be Latin for Reel text")
         categories = _string_list(generation, "categories")
         background_types = _string_list(generation, "background_types")
 
@@ -116,6 +120,7 @@ def load_settings(project_root: Path) -> Settings:
                 aspect_ratio=_required_string(generation, "aspect_ratio"),
                 frame_rate=frame_rate,
                 languages=languages,
+                output_script=output_script,
                 categories=categories,
                 background_types=background_types,
             ),

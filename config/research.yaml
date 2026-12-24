@@ -5,6 +5,12 @@ max_requests_per_run: 12
 max_results_per_query: 5
 minimum_request_interval_seconds: 1.0
 max_retry_wait_seconds: 10
+tavily_daily_credit_cap: 10
+tavily_monthly_credit_cap: 300
+tavily_max_queries_per_run: 10
+tavily_max_results_per_query: 5
+tavily_cache_seconds: 86400
+tavily_result_ttl_days: 30
 meta_max_requests_per_run: 12
 meta_media_fields:
   - id

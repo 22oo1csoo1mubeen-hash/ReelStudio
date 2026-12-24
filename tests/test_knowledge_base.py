@@ -10,6 +10,7 @@ from reelstudio.knowledge.base import (
     inspect_profile,
     list_profiles,
     query_knowledge,
+    query_reference_term_support,
     validate_knowledge,
     write_knowledge_report,
 )
@@ -202,6 +203,48 @@ def test_profiles_retrieval_unknowns_and_private_report(tmp_path) -> None:
     assert "PRIVATE QUOTE MUST NOT LEAK" not in report
     assert "PRIVATE EVIDENCE MUST NOT LEAK" not in report
     assert "PRIVATE RELATION MUST NOT LEAK" not in report
+
+
+def test_reference_term_support_normalizes_language_but_does_not_infer_shayari(
+    tmp_path,
+) -> None:
+    _seed_semantics(tmp_path)
+    connection = connect_database(tmp_path)
+    try:
+        for row in connection.execute(
+            "SELECT reference_id,result_json FROM semantic_analyses"
+        ).fetchall():
+            payload = json.loads(row["result_json"])
+            payload["observations"].append(
+                {
+                    "dimension": "content",
+                    "attribute": "language",
+                    "value": "en",
+                    "confidence": "high",
+                    "evidence": [],
+                }
+            )
+            connection.execute(
+                "UPDATE semantic_analyses SET result_json=? WHERE reference_id=?",
+                (json.dumps(payload), row["reference_id"]),
+            )
+        connection.commit()
+    finally:
+        connection.close()
+    build_knowledge(tmp_path)
+
+    supported = query_reference_term_support(
+        tmp_path, {"category": "poetry", "language": "English"}
+    )
+    unsupported = query_reference_term_support(
+        tmp_path, {"category": "shayari", "language": "Hindi"}
+    )
+
+    assert supported["joint_reference_support"] == 3
+    assert supported["filters"]["language"]["unique_reference_support"] == 4
+    assert unsupported["filters"]["category"]["unique_reference_support"] == 0
+    assert unsupported["joint_reference_support"] == 0
+    assert "not current popularity" in supported["interpretation"]
 
 
 def test_atomic_failure_preserves_previous_snapshot(tmp_path) -> None:

@@ -1,7 +1,7 @@
 project:
   name: ReelStudio
   version: 0.1.0
-  development_phase: 13
+  development_phase: 14
 
 generation:
   daily_reel_count: 2
@@ -14,6 +14,7 @@ generation:
     - English
     - Hindi
     - Hinglish
+  output_script: Latin
   categories:
     - love
     - heartbreak

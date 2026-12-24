@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Literal
 
 Language = Literal["English", "Hindi", "Hinglish"]
+OutputScript = Literal["Latin"]
 
 
 class ContentValidationError(ValueError):
@@ -27,10 +28,13 @@ class ContentRequest:
     research_formats: tuple[str, ...] = ()
     research_topics: tuple[str, ...] = ()
     research_trend_notes: tuple[str, ...] = ()
+    output_script: OutputScript = "Latin"
 
     def __post_init__(self) -> None:
         if self.language not in {None, "English", "Hindi", "Hinglish"}:
             raise ContentValidationError("Language must be English, Hindi, Hinglish, or automatic.")
+        if self.output_script != "Latin":
+            raise ContentValidationError("Production Reel text must use Latin script.")
         if not 1 <= self.count <= 18:
             raise ContentValidationError("Candidate count must be between 1 and 18.")
         if self.minimum_words is not None and self.minimum_words < 1:
@@ -92,6 +96,7 @@ class ContentCandidate:
     validation_status: str
     warnings: tuple[str, ...] = ()
     run_id: str = ""
+    presentation: str = ""
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)

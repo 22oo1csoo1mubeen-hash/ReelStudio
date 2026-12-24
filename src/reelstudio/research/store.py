@@ -93,12 +93,32 @@ class ResearchStore:
                     provider TEXT PRIMARY KEY,
                     retry_after_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS research_quality_feedback (
+                    provider TEXT NOT NULL,
+                    purpose TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    language TEXT NOT NULL,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    result_count INTEGER NOT NULL DEFAULT 0,
+                    heuristic_candidate_count INTEGER NOT NULL DEFAULT 0,
+                    classifier_version TEXT NOT NULL DEFAULT 'legacy_v1',
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(provider,purpose,category,language)
+                );
                 CREATE INDEX IF NOT EXISTS research_evidence_expiry_idx
                     ON research_evidence(expires_at);
                 CREATE INDEX IF NOT EXISTS research_evidence_category_idx
                     ON research_evidence(source_type, provider, last_seen_at);
                 """
             )
+            feedback_columns = {
+                row["name"] for row in db.execute("PRAGMA table_info(research_quality_feedback)")
+            }
+            if "classifier_version" not in feedback_columns:
+                db.execute(
+                    "ALTER TABLE research_quality_feedback ADD COLUMN "
+                    "classifier_version TEXT NOT NULL DEFAULT 'legacy_v1'"
+                )
 
     def expire_provider_data(self, provider: str, now: str | None = None) -> int:
         """Delete expired provider evidence and cascaded metric observations."""
@@ -157,12 +177,16 @@ class ResearchStore:
                         relevance=evidence.relevance,
                         relevance_basis=evidence.relevance_basis,
                         limitations=evidence.limitations,
+                        script=evidence.script,
+                        presentation=evidence.presentation,
                     )
                 )
                 updated_evidence = ResearchEvidence(
                     **{
                         **evidence.__dict__,
                         "language": updated.language,
+                        "script": updated.script,
+                        "presentation": updated.presentation,
                         "content_format": updated.content_format,
                         "themes": updated.themes,
                         "categories": updated.categories,
@@ -308,6 +332,8 @@ class ResearchStore:
             limitations=item.limitations,
             expires_at=expires_at,
             query_text=item.query_text,
+            script=item.script,
+            presentation=item.presentation,
         )
         with self.connect() as db:
             existing = db.execute(
@@ -406,6 +432,62 @@ class ResearchStore:
                 (provider,),
             ).fetchone()
         return row["retry_after_at"] if row else None
+
+    def record_quality_feedback(
+        self,
+        *,
+        provider: str,
+        purpose: str,
+        category: str,
+        language: str,
+        result_count: int,
+        heuristic_candidate_count: int,
+        classifier_version: str = "v2",
+        updated_at: str | None = None,
+    ) -> None:
+        """Persist aggregate query quality, without storing new source content."""
+        if (
+            min(result_count, heuristic_candidate_count) < 0
+            or heuristic_candidate_count > result_count
+        ):
+            raise ValueError("Query-quality feedback counts are invalid.")
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO research_quality_feedback "
+                "(provider,purpose,category,language,attempts,result_count,"
+                "heuristic_candidate_count,classifier_version,updated_at) "
+                "VALUES(?,?,?,?,1,?,?,?,?) "
+                "ON CONFLICT(provider,purpose,category,language) DO UPDATE SET "
+                "attempts=CASE WHEN classifier_version=excluded.classifier_version "
+                "THEN attempts+1 ELSE 1 END,"
+                "result_count=CASE WHEN classifier_version=excluded.classifier_version "
+                "THEN result_count+excluded.result_count ELSE excluded.result_count END,"
+                "heuristic_candidate_count=CASE "
+                "WHEN classifier_version=excluded.classifier_version "
+                "THEN heuristic_candidate_count+excluded.heuristic_candidate_count "
+                "ELSE excluded.heuristic_candidate_count END,"
+                "classifier_version=excluded.classifier_version,updated_at=excluded.updated_at",
+                (
+                    provider,
+                    purpose,
+                    category,
+                    language,
+                    result_count,
+                    heuristic_candidate_count,
+                    classifier_version,
+                    updated_at or utc_now(),
+                ),
+            )
+
+    def quality_feedback(self, provider: str) -> list[dict[str, Any]]:
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT purpose,category,language,attempts,result_count,"
+                "heuristic_candidate_count,classifier_version,updated_at "
+                "FROM research_quality_feedback WHERE provider=?",
+                (provider,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def expire_youtube_data(self, now: str | None = None) -> int:
         current = now or utc_now()

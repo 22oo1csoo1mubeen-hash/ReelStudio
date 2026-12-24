@@ -447,6 +447,110 @@ def query_knowledge(
         connection.close()
 
 
+def query_reference_term_support(project_root: Path, filters: dict[str, str]) -> dict[str, Any]:
+    """Return term-level unique-reference support without implying profile co-occurrence.
+
+    Profiles are recurring joint patterns; the term table also contains valid, less
+    frequent observations. This query exposes those separately and calculates joint
+    support only by intersecting the local reference sets for all requested filters.
+    """
+    fields = {
+        "category": (("content", "primary_category"), ("content", "secondary_categories")),
+        "language": (("content", "language"),),
+        "emotion": (("emotion", "primary"), ("emotion", "secondary"), ("emotion", "mood")),
+        "background": (
+            ("background", "environment"),
+            ("background", "scene"),
+            ("background", "setting"),
+        ),
+        "typography": (("typography", "font_category"), ("typography", "alignment")),
+        "composition": (("composition", "text_placement"), ("composition", "negative_space")),
+        "motion": (("motion", "background_type"), ("motion", "pacing")),
+    }
+    aliases = {
+        "category": {
+            "humor": {"humor", "humour"},
+            "love": {"love", "romance", "romantic"},
+            "heartbreak": {"heartbreak", "heartbroken", "breakup", "separation"},
+            "friendship": {"friendship", "friends"},
+            "nostalgia": {"nostalgia", "nostalgic"},
+            "motivation": {"motivation", "motivational"},
+            "pov": {"pov", "point of view"},
+            "shayari": {"shayari"},
+        },
+        "language": {
+            "english": {"english", "en", "eng"},
+            "hindi": {"hindi", "hi"},
+            "hinglish": {"hinglish", "roman hindi", "hindi english"},
+        },
+    }
+
+    def tokens(value: str) -> tuple[str, ...]:
+        return tuple(re.findall(r"[a-z0-9]+", value.casefold()))
+
+    connection = connect_database(project_root)
+    try:
+        if not knowledge_status(connection)["built"]:
+            return {"status": "not_built", "filters": {}, "joint_reference_ids": []}
+        per_filter: dict[str, dict[str, Any]] = {}
+        reference_sets: list[set[str]] = []
+        for key, raw_value in filters.items():
+            value = raw_value.strip()
+            if not value or key not in fields:
+                continue
+            accepted = aliases.get(key, {}).get(value.casefold(), {value.casefold()})
+            accepted_tokens = {tokens(item) for item in accepted}
+            rows = connection.execute(
+                "SELECT dimension,attribute,canonical_value,support_reference_ids_json "
+                "FROM knowledge_terms"
+            ).fetchall()
+            matched_rows = []
+            reference_ids: set[str] = set()
+            for row in rows:
+                if (row["dimension"], row["attribute"]) not in fields[key]:
+                    continue
+                observed_tokens = tokens(row["canonical_value"])
+                if not any(
+                    candidate == observed_tokens or set(candidate).issubset(set(observed_tokens))
+                    for candidate in accepted_tokens
+                ):
+                    continue
+                ids = set(json.loads(row["support_reference_ids_json"]))
+                reference_ids.update(ids)
+                matched_rows.append(
+                    {
+                        "dimension": row["dimension"],
+                        "attribute": row["attribute"],
+                        "observed_term": row["canonical_value"],
+                        "unique_reference_support": len(ids),
+                    }
+                )
+            reference_sets.append(reference_ids)
+            per_filter[key] = {
+                "requested": value,
+                "unique_reference_support": len(reference_ids),
+                "matched_terms": sorted(
+                    matched_rows,
+                    key=lambda item: (-item["unique_reference_support"], item["observed_term"]),
+                ),
+                "supporting_reference_ids": sorted(reference_ids),
+            }
+        joint = set.intersection(*reference_sets) if reference_sets else set()
+        has_matches = any(item["matched_terms"] for item in per_filter.values())
+        return {
+            "status": "term_matches" if has_matches else "insufficient_evidence",
+            "filters": per_filter,
+            "joint_reference_support": len(joint),
+            "joint_reference_ids": sorted(joint),
+            "interpretation": (
+                "Term support is descriptive. Joint support counts only references matched "
+                "across every supplied filter; historical recurrence is not current popularity."
+            ),
+        }
+    finally:
+        connection.close()
+
+
 def write_knowledge_report(project_root: Path) -> Path:
     """Write the aggregate report locally. It contains no source quotations or media."""
     import html

@@ -3,7 +3,7 @@
 ## Status and gate
 
 Phase 12 is **completed and technically validated** after the owner authorized a final targeted aesthetic refinement.
-The final revised gallery is not represented as personally reviewed by the owner. Phase 13 is authorized and under implementation; Phase 14 remains unauthorized. No paid
+The final revised gallery is not represented as personally reviewed by the owner. Phase 13 was conditionally completed for development. Phase 14 is now authorized and in progress; no Phase 15 work is authorized. No paid
 services, provider requests, AI inference, asset downloads or new dependencies were used; reported additional
 expenditure is $0.
 
@@ -97,4 +97,5 @@ safe-area check only. None of these sources authorizes trend claims or automatic
 
 The final native Windows full-suite, Ruff lint/format, Git privacy and `git diff --check` results are recorded in
 `docs/PROGRESS.md`. The private gallery and every generated video/frame/report remain ignored. Phase 12 is complete;
-Phase 13 was subsequently authorized and is now under implementation. Do not begin Phase 14.
+At the historical Phase 12 checkpoint, Phase 13 was next. The owner later completed Phase 13 conditionally and has since separately authorized Phase 14; this document describes Phase 12 only.
+Production creative briefs require Latin-script text. The brief carries separate language, script and presentation metadata; Hindi uses the Roman Hindi presentation, and Hinglish remains a distinct mixed-language label. The low-level typography renderer retains historical multilingual support, while production brief validation rejects Devanagari and Urdu text.

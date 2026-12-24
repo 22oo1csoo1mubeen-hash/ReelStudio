@@ -83,6 +83,8 @@ class ResearchEvidence:
     limitations: tuple[str, ...] = ()
     expires_at: str | None = None
     query_text: str | None = None
+    script: str | None = None
+    presentation: str | None = None
 
     def __post_init__(self) -> None:
         if not all(
@@ -144,6 +146,8 @@ class SourceItem:
     relevance_basis: str = "Not established from available metadata."
     limitations: tuple[str, ...] = ()
     query_text: str | None = None
+    script: str | None = None
+    presentation: str | None = None
 
 
 @dataclass(frozen=True)

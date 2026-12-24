@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import time
 import uuid
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
-from reelstudio.media.background_providers import load_local_api_key
 from reelstudio.research.meta import DEFAULT_META_MEDIA_FIELDS, MetaBusinessDiscoveryProvider
 from reelstudio.research.models import (
     ResearchRunSummary,
@@ -29,6 +31,19 @@ from reelstudio.research.providers import (
 )
 from reelstudio.research.queries import build_queries
 from reelstudio.research.store import ResearchStore, add_days, add_seconds
+from reelstudio.research.trends import (
+    TavilyProvider,
+    TrendMemory,
+    build_evergreen_recommendations,
+    build_query_intents,
+    build_recommendations,
+    classify_trend_signals,
+    prioritize_query_intents,
+    reclassify_tavily_item,
+    reserve_tavily_credit,
+    settle_tavily_credit,
+    tavily_usage,
+)
 from reelstudio.research.watchlist import CreatorWatchlist
 
 _NORMALIZER_VERSION = "v2"
@@ -56,11 +71,17 @@ class ResearchEngine:
             media_fields=tuple(self.settings.get("meta_media_fields", DEFAULT_META_MEDIA_FIELDS)),
         )
         self.watchlist = CreatorWatchlist(self.root)
+        self.tavily = TavilyProvider(
+            self.root, timeout_seconds=float(self.settings["timeout_seconds"])
+        )
+        self.trend_memory = TrendMemory(self.store)
         self._last_request = 0.0
         self.store.expire_provider_data("meta_business_discovery")
         self.store.refresh_meta_caption_labels()
         self.store.expire_provider_data("google_trends_rss")
         self.store.refresh_search_interest_labels()
+        self.store.expire_provider_data("tavily_search")
+        self.store.expire_provider_data("youtube_blog_rss")
         default_report = (
             self.root
             / "references"
@@ -96,15 +117,15 @@ class ResearchEngine:
             {
                 "id": "tavily_search",
                 "source_type": "cultural_editorial",
-                "configured": bool(load_local_api_key(self.root, "TAVILY_API_KEY")),
+                "configured": self.tavily.configured(),
                 "access": "Optional third-party web search; no Meta Platform Data may be sent.",
                 "evidence": ("Search snippets and canonical URLs, as public editorial evidence."),
                 "url": "https://docs.tavily.com/sdk/python/quick-start",
                 "pricing_url": "https://www.tavily.com/pricing",
                 "limitations": [
-                    "No TAVILY_API_KEY is configured in this project.",
-                    "Provider terms and processing settings require owner review before live use.",
-                    "Query intents must exclude Meta captions, metrics and derived labels.",
+                    "Search snippets are editorial leads, not Instagram engagement evidence.",
+                    "The owner must verify pay-as-you-go is off; the app never enables it.",
+                    "Query intents exclude Meta captions, metrics and derived labels.",
                 ],
             },
             {
@@ -159,12 +180,292 @@ class ResearchEngine:
             },
         ]
 
+    def run_tavily(self, *, max_queries: int = 4) -> ResearchRunSummary:
+        """Run a user-invoked, cached Tavily basic-search pilot under local budgets."""
+        if not self.tavily.configured():
+            raise ResearchProviderError(
+                "Tavily is not configured. Add TAVILY_API_KEY to the ignored local "
+                ".env.local file.",
+                error_code="credentials_missing",
+                request_count=0,
+            )
+        query_cap = int(self.settings["tavily_max_queries_per_run"])
+        if not 1 <= max_queries <= query_cap:
+            raise ValueError(f"Tavily pilot must use between 1 and {query_cap} queries.")
+        run_id = str(uuid.uuid4())
+        started = utc_now()
+        summary = ResearchRunSummary(
+            run_id=run_id,
+            started_at=started,
+            completed_at=started,
+            status="running",
+            query_count=max_queries,
+            notes=[
+                "Tavily basic Search only; generated answers, extraction, crawl and "
+                "images are disabled.",
+                "Search rank is not Instagram popularity or engagement.",
+                "No Meta Platform Data or private Creative Knowledge Base data was "
+                "used in queries.",
+                "Each uncached request reserves one local credit before network access.",
+            ],
+        )
+        self.store.start_run(
+            run_id,
+            started,
+            {"provider": "tavily_search", "max_queries": max_queries, "search_depth": "basic"},
+        )
+        errors: list[str] = []
+        items_total = saved_total = duplicate_total = request_total = 0
+        candidate_leads = 0
+        intents = prioritize_query_intents(
+            build_query_intents(), self.store.quality_feedback("tavily_search")
+        )[:max_queries]
+        cache_ttl = int(self.settings["tavily_cache_seconds"])
+        for intent in intents:
+            started_query = utc_now()
+            cooldown_until = self.store.provider_cooldown_until("tavily_search")
+            if cooldown_until and cooldown_until > started_query:
+                errors.append("provider_cooldown")
+                self.store.record_query(
+                    run_id=run_id,
+                    provider="tavily_search",
+                    query_text=intent.text,
+                    window_name="30d",
+                    status="provider_cooldown",
+                    request_count=0,
+                    cache_hit=False,
+                    error_code="provider_cooldown",
+                    error_message="Tavily is paused until its recorded Retry-After cooldown ends.",
+                    started_at=started_query,
+                    completed_at=utc_now(),
+                )
+                break
+            cache_key = hashlib.sha256(
+                json.dumps(
+                    {
+                        "text": intent.text,
+                        "purpose": intent.purpose,
+                        "domains": intent.include_domains,
+                        "time_range": intent.time_range,
+                    },
+                    ensure_ascii=False,
+                    sort_keys=True,
+                ).encode("utf-8")
+            ).hexdigest()
+            cached = self.store.cache_get("tavily_search", cache_key)
+            if cached and cached["expires_at"] > utc_now():
+                fetched_items = tuple(
+                    reclassify_tavily_item(item) for item in self.store.load_cached_items(cached)
+                )
+                saved, duplicates = self._save_items(
+                    run_id, fetched_items, started_query, meta_ttl=True
+                )
+                saved_total += saved
+                duplicate_total += duplicates
+                items_total += len(fetched_items)
+                summary.evidence_saved += saved
+                summary.duplicate_count += duplicates
+                summary.items_received += len(fetched_items)
+                self.store.record_query(
+                    run_id=run_id,
+                    provider="tavily_search",
+                    query_text=intent.text,
+                    window_name="30d",
+                    status="cache_hit",
+                    request_count=0,
+                    cache_hit=True,
+                    error_code=None,
+                    error_message=None,
+                    started_at=started_query,
+                    completed_at=utc_now(),
+                )
+                continue
+            try:
+                reservation = reserve_tavily_credit(
+                    self.store,
+                    daily_cap=int(self.settings["tavily_daily_credit_cap"]),
+                    monthly_cap=int(self.settings["tavily_monthly_credit_cap"]),
+                )
+            except ResearchProviderError as exc:
+                errors.append(exc.error_code)
+                self.store.record_query(
+                    run_id=run_id,
+                    provider="tavily_search",
+                    query_text=intent.text,
+                    window_name="30d",
+                    status="budget_blocked",
+                    request_count=0,
+                    cache_hit=False,
+                    error_code=exc.error_code,
+                    error_message=str(exc),
+                    started_at=started_query,
+                    completed_at=utc_now(),
+                )
+                break
+            request_total += 1
+            try:
+                self._pace()
+                fetched_items = self.tavily.search(
+                    intent,
+                    max_results=int(self.settings["tavily_max_results_per_query"]),
+                )
+                fetched_items = tuple(reclassify_tavily_item(item) for item in fetched_items)
+                for item in fetched_items:
+                    parsed = urlsplit(item.source_url)
+                    parts = parsed.path.strip("/").split("/")
+                    if (
+                        len(parts) == 1
+                        and (parsed.hostname or "").casefold()
+                        in {"instagram.com", "www.instagram.com"}
+                        and self.watchlist.add_public_profile_candidate(
+                            username=parts[0],
+                            provenance_url=item.source_url,
+                            query_category=intent.category,
+                            query_language=intent.language,
+                        )
+                    ):
+                        candidate_leads += 1
+                actual_credits = getattr(self.tavily, "last_credits", 1)
+                settle_tavily_credit(
+                    self.store, reservation, outcome="success", credits=actual_credits
+                )
+                saved, duplicates = self._save_items(
+                    run_id, fetched_items, started_query, meta_ttl=True
+                )
+                expires = (
+                    (datetime.now(UTC) + timedelta(seconds=cache_ttl))
+                    .isoformat(timespec="seconds")
+                    .replace("+00:00", "Z")
+                )
+                self.store.cache_put(
+                    "tavily_search",
+                    cache_key,
+                    fetched_items,
+                    fetched_at=utc_now(),
+                    expires_at=expires,
+                )
+                saved_total += saved
+                duplicate_total += duplicates
+                items_total += len(fetched_items)
+                summary.evidence_saved += saved
+                summary.duplicate_count += duplicates
+                summary.items_received += len(fetched_items)
+                summary.relevant_count += sum(
+                    item.relevance == "possible" for item in fetched_items
+                )
+                self.store.record_quality_feedback(
+                    provider="tavily_search",
+                    purpose=intent.purpose,
+                    category=intent.category,
+                    language=intent.language,
+                    result_count=len(fetched_items),
+                    heuristic_candidate_count=sum(
+                        item.relevance == "possible" for item in fetched_items
+                    ),
+                )
+                self.store.record_query(
+                    run_id=run_id,
+                    provider="tavily_search",
+                    query_text=intent.text,
+                    window_name="30d",
+                    status="success",
+                    request_count=1,
+                    cache_hit=False,
+                    error_code=None,
+                    error_message=None,
+                    started_at=started_query,
+                    completed_at=utc_now(),
+                )
+            except ResearchProviderError as exc:
+                blocked_before_http = exc.error_code == "network_blocked_before_request"
+                if exc.status == 429:
+                    self.store.set_provider_cooldown("tavily_search", exc.retry_after_seconds or 60)
+                settle_tavily_credit(
+                    self.store,
+                    reservation,
+                    outcome=(
+                        "blocked_before_request" if blocked_before_http else "failed_reserved"
+                    ),
+                    credits=0 if blocked_before_http else None,
+                )
+                errors.append(exc.error_code)
+                self.store.record_query(
+                    run_id=run_id,
+                    provider="tavily_search",
+                    query_text=intent.text,
+                    window_name="30d",
+                    status="failed",
+                    request_count=1,
+                    cache_hit=False,
+                    error_code=exc.error_code,
+                    error_message=str(exc),
+                    started_at=started_query,
+                    completed_at=utc_now(),
+                )
+                break
+        current = self.store.evidence_for_run(run_id)
+        signals = classify_trend_signals(current)
+        self.trend_memory.update(signals, current)
+        summary.status = "partial" if errors else "complete"
+        summary.completed_at = utc_now()
+        summary.providers["tavily_search"] = {
+            "status": "partial" if errors else "success",
+            "requests": request_total,
+            "items_received": items_total,
+            "evidence_saved": saved_total,
+            "duplicates": duplicate_total,
+            "unverified_profile_candidate_leads": candidate_leads,
+            "local_usage": tavily_usage(self.store),
+        }
+        summary.errors = [
+            {"provider": "tavily_search", "code": error, "message": "See per-query run record."}
+            for error in errors
+        ]
+        self.store.finish_run(run_id, summary.completed_at, summary.status, asdict(summary))
+        return summary
+
+    def trend_state(self) -> dict[str, Any]:
+        """Return permitted-source signals only; Meta-derived analytics remain gated off."""
+        evidence = [
+            item
+            for provider in ("tavily_search", "google_trends_rss", "youtube_blog_rss")
+            for item in self.store.evidence_for_provider(provider)
+        ]
+        signals = classify_trend_signals(evidence)
+        self.trend_memory.update(signals, evidence)
+        web_recommendations = build_recommendations(signals, limit=10)
+        occupied = {
+            (item.category.casefold(), item.language.casefold()) for item in web_recommendations
+        }
+        evergreen_recommendations = [
+            item
+            for item in build_evergreen_recommendations(self.root, limit=15)
+            if (item.category.casefold(), item.language.casefold()) not in occupied
+        ]
+        return {
+            "signals": [asdict(signal) for signal in signals],
+            "memory": self.trend_memory.list(),
+            "recommendations": [
+                asdict(item) for item in (web_recommendations + evergreen_recommendations)[:15]
+            ],
+            "usage": tavily_usage(self.store),
+            "query_quality_feedback": self.store.quality_feedback("tavily_search"),
+            "meta_analytics": {
+                "enabled": False,
+                "reason": (
+                    "Provider-specific permission for derived trend and engagement "
+                    "analytics is not established."
+                ),
+            },
+        }
+
     def run_meta(
         self,
         *,
         max_creators: int = 6,
         per_creator: int = 5,
         refresh_verified: bool = False,
+        username: str | None = None,
     ) -> ResearchRunSummary:
         """Fetch bounded, cursor-paginated metadata sequentially for enabled candidates."""
         if not 1 <= max_creators <= 10 or not 1 <= per_creator <= 25:
@@ -175,16 +476,20 @@ class ResearchEngine:
                 error_code="credentials_missing",
                 request_count=0,
             )
-        candidates = [
+        candidate_pool = [
             item
             for item in self.watchlist.list()
             if item.get("enabled", True)
             and item.get("qualification_status") != "rejected"
             and (
+                username is None or str(item.get("username", "")).casefold() == username.casefold()
+            )
+            and (
                 refresh_verified
                 or item.get("qualification_status") != "verified_professional_accessible"
             )
-        ][:max_creators]
+        ]
+        candidates = self.watchlist.prioritize_candidates(candidate_pool, limit=max_creators)
         if not candidates:
             raise ValueError("Seed or add creator candidates to the local watchlist first.")
         run_id = str(uuid.uuid4())
@@ -349,6 +654,15 @@ class ResearchEngine:
                 creator_relevant = sum(
                     item.relevance in {"relevant", "possible"} for item in creator_items.values()
                 )
+                observed_languages = sorted(
+                    {item.language for item in creator_items.values() if item.language}
+                )
+                observed_scripts = sorted(
+                    {item.script for item in creator_items.values() if item.script}
+                )
+                observed_categories = sorted(
+                    {category for item in creator_items.values() for category in item.categories}
+                )
                 self.watchlist.update(
                     username,
                     qualification_status="verified_professional_accessible",
@@ -357,6 +671,14 @@ class ResearchEngine:
                     qualification_expires_at=add_days(started, 30),
                     last_page_media_count=len(creator_items),
                     last_page_relevant_count=creator_relevant,
+                    latest_observed_languages=observed_languages,
+                    latest_observed_scripts=observed_scripts,
+                    latest_observed_categories=observed_categories,
+                    latest_caption_relevance_status=(
+                        "possible_caption_match_requires_review"
+                        if creator_relevant
+                        else "no_relevant_caption_match_in_sample"
+                    ),
                 )
             if stop_run:
                 break
@@ -782,11 +1104,25 @@ def _load_settings(root: Path) -> dict[str, Any]:
         raise ValueError("Research configuration could not be read.") from exc
     if not isinstance(value, dict):
         raise ValueError("Research configuration must be a YAML mapping.")
+    # Keep Phase 13 and synthetic test configurations compatible while applying
+    # conservative Phase 14 limits whenever the new optional keys are omitted.
+    value.setdefault("tavily_daily_credit_cap", 10)
+    value.setdefault("tavily_monthly_credit_cap", 300)
+    value.setdefault("tavily_max_queries_per_run", 10)
+    value.setdefault("tavily_max_results_per_query", 5)
+    value.setdefault("tavily_cache_seconds", 86_400)
+    value.setdefault("tavily_result_ttl_days", 30)
     for name in (
         "timeout_seconds",
         "max_queries_per_run",
         "max_requests_per_run",
         "max_results_per_query",
+        "tavily_daily_credit_cap",
+        "tavily_monthly_credit_cap",
+        "tavily_max_queries_per_run",
+        "tavily_max_results_per_query",
+        "tavily_cache_seconds",
+        "tavily_result_ttl_days",
     ):
         if (
             isinstance(value.get(name), bool)
@@ -818,6 +1154,16 @@ def _load_settings(root: Path) -> dict[str, Any]:
         or not 1 <= meta_requests <= 12
     ):
         raise ValueError("Meta request budget must be from 1 to 12 per run.")
+    if (
+        value["tavily_daily_credit_cap"] > 10
+        or value["tavily_monthly_credit_cap"] > 300
+        or value["tavily_max_queries_per_run"] > value["tavily_daily_credit_cap"]
+        or value["tavily_max_queries_per_run"] > 10
+        or value["tavily_max_results_per_query"] > 5
+        or value["tavily_result_ttl_days"] > 30
+        or value["tavily_cache_seconds"] < 60
+    ):
+        raise ValueError("Tavily configuration exceeds the free-tier local safety budget.")
     return value
 
 

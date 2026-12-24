@@ -1,6 +1,6 @@
 """Versioned prompt construction and provider-enforced JSON response schema."""
 
-PROMPT_VERSION = "phase10-content-v4"
+PROMPT_VERSION = "phase14-latin-script-v5"
 SYSTEM_INSTRUCTION = """Write original, Reel-ready social content with a clear emotional or
 comedic point,
 not a miniature prose exercise. Let the requested category, tone, and format determine the voice.
@@ -16,8 +16,11 @@ line over a forced image, neat rhyme, vague grand statement, or fake profundity.
 motivational slogans, artificial twists, repetitive sentence patterns, and generic heartbreak
 formulas. Humor should land from a recognizable situation or turn, not from random absurdity.
 
-Write contemporary English, idiomatic Devanagari Hindi, or natural Roman-script Hinglish as
-requested.
+Write natural contemporary English, Roman Hindi, or conversational Hinglish as requested. English
+uses English vocabulary. Hindi is Hindi-language writing in Latin letters. Hinglish deliberately
+mixes natural Hindi and English vocabulary; do not label an English-only or Hindi-only line as
+Hinglish. All final display_text must use Latin letters only. Never emit Devanagari or Urdu script.
+Use natural Indian Romanization without unnecessary diacritics or literal word-by-word translation.
 Do not translate one candidate into another language or insert Hindi/English just to signal culture.
 Do not invent personal testimony or claim awareness of current trends. Aggregate Knowledge Base
 traits are optional evidence of recurring creative forms in this private sample, not wording,
@@ -83,6 +86,7 @@ def build_prompt(
     minimum_words: int | None,
     maximum_words: int | None,
     guidance: str | None,
+    output_script: str = "Latin",
     trend_context: str | None = None,
     slots: tuple[dict[str, str], ...] = (),
     calibration_examples: tuple[dict[str, str], ...] = (),
@@ -96,6 +100,7 @@ def build_prompt(
     prompt = [
         f"Create exactly {count} distinct display-ready candidate(s).",
         f"Language: {language or 'choose a balanced mix of English, Hindi, and Hinglish'}.",
+        f"Output script: {output_script} letters only for every language.",
         f"Category: {category or 'choose varied relevant themes'}.",
         f"Emotional tone: {emotional_tone or 'choose what fits each idea'}.",
         f"Writing format: {format_label}.",

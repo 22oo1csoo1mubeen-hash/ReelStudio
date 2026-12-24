@@ -43,7 +43,7 @@ def select_examples(
     format: str | None,
     limit: int = 2,
 ) -> tuple[dict[str, str], ...]:
-    """Select a small language/theme/format-matched subset without changing example text."""
+    """Select relevant examples and prefer a stored Latin variant for Hindi output."""
     category_terms = _terms(category)
     format_terms = _terms(format)
     ranked: list[tuple[int, int, dict[str, Any]]] = []
@@ -63,7 +63,13 @@ def select_examples(
         ranked.append((theme_score + format_score, -index, item))
     ranked.sort(reverse=True, key=lambda entry: (entry[0], entry[1]))
     return tuple(
-        {"id": str(item["id"]), "language": str(item["language"]), "text": str(item["text"])}
+        {
+            "id": str(item["id"]),
+            "language": str(item["language"]),
+            "text": str(
+                item.get("roman_text", item["text"]) if language == "Hindi" else item["text"]
+            ),
+        }
         for _, _, item in ranked[:limit]
     )
 

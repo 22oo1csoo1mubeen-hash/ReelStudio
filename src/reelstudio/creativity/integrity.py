@@ -15,23 +15,48 @@ _DEVANAGARI = re.compile(r"[\u0900-\u097f]")
 _LATIN = re.compile(r"[A-Za-z]")
 _WORD = re.compile(r"[\w\u0900-\u097f]+", re.UNICODE)
 _ROMAN_HINDI_MARKERS = frozenset(
-    "aaj abhi achha achchi apna apne apni baat bas bhai bol chahiye dost dosti "
-    "ghar hai hain ho hona hoga hota hoti hum humne jaise kabhi kaise kaha kar "
-    "kare karke karta karti karte karna karne karoge ki ko kya kyun lekin "
-    "mera mere meri mann mein mujhe nahi nahin pyaar raat raha rahi raho sab "
-    "se tum tumhara tumhari tumhe tera tere tha thi toh usne yaar zindagi khud bhi".split()
+    "aaj ab agar aisa aise apna apne apni aate aaya baat bahut bas bekaar bhai "
+    "bhi bol chahiye chhoti chhutti dard dil din dost dosti dono duniya ehsaas "
+    "gaya gayi ghar hai hain ho hona hoga hota hoti hum humne intezaar isliye "
+    "jaise jaldi jeena kab kabhi kahan kaise kaha kar kare karke karta karti "
+    "karte karna karne karoge kaun ki kisi ko kuch kya kyun lekin log mai "
+    "mera mere meri mein mujhe nahi nahin pyaar raat raha rahi raho roz sab "
+    "saath sach se sukoon socha ta tha thi toh tum tumhara tumhari tumhe tera "
+    "tere us usne waqt yaar zindagi zara zaroori".split()
+)
+_ENGLISH_MIX_CUES = frozenset(
+    "actually awkward balance bank but call class coffee confidence daily decide "
+    "dinner ever feel friendship friendships full funny group home idea just "
+    "best break fail friend friends message movie photo phone permission people plan "
+    "planning pose reached reminder schedule remember save simple story text think time "
+    "trip trust weekend work a after and are "
+    "as at become because can child do else exactly every how last likes more most old "
+    "one person place someone start street than the was who you".split()
 )
 
 
 def detect_script(text: str) -> str:
-    devanagari, latin = bool(_DEVANAGARI.search(text)), bool(_LATIN.search(text))
-    if devanagari and latin:
+    scripts = {unicodedata.name(char, "").split(" ", 1)[0] for char in text if char.isalpha()}
+    if not scripts:
+        return "other"
+    if len(scripts) > 1:
         return "mixed"
-    if devanagari:
-        return "devanagari"
-    if latin:
-        return "latin"
-    return "other"
+    return {"LATIN": "latin", "DEVANAGARI": "devanagari", "ARABIC": "arabic"}.get(
+        next(iter(scripts)), "other"
+    )
+
+
+def classify_latin_language(text: str) -> str | None:
+    """Return a conservative language hint independently of the detected writing script."""
+    hindi = roman_hindi_marker_count(text)
+    english = english_mix_marker_count(text)
+    if hindi >= 2 and english >= 2:
+        return "Hinglish"
+    if hindi >= 2 and english < 2:
+        return "Hindi"
+    if english >= 2 and hindi == 0:
+        return "English"
+    return None
 
 
 def check_candidate(
@@ -54,19 +79,17 @@ def check_candidate(
         reasons.append("empty_or_too_short")
     if len(clean) > 900:
         reasons.append("excessive_display_length")
-    if language == "Hindi" and script != "devanagari":
-        reasons.append("hindi_expected_devanagari")
-    if language == "English" and script != "latin":
-        reasons.append("english_expected_latin")
-    if language == "Hinglish" and script not in {"latin", "mixed"}:
-        reasons.append("hinglish_expected_roman_or_mixed_script")
-    if language == "Hinglish" and script == "latin" and not has_roman_hindi_marker(clean):
-        reasons.append("hinglish_english_only_or_no_hindi_marker")
-    supported_scripts = (
-        {"LATIN", "DEVANAGARI"}
-        if language == "Hinglish"
-        else {"DEVANAGARI" if language == "Hindi" else "LATIN"}
-    )
+    if script != "latin":
+        reasons.append("production_text_requires_latin_script")
+    hindi_count = roman_hindi_marker_count(clean)
+    english_count = english_mix_marker_count(clean)
+    if language == "Hindi" and hindi_count < 2:
+        reasons.append("hindi_expected_roman_hindi")
+    if language == "English" and hindi_count:
+        reasons.append("english_contains_roman_hindi_markers")
+    if language == "Hinglish" and (hindi_count < 2 or english_count < 2):
+        reasons.append("hinglish_requires_hindi_and_english_mixture")
+    supported_scripts = {"LATIN"}
     if any(
         char.isalpha() and not any(name in unicodedata.name(char, "") for name in supported_scripts)
         for char in clean
@@ -85,9 +108,18 @@ def check_candidate(
 
 
 def has_roman_hindi_marker(text: str) -> bool:
-    """Require a recognizable Roman-script Hindi token for Latin-only Hinglish labels."""
+    """Return whether text contains recognizable Hindi vocabulary in Latin script."""
+    return roman_hindi_marker_count(text) > 0
+
+
+def roman_hindi_marker_count(text: str) -> int:
     tokens = {token.casefold() for token in _WORD.findall(text)}
-    return bool(tokens & _ROMAN_HINDI_MARKERS)
+    return len(tokens & _ROMAN_HINDI_MARKERS)
+
+
+def english_mix_marker_count(text: str) -> int:
+    tokens = {token.casefold() for token in _WORD.findall(text)}
+    return len(tokens & _ENGLISH_MIX_CUES)
 
 
 def batch_similarity(left: str, right: str) -> float:

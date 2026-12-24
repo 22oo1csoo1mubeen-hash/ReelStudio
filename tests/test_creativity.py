@@ -59,17 +59,26 @@ def test_request_validation_and_extensible_category() -> None:
         ContentRequest(language="French")  # type: ignore[arg-type]
     with pytest.raises(ContentValidationError):
         ContentRequest(count=19)
+    assert ContentRequest(language="Hindi").output_script == "Latin"
+    with pytest.raises(ContentValidationError, match="Latin script"):
+        ContentRequest(language="Hindi", output_script="Devanagari")  # type: ignore[arg-type]
 
 
 def test_script_detection_and_language_integrity() -> None:
     assert detect_script("घर की बात") == "devanagari"
     assert detect_script("chai aur coffee") == "latin"
     assert detect_script("chai और कॉफ़ी") == "mixed"
-    assert check_candidate(
+    devangari = check_candidate(
         "बारिश थम गई।", "Hindi", minimum_words=None, maximum_words=None, reference_hashes=set()
-    ).accepted
-    assert not check_candidate(
-        "बारिश থम गई.", "Hindi", minimum_words=None, maximum_words=None, reference_hashes=set()
+    )
+    assert not devangari.accepted
+    assert "production_text_requires_latin_script" in devangari.rejection_reasons
+    assert check_candidate(
+        "Kuch log zindagi mein sukoon bankar aate hain.",
+        "Hindi",
+        minimum_words=None,
+        maximum_words=None,
+        reference_hashes=set(),
     ).accepted
 
 
@@ -82,15 +91,30 @@ def test_hinglish_requires_hindi_when_only_latin_script_is_used() -> None:
         reference_hashes=set(),
     )
     assert not english.accepted
-    assert "hinglish_english_only_or_no_hindi_marker" in english.rejection_reasons
-    hinglish = check_candidate(
+    assert "hinglish_requires_hindi_and_english_mixture" in english.rejection_reasons
+    roman_hindi_as_hinglish = check_candidate(
         "Tumse baat karke din ka shor kam ho jata hai.",
         "Hinglish",
         minimum_words=None,
         maximum_words=None,
         reference_hashes=set(),
     )
+    assert not roman_hindi_as_hinglish.accepted
+    hinglish = check_candidate(
+        "Kuch friendships mein daily baat karna zaroori nahi hota.",
+        "Hinglish",
+        minimum_words=None,
+        maximum_words=None,
+        reference_hashes=set(),
+    )
     assert hinglish.accepted
+    assert not check_candidate(
+        "कुछ people feel sukoon.",
+        "Hinglish",
+        minimum_words=None,
+        maximum_words=None,
+        reference_hashes=set(),
+    ).accepted
 
 
 def test_historical_english_only_hinglish_candidate_is_reclassified(tmp_path: Path) -> None:
@@ -161,6 +185,25 @@ def test_stored_candidate_matching_approved_example_is_rejected(tmp_path: Path) 
     assert store.candidates()[0]["record_status"] == "rejected"
 
 
+def test_production_script_rejects_urdu_and_classifies_language_separately() -> None:
+    from reelstudio.creativity.integrity import classify_latin_language
+
+    assert classify_latin_language("Kuch log zindagi mein sukoon bankar aate hain.") == "Hindi"
+    assert (
+        classify_latin_language("Kuch friendships mein daily baat karna zaroori nahi hota.")
+        == "Hinglish"
+    )
+    assert classify_latin_language("Some people make life feel simple and easy.") == "English"
+    urdu = "".join(map(chr, (0x0645, 0x062C, 0x06BE, 0x06D2, 0x0020, 0x062A, 0x0645)))
+    assert not check_candidate(
+        urdu,
+        "Hindi",
+        minimum_words=None,
+        maximum_words=None,
+        reference_hashes=set(),
+    ).accepted
+
+
 def test_exact_reference_text_is_checked_as_hash_only() -> None:
     import hashlib
 
@@ -210,7 +253,7 @@ def test_v4_prompt_uses_concept_first_and_optional_research_context() -> None:
         research_topics=("friendship",),
         research_trend_notes=("manual note",),
     )
-    assert PROMPT_VERSION == "phase10-content-v4"
+    assert PROMPT_VERSION == "phase14-latin-script-v5"
     assert "Everyday objects and domestic scenes are optional" in SYSTEM_INSTRUCTION
     assert "Metaphor and rhyme are optional" in SYSTEM_INSTRUCTION
     assert "natural shayari" in prompt
@@ -260,6 +303,11 @@ def test_calibration_selector_is_language_and_theme_relevant(tmp_path: Path) -> 
     assert selected
     assert all(item["language"] == "Hindi" for item in selected)
     assert any("nostalgia" in item["id"] for item in selected)
+    source = next(item for item in examples if item["id"] == "nostalgia-hi")
+    chosen = next(item for item in selected if item["id"] == "nostalgia-hi")
+    assert any(0x0900 <= ord(character) <= 0x097F for character in source["text"])
+    assert chosen["text"] == "Pehle chhuttiyon ka intezaar hota tha, ab purane dino ka."
+    assert not any("\\u0900" <= character <= "\\u097f" for character in chosen["text"])
 
 
 def test_research_context_validation_is_bounded() -> None:
@@ -306,8 +354,8 @@ def test_mixed_language_live_response_preserves_independent_language_metadata(
         {
             "candidates": [
                 candidate("A quiet thought for the train ride.", "English"),
-                candidate("बारिश के बाद गली की मिट्टी महक उठी।", "Hindi"),
-                candidate("Usne message kiya, ‘ghar pahunch gaye?’", "Hinglish"),
+                candidate("Kuch log zindagi mein sukoon bankar aate hain.", "Hindi"),
+                candidate("Kuch friendships mein daily baat karna zaroori nahi hota.", "Hinglish"),
             ]
         }
     )

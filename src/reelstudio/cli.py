@@ -89,6 +89,7 @@ from reelstudio.rendering.video import (
 from reelstudio.rendering.video_benchmark import run_video_benchmark
 from reelstudio.rendering.video_spec import VideoRenderSpec, VideoRenderSpecError
 from reelstudio.research.engine import ResearchEngine
+from reelstudio.research.phase14_report import write_phase14_report
 from reelstudio.research.reports import write_research_report
 from reelstudio.research.watchlist import CreatorWatchlist
 from reelstudio.typography.fonts import FontCatalog, FontLibraryError
@@ -144,6 +145,9 @@ research_app = typer.Typer(
 research_watchlist_app = typer.Typer(
     no_args_is_help=True, help="Manage the private creator watchlist"
 )
+trends_app = typer.Typer(
+    no_args_is_help=True, help="Analyze permitted research and inspect local trend memory"
+)
 _RESEARCH_CATEGORY_OPTION = typer.Option(
     [], "--category", help="Category; repeat for multiple categories."
 )
@@ -166,6 +170,7 @@ app.add_typer(background_app, name="background")
 app.add_typer(direction_app, name="direction")
 app.add_typer(research_app, name="research")
 research_app.add_typer(research_watchlist_app, name="watchlist")
+research_app.add_typer(trends_app, name="trends")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -321,7 +326,7 @@ def status() -> None:
     typer.echo("Project: ReelStudio")
     typer.echo(f"Version: {settings.project.version}")
     typer.echo(f"Current development phase: {settings.project.development_phase}")
-    typer.echo("Completed phases: Phases 0-12 (approved)")
+    typer.echo("Completed phases: Phases 0-13 (Phase 13 conditional development approval)")
     typer.echo("Phase 2 status: Reference collection and analysis completed and approved")
     typer.echo("Phase 3 status: Creative Knowledge Base completed and approved")
     typer.echo("Phase 4-8 status: Rendering stages completed and approved")
@@ -1894,6 +1899,76 @@ def research_sources() -> None:
     typer.echo(json.dumps(engine.sources(), ensure_ascii=False, indent=2))
 
 
+@research_app.command("tavily-run")
+def research_tavily_run(
+    max_queries: int = typer.Option(4, min=1, max=10),
+    open_report: bool = typer.Option(True, "--open/--no-open"),
+) -> None:
+    """Run a small basic-search-only Tavily discovery batch."""
+    root = find_project_root()
+    try:
+        engine = ResearchEngine(root)
+        result = engine.run_tavily(max_queries=max_queries)
+        report = write_phase14_report(root)
+    except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
+        typer.echo(f"Tavily research run failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(asdict(result), ensure_ascii=False, indent=2))
+    typer.echo(f"Private Phase 14 review: {report}")
+    if open_report:
+        webbrowser.open(report.as_uri())
+    if result.status == "failed":
+        raise typer.Exit(code=1)
+
+
+@trends_app.command("analyze")
+def research_trends_analyze() -> None:
+    """Analyze current, unexpired permitted-source evidence without external inference."""
+    try:
+        state = ResearchEngine(find_project_root()).trend_state()
+    except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
+        typer.echo(f"Trend analysis failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(state["signals"], ensure_ascii=False, indent=2))
+
+
+@trends_app.command("memory")
+def research_trends_memory() -> None:
+    """Inspect persisted permitted-source trend memory and local search usage."""
+    try:
+        state = ResearchEngine(find_project_root()).trend_state()
+    except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
+        typer.echo(f"Trend memory could not be read: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps({"memory": state["memory"], "usage": state["usage"]}, indent=2))
+
+
+@trends_app.command("recommend")
+def research_trends_recommend() -> None:
+    """Print evidence-aware creative briefs from current eligible signals."""
+    try:
+        state = ResearchEngine(find_project_root()).trend_state()
+    except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
+        typer.echo(f"Recommendations could not be generated: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(state["recommendations"], ensure_ascii=False, indent=2))
+
+
+@trends_app.command("report")
+def research_trends_report(
+    open_report: bool = typer.Option(True, "--open/--no-open"),
+) -> None:
+    """Generate the consolidated private Phase 14 review page."""
+    try:
+        report = write_phase14_report(find_project_root())
+    except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
+        typer.echo(f"Phase 14 report could not be generated: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(str(report))
+    if open_report:
+        webbrowser.open(report.as_uri())
+
+
 @research_watchlist_app.command("list")
 def research_watchlist_list() -> None:
     """List local creator candidates and qualification status."""
@@ -1912,6 +1987,37 @@ def research_watchlist_seed() -> None:
     )
 
 
+@research_watchlist_app.command("import-reference-mappings")
+def research_watchlist_import_reference_mappings(
+    path: Path,
+) -> None:
+    """Import owner-reviewed usernames mapped from saved original Reel links."""
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+            raise ValueError("Mapping JSON must use schema_version 1.")
+        imported = CreatorWatchlist(find_project_root()).import_reference_mappings(
+            payload.get("mappings")
+        )
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        typer.echo(f"Reference creator mappings could not be imported: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        json.dumps(
+            {
+                "reference_mappings_imported": imported,
+                "watchlist_path": str(CreatorWatchlist(find_project_root()).path),
+                "status": (
+                    "publisher attribution recorded; original authorship and account "
+                    "suitability remain separate"
+                ),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+
+
 @research_app.command("meta-run")
 def research_meta_run(
     max_creators: int = typer.Option(
@@ -1924,6 +2030,9 @@ def research_meta_run(
     refresh_verified: bool = typer.Option(
         False, "--refresh-verified", help="Refresh accounts verified within the last 30 days."
     ),
+    username: str | None = typer.Option(
+        None, "--username", help="Verify only this exact watchlist username."
+    ),
 ) -> None:
     """Run a bounded read-only Meta Business Discovery pilot."""
     root = find_project_root()
@@ -1933,6 +2042,7 @@ def research_meta_run(
             max_creators=max_creators,
             per_creator=per_creator,
             refresh_verified=refresh_verified,
+            username=username,
         )
         report = write_research_report(root, result.run_id)
     except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:

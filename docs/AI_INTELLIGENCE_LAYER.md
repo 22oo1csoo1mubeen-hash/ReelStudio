@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 9 was completed, validated and user-approved on 2026-12-21. Phase 10 used this layer for a 12-candidate prompt-v4 multilingual pilot and was completed, validated and owner-approved on 2026-12-22. Its final status and evidence are recorded in [Multilingual content generation](MULTILINGUAL_CONTENT_GENERATION.md). Phase 11 is completed and owner-approved; Phase 13 is authorized and under implementation, while Phase 14 remains unauthorized. Phase 13 does not send research results to Gemini or another model. YouTube API data is disabled because current policy guidance conflicts with the intended creative classification and cross-source inference; see [Automatic internet research](AUTOMATIC_INTERNET_RESEARCH.md).
+Phase 9 was completed, validated and user-approved on 2026-12-21. Phase 10 used this layer for a 12-candidate prompt-v4 multilingual pilot and was completed, validated and owner-approved on 2026-12-22. Its final status and evidence are recorded in [Multilingual content generation](MULTILINGUAL_CONTENT_GENERATION.md). Phase 11 is completed and owner-approved; Phase 13 is conditionally completed for development; Phase 14 is authorized and in progress. It uses no AI inference and keeps Meta data out of external queries. Phase 13 does not send research results to Gemini or another model. YouTube API data is disabled because current policy guidance conflicts with the intended creative classification and cross-source inference; see [Automatic internet research](AUTOMATIC_INTERNET_RESEARCH.md).
 
 ## Provider selection and dated evidence
 

@@ -25,6 +25,19 @@ def test_version() -> None:
     assert "ReelStudio 0.1.0" in result.output
 
 
+def test_phase14_research_commands_are_integrated() -> None:
+    result = runner.invoke(app, ["research", "trends", "--help"])
+    assert result.exit_code == 0
+    assert "analyze" in result.output
+    assert "memory" in result.output
+    assert "recommend" in result.output
+    assert "report" in result.output
+
+    tavily = runner.invoke(app, ["research", "tavily-run", "--help"])
+    assert tavily.exit_code == 0
+    assert "max-queries" in tavily.output
+
+
 def test_doctor(project_root: Path, monkeypatch) -> None:
     monkeypatch.chdir(project_root)
     result = runner.invoke(app, ["doctor"])
@@ -41,8 +54,10 @@ def test_status(project_root: Path, monkeypatch) -> None:
 
     assert result.exit_code == 0
     assert "Project: ReelStudio" in result.output
-    assert "Current development phase: 13" in result.output
-    assert "Completed phases: Phases 0-12 (approved)" in result.output
+    assert "Current development phase: 14" in result.output
+    assert (
+        "Completed phases: Phases 0-13 (Phase 13 conditional development approval)" in result.output
+    )
     assert (
         "Phase 2 status: Reference collection and analysis completed and approved" in result.output
     )
