@@ -1,8 +1,8 @@
 # Project Progress
 
-## Current status: Phases 0-13 development complete; Phase 13 conditionally owner-approved
+## Current status: Phases 0-14 development complete; Phase 15 owner review pending
 
-Stages 1-3 and Phases 0-13 are completed and validated for development. Fifteen of 25 phases are complete (60%). Phase 11's reduced gallery was owner-approved; Phase 12's updated output is technically validated but not represented as personally reviewed. Phase 13 was conditionally approved on 2026-12-23 with research-quality and production limitations documented. Phase 14 was conditionally completed for development on 2026-12-24; Phase 15 is authorized and in progress.
+Stages 1-3 and Phases 0-14 are completed for development. Fifteen of 25 phases are complete (60%). Phase 11's reduced gallery was owner-approved; Phase 12's updated output is technically validated but not represented as personally reviewed. Phase 13 was conditionally approved on 2026-12-23 with research-quality and production limitations documented. Phase 14 was conditionally completed for development on 2026-12-24; Phase 15 is refined and awaiting owner creative review. Phase 16 is not authorized.
 
 Phase 2A — Reference Collection and Technical Analysis (completed and approved)
 Phase 2B — Automated Semantic Reference Analysis (completed and approved)
@@ -607,3 +607,78 @@ The owner supplied nine candidates with owner-curated provenance: three intended
 Production metadata now separates language, script and presentation. New English, Hindi/Roman Hindi and Hinglish text must use Latin script; Devanagari and Urdu letters are rejected. Prompt v5, requests, candidates, research evidence, recommendations and creative-direction briefs carry these distinctions. Roman Hindi calibration variants remain separate from original examples. Historical reference media, source captions and prior evaluation records were not rewritten. The 15 evergreen briefs passed deterministic script/language consistency checks; none is a trend claim.
 
 Native regression passed **318 tests in 73.23 seconds**, including FFmpeg/FFprobe integration. Ruff lint and formatting passed (118 files); `git diff --check` passed with standard Windows line-ending notices. The private report was regenerated and opened. `.env.local`, local databases, the watchlist and generated reports are Git-ignored. This refinement used nine Meta requests and no Tavily credits, AI inference, downloads, paid services or billing; additional expenditure was $0. Development functionality is technically validated, but demonstrated multilingual research quality remains insufficient. Phase 14 was conditionally completed and checkpointed before Phase 15 implementation began.
+# Phase 15 — Music Recommendation Engine (2026-12-24)
+
+Phase 14 is conditionally complete for development and checkpointed at `f6918f2` on `origin/main`.
+The last native Phase 14 suite passed 318 tests; no further Phase 14 provider call or expenditure
+was needed for the checkpoint.
+
+Phase 15 is implemented and pending creative approval. The offline local engine accepts saved
+usable content candidates and typed creative briefs, validates Latin-script production text,
+uses category, tone, reading time, language, background atmosphere/mode/motion and optional local
+owner preferences, then ranks three varied mood/search directions. It stores recommendation,
+preference and feedback data in additive tables in the existing ignored intelligence SQLite file.
+Unknown categories and absent providers use an offline reflective fallback.
+
+No song names/artists are asserted because permitted, suitable source evidence is not configured.
+Current popularity, Instagram availability, regional eligibility and usage rights remain unknown;
+manual checking in Instagram is required. The local KB inspection found zero music/audio profiles
+among 16 generalized profiles. The private gallery uses 15 saved usable candidates across English,
+Hindi and Hinglish; five Hindi candidates retain historical Devanagari text, and no saved usable
+Roman Hindi candidate was found. It covers varied categories and static/moving background
+compatibility exercises. No preview asset is linked to the saved candidates, so none is embedded. No audio,
+provider request, download, new dependency or expenditure was used.
+
+The private gallery path is
+`references/reports/music-recommendation/phase15-review/index.html`. Phase 15 has not been
+owner-approved or committed/pushed. Phase 16 remains unauthorized.
+
+The completed gallery contains 15 usable saved candidates: English 7, Hindi 5 and Hinglish 3;
+the source scripts are Latin 10 and Devanagari 5. No saved usable Roman Hindi candidate was found,
+so the five Hindi examples retain their exact historical Devanagari text and are labelled as such.
+This does not change the Latin-script requirement for new production content or creative briefs.
+The 15 cases cover 11 categories and alternate static-photo/moving-footage compatibility inputs.
+These input descriptions are not attached or selected media assets.
+
+Final Phase 15 native Windows verification passed 336 tests in 91.63 seconds using the existing
+FFmpeg/FFprobe installation. Ruff lint passed; Ruff formatting reports 153 files already formatted.
+`git diff --check` and Git privacy checks passed. The test count is 18 above the Phase 14 baseline
+of 318. No new provider call, audio, dependency, paid service or additional expenditure was used.
+
+### Phase 15 identifiable-song refinement (2026-12-24; supersedes the earlier mood-only status)
+
+The local Apple India Store metadata cache contains 247 distinct track identity records gathered
+from ten artist searches, with 49 separately editorially tagged for Reel suitability. Title,
+performer, Apple record ID, store link, retrieval time, country and album are preserved; optional
+version labels are extracted only from the Apple-returned title. Preview/audio/artwork fields are
+discarded. Editorial mood, energy, tempo, vocal and category labels are subjective and are not
+provider facts. Track language stays unknown where the provider does not supply it.
+
+The offline ranker now evaluates primary and secondary category/tone, mood tags, background atmosphere/motion,
+reading pace, energy, language preference, owner favorites, metadata freshness and editorial
+confidence. It penalizes recently recommended and owner-selected tracks, and prefers varied
+artists and moods. Search directions remain only the explicit fallback. No current popularity
+signal or Instagram availability/rights evidence was found; no song is called trending. Store
+identity does not establish licensing.
+
+The new 15-case private gallery has five English, five original Roman Hindi evaluation examples,
+and five Hinglish cases. Each is associated with an actual locally available Phase 12
+evaluation-only background (seven muted video previews, eight photos), with subject, resolution,
+provider, creator, source and license reference. It contains 15/15 named-track primaries and 45
+named alternatives; generic fallback cases: zero. All backgrounds remain evaluation-only and not
+production eligible. No audio, previews, lyrics or artwork are embedded.
+
+This refinement made eleven successful read-only Apple metadata requests: one smoke test and ten
+artist searches. Ten sandbox-denied pre-HTTP attempts did not reach Apple. No Tavily/Gemini/Meta
+request, billing, paid service or additional expenditure was used. The final native Windows suite
+passed 342 tests in 68.51 seconds with installed FFmpeg/FFprobe; Ruff lint passed; 154 files passed
+format check; `git diff --check` passed; and credentials, databases, reports, briefs and media
+were verified ignored. See `docs/MUSIC_RECOMMENDATION_ENGINE.md` for source/ranking/CLI details.
+The owner approved Phase 15 for development completion and authorized its commit/push. Final
+regression after the four-second persisted catalog pacing change passed 342 tests in 67.33 seconds
+with FFmpeg/FFprobe. Ruff lint, 154-file format check, `git diff --check` and Git privacy checks
+passed. Reported additional expenditure is $0. Known limits: no verified Instagram trends,
+account/region availability or usage-rights evidence; editorial fit is subjective; humor and
+everyday relatability need more refinement; evaluation backgrounds remain non-production assets.
+Minor music-ranking work is scheduled for Phase 18 and comprehensive validation for Phase 23.
+Phase 16 is now authorized and in progress.

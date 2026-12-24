@@ -2,7 +2,15 @@
 
 ReelStudio is a local-first Python system planned to generate premium, original Instagram Reels.
 
-Phases 0-13 are completed and validated for development; Phase 13 retains its documented research and production limitations. Phase 14 was conditionally completed for development on 2026-12-24. Its 2026-12-24 refinement ran eight purpose-separated Tavily intents with eight live basic searches total for the day, bringing the local monthly ledger to 12 credits. Across 57 retained unique Tavily records, there are zero independently source-reviewed relevant observations, all publication dates remain unknown, and one direct profile lead has API access confirmed but not creative suitability. The trend engine correctly emits no current signal. A local-only review provides 15 distinct original briefs (four English, six Hindi and five Hinglish) across nine categories. All 15 use an aggregate historical Knowledge Base visual cue, while none has an exact category/language profile match; the private KB is sparse. Phase 14's research-quality gate remains unmet and owner review is pending. Full native regression passed 311 tests in 71.06 seconds; Ruff lint/format and Git privacy checks passed. No private references or Meta data were sent to Tavily, no Gemini requests or media downloads were used, and additional expenditure remains $0. The Git-ignored report is `references/reports/internet-research/phase14-review/index.html`.
+**Current work:** Phase 14's conditional development checkpoint is `f6918f2` on `main`. Phase 15
+has been refined into an offline identifiable-song recommender. Its private gallery has 15/15
+named-track primary recommendations across English, Roman Hindi and Hinglish, paired with actual
+local evaluation-only backgrounds. Final native Windows validation passed 342 tests in 68.51s;
+Ruff lint/format and Git privacy checks passed. The owner approved Phase 15 for development
+completion and authorized its commit/push. Phase 16 is now authorized and in progress; its changes
+remain pending owner review.
+
+Phases 0-14 are completed for development, with Phase 13/14 research and production limits recorded. Phase 15's private review catalog contains 247 Apple India Store identity records and 49 locally editorially tagged tracks. It recommends exact titles and artists, but makes no popularity, Instagram availability, or rights claim. See [Phase 15 music guidance](docs/MUSIC_RECOMMENDATION_ENGINE.md).
 
 The private reference collection contains 121 files (50 image files, one an exact duplicate, and 71 videos) representing 120 unique references (49 images and 71 videos), with 100% technical and semantic coverage, 1,418 observations and 184 creative relationships. Reported financial expenditure through Phase 3 was $0. Autonomous content and the full production pipeline remain unimplemented.
 
@@ -10,7 +18,7 @@ The private reference collection contains 121 files (50 image files, one an exac
 
 - Phase 13 is conditionally completed for development: bounded, read-only Meta Business Discovery, local caption heuristics, freshness windows, privacy controls and a private evidence report are implemented and live-validated. The latest bounded run reached four accounts; 24 new records were saved and all were classified unrelated. The 98-record store contains 45 possible, 51 unrelated and two tag-only items; 16 possible/relevant items in the last 30 days remain concentrated in two creators. This is not evidence of adequate relevance, creator diversity or multilingual coverage. SQLite uses secure-delete and compaction after expiry but remains application-unencrypted with command-triggered cleanup. Broader production access, unattended collection and applicable compliance determinations remain gated. Phase 14 was conditionally completed for development on 2026-12-24. Its priorities are creator diversity, multilingual coverage and relevance through a bounded Tavily pilot, watchlist refinement and evidence-aware trend memory. A bounded live Tavily pilot has run. It adds public editorial leads but has not yet demonstrated fresh, relevant creator or language improvement. See [Phase 14 trend analysis](docs/TREND_ANALYSIS_AND_MEMORY.md). See [research documentation](docs/AUTOMATIC_INTERNET_RESEARCH.md).
 
-- Phase 14 implementation is pending owner review. The four-query Tavily pilot returned 19 unique URLs across 13 domains; all were undated, no direct creator profile or Hinglish evidence was verified, and fresh research quality remains insufficient. Trend memory and recommendation interfaces are implemented, with Meta-derived analysis disabled. Full native Windows regression passed 304 tests in 87.64 seconds using existing FFmpeg/FFprobe. No paid billing or additional expenditure was reported. See [Phase 14 documentation](docs/TREND_ANALYSIS_AND_MEMORY.md) and the private local report at `references/reports/internet-research/phase14-review/index.html`.
+- Phase 15 uses local compatibility ranking, a rate-paced metadata adapter, additive ignored SQLite persistence, repetition controls and local owner feedback. Apple verifies track identity only; current popularity, Instagram availability and use rights remain unknown. It does not retrieve or embed audio, previews, artwork or lyrics.
 
 ## Requirements
 
@@ -60,6 +68,12 @@ reel research meta-run --max-creators 5 --per-creator 10 --refresh-verified
 reel research runs
 reel research report <run-id>
 reel research delete-local-data
+reel music status
+reel music catalog-search "Prateek Kuhad" --limit 20
+reel music curate-track <apple-track-id> --categories heartbreak --moods reflective,melancholic --energy low --tempo unhurried --vocal soft_vocals --rationale "Editorial fit for a restrained heartbreak Reel."
+reel music recommend <candidate-id>
+reel music brief <creative-brief.json>
+reel music gallery
 ```
 
 ## Verification
@@ -87,6 +101,7 @@ Documentation:
 - [Typography engine](docs/TYPOGRAPHY_ENGINE.md)
 - [Automatic internet research](docs/AUTOMATIC_INTERNET_RESEARCH.md)
 - [Research policy hosting draft](docs/RESEARCH_POLICY_HOSTING.md)
+- [Music recommendation engine](docs/MUSIC_RECOMMENDATION_ENGINE.md)
 
 ## Known limitations
 
@@ -110,10 +125,10 @@ Phase 14's 2026-12-24 reference-grounded creator audit reviewed all 71 local vid
 
 Phase 14 original-link resolution confirmed 71 unique saved Reel URLs. Nine representative English, Hindi and Hinglish links were inaccessible to the available public page reader. A private one-time owner mapping gallery and validated watchlist JSON importer are available; no new creator identity was recovered and research quality remains unresolved. See [Automatic internet research](docs/AUTOMATIC_INTERNET_RESEARCH.md).
 
-Final Phase 14 link-mapping validation: 316 native Windows tests passed; Ruff lint and formatting passed (146 files); `git diff --check` passed. Private reports, galleries, databases and credentials remain Git-ignored. Owner mapping or conditional completion approval is still required before Phase 14 can be finalized.
+Final Phase 14 link-mapping validation: 316 native Windows tests passed; Ruff lint and formatting passed (146 files); `git diff --check` passed. Private reports, galleries, databases and credentials remain Git-ignored. This earlier status was superseded by the owner's conditional Phase 14 completion approval on 2026-12-24.
 ### Production language and script
 
 New generated Reel text supports English, Hindi as Roman Hindi, and Hinglish. All production output is Latin script. Keep content language separate from writing script and presentation: Hindi is `language=Hindi`, `script=Latin`, `presentation=Roman Hindi`; Hinglish must mix Hindi and English naturally. Devanagari and Urdu-script production text are rejected. Original references, source captions, and historical evaluations retain their original scripts.
 ### Phase 14 owner-curated watchlist result (2026-12-24)
 
-One bounded Meta pass checked nine owner-selected creators using nine of twelve local requests. Eight were API-accessible and each returned one metadata item; one failed with Graph 110/subcode 2207013. All eight items were unrelated under the local caption filter; no intended language/category coverage was established. Six timestamps were within 30 days. This is API and recency evidence, not creative qualification or trend proof. Current engineering changes require Latin-script output for English, Hindi/Roman Hindi and Hinglish, with language/script/presentation tracked separately. Final native validation passed 318 tests in 73.23 seconds; Ruff and diff checks passed. Phase 14 is awaiting the owner’s conditional-completion decision; no commit/push or Phase 15 work has occurred.
+One bounded Meta pass checked nine owner-selected creators using nine of twelve local requests. Eight were API-accessible and each returned one metadata item; one failed with Graph 110/subcode 2207013. All eight items were unrelated under the local caption filter; no intended language/category coverage was established. Six timestamps were within 30 days. This is API and recency evidence, not creative qualification or trend proof. Current engineering changes require Latin-script output for English, Hindi/Roman Hindi and Hinglish, with language/script/presentation tracked separately. Final native validation passed 318 tests in 73.23 seconds; Ruff and diff checks passed. The owner conditionally completed Phase 14 for development; the checkpoint is `f6918f2`. Phase 15 is now implemented and awaiting owner creative approval.

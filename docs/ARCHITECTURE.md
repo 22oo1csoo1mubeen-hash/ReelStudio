@@ -1,5 +1,15 @@
 # ReelStudio Architecture
 
+## Current phase status (2026-12-24)
+
+Phase 14 conditional development completion is checkpointed at `f6918f2` on `origin/main`.
+Phase 15's local track catalog, metadata adapter, deterministic ranking and private review gallery
+are completed and owner-approved for development. The engine stores parsed Apple identity
+metadata and separate editorial tags; it does not alter rendering or attach audio. Popularity,
+Instagram availability and rights evidence remain unknown; see
+`MUSIC_RECOMMENDATION_ENGINE.md`. Phase 16 originality and diversity work is authorized and in
+progress; it must remain uncommitted pending owner review.
+
 ## Current implementation
 
 Phase 1 provides:
@@ -247,3 +257,14 @@ Creator identity recovery starts from owner-selected reference provenance. The p
 ### Production text language and script contract
 
 Production text contracts keep `language`, `script`, and `presentation` separate. `ContentRequest` defaults to Latin script, generation prompts specify English, Roman Hindi, or Hinglish, and deterministic checks reject non-Latin letters before a candidate can be used. `ContentDirection` repeats the guard at the creative-brief boundary. The low-level typography engine remains multilingual for evaluation and source-faithful historical use; production Reel entry points require validated creative-direction data. Local reference retrieval matches abstract language/category patterns without requiring the source writing script to equal the requested output script.
+# Phase 15 music guidance
+
+`reelstudio.music` accepts a validated saved content candidate or `CreativeBrief`, retrieves
+allowlisted Apple India Store identity fields on demand, and ranks up to three curated named tracks
+against content, tone, background, pacing, and local preferences. It retains the pre-existing mood
+directions only as an insufficient-match fallback. Additive tables in the ignored local intelligence
+database store track identity, separate subjective tags, recommendations, preferences, feedback and
+provider request pacing. Track identity, popularity, Instagram availability, and rights remain
+separate evidence states. No audio or promotional preview/artwork data is stored and the renderer
+remains silent. See
+[`MUSIC_RECOMMENDATION_ENGINE.md`](MUSIC_RECOMMENDATION_ENGINE.md).

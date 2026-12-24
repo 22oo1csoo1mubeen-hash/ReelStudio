@@ -448,3 +448,61 @@
 - Decision: New production output is limited to English, Hindi written as Roman Hindi, and Hinglish, all using Latin-script letters. Store content language, script and presentation independently; preserve historical source scripts and evaluation records.
 - Validation: Prompt v5, deterministic candidate checks, research metadata and creative-direction validation carry the contract. Devanagari and Urdu letters are rejected from new production text. The 15 local evergreen recommendation labels passed script/language consistency tests.
 - Limitation: Lexical language identification is heuristic and can miss spelling variants and code-switching nuance. This does not upgrade current trend evidence or production authorization.
+
+## ADR-041: Keep Phase 15 music guidance local and separate from audio licensing
+
+- Status: Superseded by ADR-042 for track identity/retrieval. Its rights boundary and no-audio
+  decision remain in force (2026-12-24).
+- Decision: Rank up to three category- and context-specific mood/search directions from saved
+  candidates (preserving their historical scripts) or Latin-script validated creative briefs.
+  Score emotional fit, visual atmosphere,
+  reading pace, language fit, energy, owner preferences and recent repetition transparently.
+- Evidence boundary: The engine and 15-case private gallery assert no track title/artist, current
+  popularity, Instagram catalog availability or usage rights without source evidence. Local
+  Knowledge Base inspection found zero music/audio profiles among 16 aggregate profiles, so no
+  historical music traits are claimed. No source content or audio is retrieved.
+- Source decision: Meta's publishing docs do not establish music-catalog access. Apple's store
+  metadata/previews are promotion-restricted and would not establish Instagram rights. MusicBrainz
+  is limited to one request/second and supplies metadata rather than Instagram popularity/licensing.
+  Spotify's current Web API restrictions do not support a useful recommendation integration.
+  None is configured; local recommendations remain available without credentials or network.
+- Storage and boundary: Store recommendations, local preference labels and feedback in additive
+  tables in the ignored existing `data/intelligence.sqlite3`. The gallery has no audio or unrelated
+  background preview; atmosphere/mode inputs are labelled as compatibility exercises.
+- Cost: No provider calls, audio generation/downloads, billing or new dependencies; additional
+  expenditure is $0.
+- Gate: Technical validation and owner review of
+  `references/reports/music-recommendation/phase15-review/index.html`. Do not commit/push Phase 15
+  before approval or begin Phase 16.
+
+## ADR-042: Recommend named songs from a metadata-only India-store catalog
+
+- Status: Implemented and owner-approved for development; checkpoint authorized (2026-12-24).
+- Decision: Extend, rather than replace, the local compatibility engine with up to three named
+  songs from parsed Apple India Store identity records. Store title, performer, record ID, official
+  store URL, retrieval timestamp, store country and album; derive an optional version label only
+  from the returned title. Keep editorial mood/category/energy/tempo/vocal suitability separate
+  from provider facts. Preserve mood/search directions only as an explicit fallback.
+- Pacing and fields: On-demand requests are capped at 50 rows, use a 15-second timeout and a
+  persisted four-second minimum interval (about 15 calls/minute). The adapter allowlists identity fields and discards
+  preview/artwork URLs and all audio-related promotional data. No credential is required. Apple
+  documents an approximate 20-request/minute limit and recommends minimizing result counts and
+  caching for larger use; Phase 15's pacing is conservative.
+- Ranking: Primary/secondary category and editorial mood lead; visual atmosphere, motion, reading pace, soft
+  language fit, energy, local preferences, metadata freshness and editorial confidence refine the
+  order. Recent suggestion/selection penalties and distinct-artist/mood selection reduce repetition.
+  Scores are comparative heuristics, not engagement predictions.
+- Evidence boundary: A Store result verifies catalog identity metadata only. No current popularity,
+  Instagram trend, Instagram availability or use-rights claim is inferred. The local KB has no
+  music profiles; no reference media or exact reference text was sent externally. Owner must
+  confirm each track in Instagram for account, region and intended use.
+- Evaluation: 247 parsed identity records and 49 editorially tagged tracks support a 15-case
+  gallery with 15/15 named-track primaries (five English, five Roman Hindi, five Hinglish) and
+  45 named options. Actual local Phase 12 evaluation-only backgrounds show muted video or photo
+  previews with provenance and current-use warning. No audio, lyrics, previews, artwork, media
+  downloads, Tavily/Gemini calls or paid services are used. Reported additional expenditure: $0.
+- Gate: Phase 15 commit/push is owner-authorized. Phase 16 is separately authorized; keep its
+  changes uncommitted pending review and do not begin Phase 17.
+- Validation: Native Windows regression passed 342 tests in 68.51 seconds with FFmpeg/FFprobe;
+  Ruff lint and formatting, `git diff --check`, and Git-ignore checks passed. Reported extra cost
+  is $0. The private gallery remains pending owner review.

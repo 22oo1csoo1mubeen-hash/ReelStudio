@@ -155,3 +155,13 @@ The local loader was verified without printing token content: it used the single
 ### Phase 14 Tavily research limits (updated 2026-12-24)
 
 The only configured Tavily credential is `TAVILY_API_KEY` in ignored `C:\ReelStudio\.env.local`; configuration was checked without displaying or logging its value. Keep pay-as-you-go disabled. Tavily's currently documented free Researcher allowance is 1,000 monthly credits without a card; ReelStudio local limits are 10 credits per UTC day, 300 per calendar month and 10 basic-search queries per run. The ledger had eight successful reservations today and 12 credits this month after the final pilot; one prior uncertain failure remains reserved. Do not reset or edit the ledger. Basic searches cost one provider credit. Provider dashboard values are authoritative, and local caps do not verify account-side billing state.
+
+### Phase 15 music metadata
+
+The optional catalog adapter makes sequential on-demand HTTPS requests to Apple's public iTunes
+Search API; no API key or `.env.local` setting is used. The process-local adapter uses 15-second
+timeouts, result caps of 50, sanitized errors, and a persisted four-second minimum request interval
+(about 15 calls/minute). It stores only allowlisted identity fields in the ignored SQLite database.
+Audio previews, artwork, lyrics and media files are not downloaded or embedded. These metadata
+requests do not verify Instagram catalog availability or intended-use rights. See
+`docs/MUSIC_RECOMMENDATION_ENGINE.md`.

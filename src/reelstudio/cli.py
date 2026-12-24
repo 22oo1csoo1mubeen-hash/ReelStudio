@@ -5,6 +5,7 @@ import platform
 import shutil
 import sqlite3
 import sys
+import time
 import webbrowser
 from dataclasses import asdict
 from pathlib import Path
@@ -46,6 +47,14 @@ from reelstudio.media.background_models import (
 from reelstudio.media.background_queries import build_search_queries
 from reelstudio.media.background_service import BackgroundDiscovery
 from reelstudio.media.background_settings import load_background_settings
+from reelstudio.music import (
+    MusicContext,
+    MusicRecommendationEngine,
+    MusicStore,
+    OwnerMusicPreferences,
+)
+from reelstudio.music.catalog import AppleSearchCatalog, CatalogError
+from reelstudio.music.gallery import write_phase15_gallery
 from reelstudio.paths import ensure_project_directories, find_project_root
 from reelstudio.references.analysis import ReferenceAnalysisError, analyze_references
 from reelstudio.references.annotations import AnnotationValidationError, annotate_reference
@@ -148,6 +157,9 @@ research_watchlist_app = typer.Typer(
 trends_app = typer.Typer(
     no_args_is_help=True, help="Analyze permitted research and inspect local trend memory"
 )
+music_app = typer.Typer(
+    no_args_is_help=True, help="Recommend music directions without attaching audio"
+)
 _RESEARCH_CATEGORY_OPTION = typer.Option(
     [], "--category", help="Category; repeat for multiple categories."
 )
@@ -171,6 +183,7 @@ app.add_typer(direction_app, name="direction")
 app.add_typer(research_app, name="research")
 research_app.add_typer(research_watchlist_app, name="watchlist")
 research_app.add_typer(trends_app, name="trends")
+app.add_typer(music_app, name="music")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -1985,6 +1998,212 @@ def research_watchlist_seed() -> None:
             {"added_candidates": len(added), "candidates": added}, ensure_ascii=False, indent=2
         )
     )
+
+
+@music_app.command("status")
+def music_status() -> None:
+    """Show local music guidance and available evidence without contacting a provider."""
+    root = find_project_root()
+    store = MusicStore(root)
+    typer.echo(
+        json.dumps(
+            {
+                "engine": "local creative compatibility",
+                "metadata_catalog": "Apple iTunes Search API; bounded on-demand metadata only",
+                "track_library": store.track_status(),
+                "current_popularity": "unknown",
+                "instagram_catalog_availability": "unknown",
+                "historical_music_traits": "not verified for this local installation",
+                "recommendation_count": len(store.recent(100)),
+                "feedback": store.feedback_counts(),
+                "audio_download_or_embedding": "not supported",
+            },
+            indent=2,
+        )
+    )
+
+
+@music_app.command("recommend")
+def music_recommend(candidate_id: str) -> None:
+    """Recommend up to three music directions for a saved usable content candidate."""
+    root = find_project_root()
+    item = ContentStore(root).get_candidate(candidate_id)
+    if item is None or item.get("record_status") != "usable":
+        typer.echo("Usable saved candidate was not found.", err=True)
+        raise typer.Exit(code=2)
+    _save_music_recommendation(MusicContext.from_candidate(item), root)
+
+
+@music_app.command("brief")
+def music_recommend_brief(path: Path) -> None:
+    """Recommend music directions for an existing saved creative brief JSON file."""
+    from reelstudio.direction.models import CreativeBrief
+
+    try:
+        brief = CreativeBrief.from_json(path.read_text(encoding="utf-8"))
+        context = MusicContext.from_brief(brief)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        typer.echo(f"Creative brief could not be used for music recommendations: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    _save_music_recommendation(context, find_project_root())
+
+
+def _save_music_recommendation(context: MusicContext, root: Path) -> None:
+    store = MusicStore(root)
+    recommendation = MusicRecommendationEngine().recommend(
+        context,
+        preferences=store.preferences(),
+        recent_styles=store.recent_primary_styles(),
+        tracks=tuple(store.tracks(curated_only=True)),
+        recent_track_ids=tuple(
+            dict.fromkeys((*store.recent_track_ids(), *store.recently_selected_track_ids()))
+        ),
+    )
+    store.save_recommendation(recommendation)
+    typer.echo(json.dumps(recommendation.to_dict(), ensure_ascii=False, indent=2))
+
+
+@music_app.command("catalog-search")
+def music_catalog_search(term: str, limit: int = typer.Option(20, min=1, max=50)) -> None:
+    """Search the Apple India Store for song identity metadata and save parsed fields locally."""
+    store = MusicStore(find_project_root())
+    try:
+        delay = store.reserve_catalog_request()
+        if delay:
+            time.sleep(delay)
+        tracks = AppleSearchCatalog().search(term, limit=limit)
+        saved = store.save_tracks(tracks)
+    except (CatalogError, OSError, ValueError, sqlite3.Error) as exc:
+        typer.echo(f"Metadata search unavailable: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps({"received": len(tracks), "saved": saved, "editorially_curated": 0}))
+
+
+@music_app.command("curate-track")
+def music_curate_track(
+    track_id: str,
+    categories: str = typer.Option(..., help="Comma-separated creative categories."),
+    moods: str = typer.Option(..., help="Comma-separated editorial mood labels."),
+    energy: str = typer.Option("moderate"),
+    tempo: str = typer.Option("steady"),
+    vocal: str = typer.Option("lyrics_optional"),
+    rationale: str = typer.Option(...),
+    confidence: float = typer.Option(0.65, min=0, max=1),
+) -> None:
+    """Add local, subjective suitability tags to a verified track identity."""
+    try:
+        if not 10 <= len(rationale) <= 400:
+            raise ValueError("Rationale must contain 10–400 characters.")
+        track = MusicStore(find_project_root()).curate_track(
+            track_id,
+            category_tags=tuple(part.strip() for part in categories.split(",") if part.strip()),
+            mood_tags=tuple(part.strip() for part in moods.split(",") if part.strip()),
+            energy=energy,
+            tempo=tempo,
+            vocal_preference=vocal,
+            editorial_note=rationale,
+            editorial_confidence=confidence,
+        )
+    except (KeyError, TypeError, ValueError, sqlite3.Error) as exc:
+        typer.echo(f"Track editorial tagging failed: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(track.to_dict(), ensure_ascii=False, indent=2))
+
+
+@music_app.command("recent")
+def music_recent(limit: int = typer.Option(10, min=1, max=100)) -> None:
+    """List recent local recommendations."""
+    typer.echo(
+        json.dumps(MusicStore(find_project_root()).recent(limit), ensure_ascii=False, indent=2)
+    )
+
+
+@music_app.command("show")
+def music_show(recommendation_id: str) -> None:
+    """Inspect saved recommendation evidence and rationale."""
+    item = MusicStore(find_project_root()).get_recommendation(recommendation_id)
+    if item is None:
+        typer.echo("Recommendation was not found.", err=True)
+        raise typer.Exit(code=2)
+    typer.echo(json.dumps(item, ensure_ascii=False, indent=2))
+
+
+@music_app.command("preferences")
+def music_preferences() -> None:
+    """Show saved owner music preferences."""
+    typer.echo(
+        json.dumps(
+            asdict(MusicStore(find_project_root()).preferences()), ensure_ascii=False, indent=2
+        )
+    )
+
+
+@music_app.command("set-preferences")
+def music_set_preferences(
+    moods: str = typer.Option("", help="Comma-separated preferred mood words."),
+    voice: str | None = typer.Option(
+        None, help="instrumental, soft_vocals, lyrics_optional, or playful_vocals"
+    ),
+    avoid: str = typer.Option("", help="Comma-separated direction labels to avoid."),
+    favorite_title: str | None = typer.Option(None),
+    favorite_artist: str | None = typer.Option(None),
+) -> None:
+    """Save bounded local preference labels; no external request is made."""
+    if voice not in {None, "instrumental", "soft_vocals", "lyrics_optional", "playful_vocals"}:
+        typer.echo("Unsupported voice preference.", err=True)
+        raise typer.Exit(code=2)
+    if bool(favorite_title) != bool(favorite_artist):
+        typer.echo("Favorite title and artist must be supplied together.", err=True)
+        raise typer.Exit(code=2)
+    preferences = OwnerMusicPreferences(
+        preferred_moods=tuple(part.strip() for part in moods.split(",") if part.strip()),
+        preferred_voice=voice,
+        avoid_styles=tuple(part.strip() for part in avoid.split(",") if part.strip()),
+        favorites=(
+            ({"title": favorite_title.strip(), "artist": favorite_artist.strip()},)
+            if favorite_title and favorite_artist
+            else ()
+        ),
+    )
+    if any(len(value) > 48 for value in (*preferences.preferred_moods, *preferences.avoid_styles)):
+        typer.echo("Each preference label must be 48 characters or fewer.", err=True)
+        raise typer.Exit(code=2)
+    if any(len(value) > 200 for favorite in preferences.favorites for value in favorite.values()):
+        typer.echo("Favorite title or artist is too long.", err=True)
+        raise typer.Exit(code=2)
+    MusicStore(find_project_root()).set_preferences(preferences)
+    typer.echo("Music preferences saved locally.")
+
+
+@music_app.command("feedback")
+def music_feedback(
+    recommendation_id: str,
+    option_id: str,
+    decision: str,
+    note: str = typer.Option(""),
+) -> None:
+    """Record whether a direction was selected or rejected."""
+    try:
+        MusicStore(find_project_root()).record_feedback(
+            recommendation_id, option_id, decision, note
+        )
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo("Music feedback saved locally.")
+
+
+@music_app.command("gallery")
+def music_gallery(open_report: bool = typer.Option(True, "--open/--no-open")) -> None:
+    """Generate and optionally open the private Phase 15 review gallery."""
+    try:
+        report = write_phase15_gallery(find_project_root())
+    except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
+        typer.echo(f"Music review gallery could not be generated: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(str(report))
+    if open_report:
+        webbrowser.open(report.as_uri())
 
 
 @research_watchlist_app.command("import-reference-mappings")

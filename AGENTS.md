@@ -50,7 +50,16 @@ Prompt v4 uses a concept-first structured workflow and selects at most four rele
 
 Local Gemini caps remain 16 reservations and 20,000 estimated-input-plus-output-reservation tokens per midnight-Pacific quota day. Current ledger: 11 reservations (9 successful, 2 failed), 7,292 provider-reported input and 3,792 output; 9,432 estimated input + 5,024 reserved/reported output = 14,456 counted and 5,544 tokens/five request slots remaining. One confirmed pre-inference denial was reconciled; HTTP 503 reservations remain counted. No Google account quota is visible here. No paid billing was enabled and reported additional expenditure is $0. Phase 11's user-approved reduced evaluation includes 10 videos and two Openverse photos. Pixabay full-resolution photo access remains pending, Openverse anonymous limits constrain additional searches, and Pexels use depends on key availability. Searches are user-invoked, sequential and cached; no private reference material is sent to discovery providers. Provider access does not authorize unattended searching, and per-asset local acceptance and license/third-party-rights review remain production gates.
 
-## Current Phase 14 handover (2026-12-23)
+## Historical Phase 14 handover (updated status supersedes this section)
+
+**Superseded status update (2026-12-24):** Phase 14 is conditionally complete for development and
+checkpointed at `f6918f2` on `origin/main`. Phase 15 is authorized and implemented for owner
+creative review. Its private review page is
+`references/reports/music-recommendation/phase15-review/index.html`. It uses local heuristics and
+saved candidate/brief inputs; no track provider is configured, and no audio is retrieved or
+embedded. Verified track, current popularity, Instagram availability and rights remain unknown.
+The local KB inspection found zero music/audio profiles among its 16 aggregate profiles. Do not
+commit/push Phase 15 until the owner approves the gallery, and do not begin Phase 16.
 
 Phase 14 is explicitly authorized and remains in progress; Phase 15 is not authorized. The owner configured the free-tier Tavily key locally. Four capped basic searches completed: 20 rows, 19 unique URLs across 13 domains, eight query-only records and 11 heuristic possibilities pending source review. All 19 lack publication dates; no direct creator lead or Hinglish-language result was verified, and only a few evergreen briefs were available. The research-quality acceptance gate is unmet. Trend analysis emits no current Tavily signal from undated evidence, and irrelevant general RSS titles are filtered out. Meta-derived trend and engagement analysis remains disabled pending provider-specific permission. Four successful credits count against the local daily cap; one confirmed pre-HTTP Windows socket denial was reconciled to zero. No paid billing was enabled; additional expenditure is $0 reported. The private report is `references/reports/internet-research/phase14-review/index.html`. The final native Windows regression passed 304 tests in 87.64 seconds with installed FFmpeg/FFprobe. Ruff checks passed. Do not commit/push or begin Phase 15 before owner review/approval.
 
@@ -129,3 +138,34 @@ Final Phase 14 link-mapping validation: 316 native Windows tests passed; Ruff li
 
 New production Reel text supports English, Hindi as Roman Hindi, and Hinglish. All output uses Latin-script letters (`script=Latin`); Hindi is recorded as `language=Hindi`, `presentation=Roman Hindi`. Hinglish must contain genuine Hindi and English lexical content. Reject Devanagari and Urdu-script output. Preserve source captions, reference text and historical evaluation records in their original scripts.
 Phase 14 current validation (2026-12-24): owner-curated Meta pass checked 9 candidates, found 8 accessible accounts, and received eight single-item samples. All eight were locally unrelated; six dates were within 30 days, and intended language coverage was not established. The 318-test native suite passed with FFmpeg/FFprobe; Ruff lint/format and `git diff --check` passed. No cost was added. Keep Phase 14 pending the owner’s conditional-completion decision; do not commit/push or begin Phase 15 before approval.
+
+## Latest phase handover (2026-12-24)
+
+Phase 14 conditional development completion is checkpointed at `f6918f2` on `origin/main`. Phase 15 is completed and owner-approved for development; the owner authorized its checkpoint. Its private gallery is `references/reports/music-recommendation/phase15-review/index.html`. It uses 247 Apple India Store identity records, 49 editorial tags, and offline context-aware recommendation ranking. No trend, Instagram availability or rights claim is made. Phase 16 is authorized and in progress; keep its changes uncommitted pending owner review and do not begin Phase 17.
+
+Phase 15 final verification (2026-12-24): 342 native Windows tests passed in 67.33 seconds with existing FFmpeg/FFprobe; Ruff lint, formatting, diff and privacy checks passed. The private gallery has 15 cases and 45 named options. Reported additional expenditure is $0.
+
+## Phase 15 latest handover — identifiable-song refinement (2026-12-24)
+
+The earlier Phase 15 mood-only handover is superseded. The local catalog now contains 247 parsed
+Apple India Store identity records and 49 separate editorially curated suitability records. The
+private review gallery has 15 cases (five English, five original Roman Hindi evaluation examples,
+five Hinglish), 15/15 named-track primaries and 45 named options. It pairs each candidate with an
+actual existing Phase 12 evaluation-only background (seven muted videos, eight photos) and shows
+source/licensing provenance plus the unchanged evaluation-only limitation.
+
+The deterministic offline engine considers emotional/category and editorial mood fit, background
+atmosphere and motion, reading pace, soft language preference, energy, owner preference, metadata
+freshness, recent recommendations/selections, and artist/mood diversity. Apple identity metadata
+is separate from subjective editorial tags. No reference-derived music identities/preferences,
+current popularity/trend evidence, Instagram availability or rights evidence exists. All songs
+must be checked manually in the user's Instagram account/region and for intended use. The adapter
+discards Apple preview/artwork data; no audio or lyrics are stored or embedded. Eleven successful
+read-only Apple requests were made during this refinement; no Tavily/Gemini/Meta inference or paid
+service was used. Additional expenditure is $0.
+
+Final native Windows regression passed 342 tests in 67.33 seconds with installed FFmpeg/FFprobe;
+Ruff lint passed, 154 files passed formatting checks, `git diff --check` passed, and `.env.local`,
+SQLite databases, reports, briefs and evaluation media were verified Git-ignored. The owner approved
+Phase 15 and authorized its commit/push. Phase 16 is now authorized and in progress; do not
+commit/push Phase 16 or begin Phase 17.
