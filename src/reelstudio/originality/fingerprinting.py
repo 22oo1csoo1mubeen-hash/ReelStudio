@@ -175,7 +175,11 @@ def fingerprint_from_saved_brief(path: Path) -> CreativeFingerprint:
                     if target_size < 84
                     else "large"
                 ),
-                "weight": typography.get("font_weight"),
+                "weight": (
+                    str(typography["font_weight"])
+                    if typography.get("font_weight") is not None
+                    else None
+                ),
                 "alignment": typography.get("alignment"),
                 "placement": typography.get("preferred_anchor"),
                 "line_structure": content.get("writing_format"),

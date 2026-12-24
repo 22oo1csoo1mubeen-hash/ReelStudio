@@ -8,8 +8,8 @@ are completed and owner-approved for development. The engine stores parsed Apple
 metadata and separate editorial tags; it does not alter rendering or attach audio. Popularity,
 Instagram availability and rights evidence remain unknown; see
 `MUSIC_RECOMMENDATION_ENGINE.md`. Phase 16 originality and diversity is completed and owner-approved
-for development; see its phase documentation. Phase 17 automated quality assessment is authorized
-and in progress, with its changes kept separate and pending owner review.
+for development; see its phase documentation. Phase 17 Automated Quality Assessment is completed
+for development and owner-approved. Phase 18 ranking and regeneration have not started.
 
 Phase 16 adds `reelstudio.originality` as a consumer of saved content records, Phase 12 briefs,
 local background provenance and optional Phase 15 track metadata. It persists typed fingerprints,
@@ -20,6 +20,21 @@ provider, external vector store or production asset eligibility is changed. See
 `ORIGINALITY_AND_DIVERSITY_ENGINE.md`.
 
 ## Current implementation
+
+Phase 16 checkpoint `8f9c7f1ad22f2ddc283020f391988aba53008666` is synchronized with
+`origin/main`. Phase 17 adds `reelstudio.quality`, an evidence-aware assessment layer. It consumes
+supplied creative metadata, optional Phase 16 comparisons, saved renderer measurements when
+linked, and actual encoded media through FFprobe/FFmpeg. Versioned assessment records are appended
+to the ignored intelligence database. Creative quality, technical validity and production
+eligibility remain separate; checks declare applicability, optional missing evidence remains
+`not_assessed`, and critical failures take precedence over scores. The pipeline hash-binds candidate,
+brief, background, composition, renderer manifest and exact output. Encoded media receives five
+distributed frame samples, full decode and stream/container/FPS/aspect/duration/audio checks;
+linked composition data supplies renderer-measured text bounds, safe area, text-region contrast and
+transformed-background samples. Phase 16 local history and Phase 15 persisted named music
+recommendation metadata are consumed where available. Human semantic/aesthetic judgments and
+encoded OCR/glyph verification remain outside the deterministic engine. See
+`QUALITY_ASSESSMENT_ENGINE.md`.
 
 Phase 1 provides:
 

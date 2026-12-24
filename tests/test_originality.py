@@ -298,7 +298,11 @@ def test_saved_brief_adapter_keeps_evaluation_background_ineligible(tmp_path: Pa
                     "provider": "Openverse",
                     "production_eligible": False,
                 },
-                "typography": {"font_family": "Inter", "target_size_px": 60},
+                "typography": {
+                    "font_family": "Inter",
+                    "target_size_px": 60,
+                    "font_weight": 550,
+                },
             }
         ),
         encoding="utf-8",
@@ -308,6 +312,7 @@ def test_saved_brief_adapter_keeps_evaluation_background_ineligible(tmp_path: Pa
     assert fingerprint.background.sha256
     assert fingerprint.background.production_eligible is False
     assert fingerprint.typography.font_family == "Inter"
+    assert fingerprint.typography.weight == "550"
 
 
 def test_saved_brief_lookup_matches_brief_or_candidate_id(tmp_path: Path) -> None:

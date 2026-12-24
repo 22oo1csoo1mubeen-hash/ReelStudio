@@ -8,7 +8,8 @@ named-track primary recommendations across English, Roman Hindi and Hinglish, pa
 local evaluation-only backgrounds. Final native Windows validation passed 342 tests in 67.33s;
 Ruff lint/format and Git privacy checks passed. The owner approved Phase 15 for development
 completion and authorized its commit/push. Phase 16 is completed and owner-approved for development;
-the owner authorized its commit/push. Phase 17 is now authorized and in progress.
+checkpoint `8f9c7f1` is pushed to `origin/main`. Phase 17 is completed for development and
+owner-approved; Phase 18 has not started.
 
 Phase 16 has an offline fingerprint/similarity engine, lifecycle-aware SQLite memory, CLI review
 commands and a private 20-case gallery combining synthetic fixtures with eight saved Phase 12
@@ -16,6 +17,22 @@ evaluation briefs. Its comparisons are heuristic and do not establish copyright 
 uniqueness. The full native regression passed 371 tests with FFmpeg/FFprobe, and Ruff lint/format
 checks passed. Phase 16 is approved for development completion. See
 [Originality and diversity engine](docs/ORIGINALITY_AND_DIVERSITY_ENGINE.md).
+
+Phase 17 refinement now has a fresh nine-Reel gallery (three English, three Roman Hindi and three
+Hinglish) across static, animated and moving backgrounds. Each encoded output is linked to its
+candidate, brief, composition, background and renderer manifest by validated hashes. Five-point
+encoded frame checks, linked typography/contrast/safe-area evidence, Phase 16 local originality
+history and persisted named music metadata are integrated. Eight encoded controls demonstrate
+wrong-resolution, black, moving-freeze, invalid-container, clipped, tiny, low-contrast and oversized
+text detection. Native Windows regression passed 387 tests in 72.72 seconds with existing
+FFmpeg/FFprobe. Ruff lint, formatting, diff and Git privacy checks passed. The owner approved Phase
+17 for development completion; its implementation is checkpointed on `origin/main`. All nine
+examples score 80.6 with 71% assessment coverage, so the score currently does not differentiate
+them. All nine originality decisions remain `review_required`; evaluation backgrounds remain
+production-ineligible. Text defect fixtures use supplied bounds/colors rather than general OCR or
+arbitrary encoded-pixel detection. Subjective creativity, missing-glyph detection, continuous
+readability, music mismatch and duplicate-history behavior need further validation. See
+[Quality assessment engine](docs/QUALITY_ASSESSMENT_ENGINE.md).
 
 Phases 0-14 are completed for development, with Phase 13/14 research and production limits recorded. Phase 15's private review catalog contains 247 Apple India Store identity records and 49 locally editorially tagged tracks. It recommends exact titles and artists, but makes no popularity, Instagram availability, or rights claim. See [Phase 15 music guidance](docs/MUSIC_RECOMMENDATION_ENGINE.md).
 

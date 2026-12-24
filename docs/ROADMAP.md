@@ -215,13 +215,36 @@ alter the seven-stage, 25-phase roadmap.
   162-file formatting passed. Owner approval is recorded on 2026-12-24.
 
 ### Phase 17: Automated quality evaluation
-- Status: Authorized and in progress; implementation must remain uncommitted until owner review.
-- Objective: Evaluate technical and aesthetic quality.
-- Deliverables: Quality evaluators and reports.
-- Dependencies: Rendered candidates.
-- Acceptance: Evaluation correlates with benchmark cases.
+- Status: Completed for development and owner-approved; checkpointed on `origin/main`.
+- Objective: Assess content, typography, readability, compatibility, originality, technical
+  validity and eligibility independently, with evidence and actionable feedback.
+- Deliverables: Hash-linked candidate-to-render evidence; stage-aware checks and scoring coverage;
+  five-point temporal samples; current-language nine-Reel gallery; and controlled encoded defects.
+  Eight controlled encoded defect cases matched their intended targeted check outcomes (8/8):
+  resolution, black output, moving freeze, invalid container, clipping, tiny text, low contrast and
+  oversized text. Text controls use supplied fixture measurements rather than general OCR or
+  arbitrary encoded-pixel analysis. All nine representative Reels scored 80.6 with 71% assessment
+  coverage; all nine originality outcomes remain `review_required`. Two synthetic music-mismatch
+  and duplicate-history cases returned `pass`, requiring correction and targeted verification.
+  Native regression passed 387 tests in 72.72 seconds; Ruff, formatting, diff and Git privacy checks
+  passed. See
+  `QUALITY_ASSESSMENT_ENGINE.md`.
+- The owner approved Phase 17 for development completion. This does not establish production
+  readiness. The text controls do not establish general encoded-pixel detection or missing-glyph
+  detection; continuous readability, semantic background suitability, emotional authenticity and
+  subjective aesthetics remain incompletely assessed. Evaluation-only backgrounds remain blocked
+  from production; music popularity, Instagram availability and rights are unverified.
 
 ### Phase 18: Candidate ranking and regeneration
+- Status: Not started. Its following opening requirements are mandatory acceptance criteria, not
+  optional future enhancements:
+  1. Improve meaningful differentiation between candidate quality scores.
+  2. Verify originality evidence and resolve inappropriate `review_required` propagation.
+  3. Integrate music-mismatch and duplicate-history findings correctly into candidate selection.
+  4. Ensure unresolved critical failures cannot be overridden by weighted quality scores.
+  5. Refine music ranking for humor and everyday-relatability content, deferred from Phase 15.
+  6. Integrate structured Phase 17 feedback into targeted candidate regeneration.
+  7. Prevent production-ineligible candidates from being selected for production.
 - Objective: Rank and refine candidates.
 - Deliverables: Ranking and regeneration policy.
 - Dependencies: Phases 16–17.

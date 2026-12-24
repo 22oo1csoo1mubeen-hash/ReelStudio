@@ -1,8 +1,8 @@
 # Project Progress
 
-## Current status: Phase 16 development complete and owner-approved; Phase 17 authorized
+## Current status: Phase 17 completed for development and owner-approved; Phase 18 not started
 
-Phases 0-15 are completed for development; Phase 16 was approved on 2026-12-24. Phase 17 automated quality assessment is authorized and in progress. Prior Phase 11-15 provider, research, asset, music-rights and production limitations remain in force. Phase 18 and later work are not authorized.
+Phases 0-16 are completed for development; Phase 17 Automated Quality Assessment was completed for development and owner-approved on 2026-12-24. Prior provider, research, asset, music-rights and production limitations remain in force. Phase 18 has not started and remains separately authorized work.
 
 Phase 2A — Reference Collection and Technical Analysis (completed and approved)
 Phase 2B — Automated Semantic Reference Analysis (completed and approved)
@@ -711,3 +711,134 @@ tests in 68.86 seconds with FFmpeg/FFprobe; Ruff lint and formatting passed (162
 synthetic comparisons took 0.0114/0.1168/0.4643 seconds at 50/500/2,000 history sizes. No Phase 17
 work, provider request, paid service, new dependency or additional expenditure was used. Phase 17
 is now authorized and in progress; Phase 16 has been checkpointed separately.
+
+## Phase 17 implementation handover (historical; superseded by owner approval below)
+
+Phase 16 checkpoint `8f9c7f1ad22f2ddc283020f391988aba53008666` is pushed to `origin/main`; local
+and remote were synchronized with a clean working tree immediately after the push. Phase 17 is
+authorized and in progress. Its changes must remain uncommitted pending owner review. Phase 18 is
+not authorized.
+
+The `reelstudio.quality` package provides typed, serializable and versioned checks; deterministic
+pre-render assessment; post-render FFprobe/FFmpeg probing, full decode and three-frame sampling;
+append-only SQLite assessment and feedback storage; and `quality status`, `brief`, `candidate`,
+`video`, `latest`, `feedback` and `gallery` commands. Creative quality, technical validity and
+production eligibility remain separate. Missing evidence is `not_assessed`. Optional Phase 16
+comparisons can be supplied. No inference, network request, dependency or expenditure was added.
+
+The private gallery is `references/reports/quality-assessment/phase17-review/index.html`. It has
+nine actual Phase 12 encoded previews with stored brief/composition evidence and eleven synthetic
+cases. Historical Phase 12 results are labeled separately; this execution did not newly validate
+those encodes. This Codex process could not locate FFmpeg/FFprobe in WinGet Packages, PATH or the
+checked standard installation directories despite the local MP4 files being present. As a result,
+new post-render checks and the full native multimedia regression remain blocked in this process.
+There is no evidence that an MP4 itself is defective. Do not interpret unavailable tools as a
+media-quality failure.
+
+The final focused quality suite passed 7 tests in 0.10 seconds. Project Ruff lint passed and 169
+Python files passed Ruff formatting checks. A full suite attempt in this process produced 349
+passed, 4 failed and 25 skipped in 34.15 seconds. All four failures were reference image analysis
+or report tests failing because FFprobe could not be found; 25 FFmpeg/FFprobe integration checks
+were skipped for the same tool-discovery limitation. This is not a clean full regression. Rerun
+it natively using the previously established process-scoped tool path; do not reinstall FFmpeg:
+
+```powershell
+Set-Location C:\ReelStudio
+$ffprobe = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages') -Filter ffprobe.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $ffprobe) { throw 'Could not find the installed FFprobe executable under WinGet Packages.' }
+$env:REELSTUDIO_FFMPEG_BIN = $ffprobe.DirectoryName
+$env:PATH = "$($ffprobe.DirectoryName);$env:PATH"
+.\.venv\Scripts\ruff.exe check .
+.\.venv\Scripts\ruff.exe format --check .
+.\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp .pytest-phase17-native
+.\.venv\Scripts\python.exe -m reelstudio quality gallery
+git diff --check
+git check-ignore -v .env.local data/intelligence.sqlite3 references/reports/quality-assessment/phase17-review/index.html
+git status --short
+```
+
+Assessment fixtures are rule demonstrations and prior rendered outputs, not independent human
+ground truth; false-positive and false-negative rates are unavailable. Heuristics cannot robustly
+score emotional quality, fluency, humor, semantic background fit, natural motion or beauty. Three
+frame samples do not establish continuous readability or pacing. Rights and asset-use approval
+remain separate gates. Reported additional expenditure: $0.
+
+The final focused assessment suite passed 7 tests in 0.10 seconds; project Ruff lint passed and
+169 Python files passed formatting checks. An in-process loop assessed 200 pre-render inputs in
+0.0117 seconds total (about 0.058 ms each), excluding CLI startup, database I/O and post-render
+media work.
+
+
+## Phase 17 refinement handover (historical; superseded by owner approval below)
+
+This entry supersedes the earlier Phase 17 environment-blocked handover above. Phase 17 work is
+implemented and remains uncommitted. Phase 18 has not started.
+
+- Evidence associations bind the actual candidate and display text to a brief, exact composition
+  report, renderer manifest, source background and encoded MP4. File hashes and measurement
+  timestamps are stored; a stale-file check rejects changed artifacts. The prior mismatch between
+  Phase 12 refined MP4 previews and root-file render/composition metadata is removed.
+- The private gallery now contains nine freshly rendered examples: three English, three Roman Hindi
+  and three Hinglish. Static photo, animated photo and moving-footage modes are all present. Each
+  output passed its renderer validation and full decode; three representative encoded mobile-size
+  frames per Reel are included. Evaluation backgrounds remain production-ineligible.
+- Linked composition measurements provide resolved family/size, measured bounds, safe-area result,
+  text-region post-treatment contrast, five transformed-background frame metrics and source quality.
+  These are render-time measurements, not OCR or measurements reconstructed from the encoded
+  composite.
+- Post-render checks inspect MP4/MOV container, stream presence, 1080x1920 dimensions, aspect ratio,
+  frame rate, duration, silent-audio policy, full decode and five distributed samples. A coarse
+  mode-specific frame-delta check warns on possible moving-footage freezes; intentional static-photo
+  mode is exempt. Sampling cannot prove continuous readability or catch every short freeze.
+- Eight local encoded controls produced their expected check statuses: 320x568 output and all-black
+  output fail; moving source frozen after its opening warns; invalid container bytes fail; clipped
+  text and oversized text fail measured bounds; 12px text warns; 1.23:1 low-contrast text fails. The
+  four synthetic text composites use measured Pillow bounds and known colors, not OCR or the approved
+  renderer output.
+- Phase 16 compares against local saved history and earlier examples in this set. Phase 15 named
+  recommendation metadata is attached and assessed for explicit metadata-level mismatch only; no audio
+  or lyrics are retrieved, embedded or acoustically analyzed.
+- Decision logic no longer makes optional `not_assessed` creative judgments block every case.
+  Required missing checks still require review, and critical failures override dimension scores.
+  Scores are reported with measured coverage and do not predict audience response.
+- The Phase 16 fingerprint adapter now converts its numeric saved font weight into the string field
+  expected by the fingerprint contract; a regression test covers this path.
+
+Native Windows full regression passed **385 tests in 70.48 seconds** using the existing WinGet
+FFmpeg/FFprobe installation. The prior baseline was 378. Targeted tests pass 40 with three FFmpeg
+checks skipped when run without the native executable path. Ruff lint and format checks passed for
+changed source/tests at this checkpoint. Additional final checks: project-wide lint/format, privacy
+checks and `git diff --check` are still to be recorded after final documentation edits. Reported
+additional expenditure: **$0**; no provider calls, downloads, dependencies or billing were used.
+
+Remaining limitations: the controlled clipping/low-contrast findings use known fixture geometry and
+colors, not OCR or pixel inference from arbitrary encoded output; missing-glyph detection is not
+demonstrated. For the nine representative Reels, text-region contrast comes from linked composition
+measurements. Semantic writing
+quality, visual beauty, background subject suitability, natural motion, audio suitability and audience
+response remain human-reviewed or unassessed. Asset rights/authorization remain a separate gate.
+Owner review is required before any Phase 17 commit/push. Do not begin Phase 18.
+
+## Phase 17 final validation and owner approval (2026-12-24)
+
+The current refinement supersedes the 385-test checkpoint above. Native Windows regression passed
+**387 tests in 72.72 seconds** using the existing FFmpeg/FFprobe installation. Ruff lint and
+formatting checks passed, as did `git diff --check` and the Git privacy checks. The private gallery
+was regenerated after the final implementation changes and contains nine fresh rendered Reels plus
+eight encoded defect controls. The nine baseline Reels pass technical validation; the gallery keeps
+their originality review and production-ineligible evaluation backgrounds visible as separate
+outcomes. The controls exercise wrong resolution, black frames, moving-footage freeze, invalid
+container, clipping, tiny text, low contrast and oversized text. Text defect fixtures use known
+geometry/color evidence and do not establish general OCR or arbitrary encoded-pixel detection.
+All eight controls matched their intended targeted checks (8/8), not a general accuracy benchmark.
+All nine Reel scores are 80.6 with 71% coverage, and all nine originality decisions are
+`review_required`. Synthetic music-mismatch and duplicate-history cases returned `pass`; targeted
+correction and verification are mandatory at Phase 18 opening. Missing-glyph detection, continuous
+readability, semantic background suitability, emotional authenticity and subjective aesthetics
+remain limited. Evaluation-only backgrounds are production-ineligible; music popularity, Instagram
+availability and use rights remain unknown. Per-Reel gallery timing means were 0.010 s pre-render,
+1.649 s post-render and 7.409 s render time. No additional expenditure, provider calls, downloads or
+dependencies were used. The owner reviewed the refined gallery and approved Phase 17 for
+development completion. Phase 18 has not started; its seven mandatory opening priorities are in
+`docs/ROADMAP.md`. Existing Phase 23 end-to-end/comprehensive validation requirements remain in
+force.

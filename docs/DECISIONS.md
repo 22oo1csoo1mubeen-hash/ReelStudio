@@ -530,6 +530,74 @@
   remain out of scope. No dependency or additional expenditure.
 - Validation: 29 focused Phase 16 tests and 371 full native Windows tests passed in 68.86 seconds
   with FFmpeg/FFprobe. Ruff lint and formatting passed (162 Python files).
+
+## ADR-044: Keep quality assessment evidence-aware and separate from selection
+
+- Status: Phase 17 completed for development and owner-approved on 2026-12-24; checkpointed on
+  `origin/main`. Phase 18 has not started.
+- Decision: Assess pre-render metadata and post-render encoded media in separate stages. Each
+  check records a status, evidence, confidence and actionable recommendation. Preserve unknowns as
+  `not_assessed`; independent creative, technical and production-use outcomes never collapse into
+  one score.
+- Technical evidence: Post-render checks use FFprobe metadata, FFmpeg full decode and up to three
+  sampled frames for gross near-black defects. Composition JSON may provide renderer-measured font
+  size, safe-area bounds and contrast. Missing signals are not reconstructed from pixels.
+- Creativity boundary: Text length, script and reading-time estimates are deterministic heuristics.
+  Optional Phase 16 results can be attached, but they do not prove global originality. Semantic
+  background fit, visual beauty, human-like language, emotional resonance, nuanced music fit,
+  continuous readability and likely audience response still need review.
+- Storage: Assessment versions and owner feedback are append-only tables in the ignored
+  intelligence SQLite database. Feedback requires a reason and never changes the saved assessment.
+  Ranking, selection and regeneration remain Phase 18 work.
+- Evaluation: The private gallery contains nine fresh current-language renders and eight controlled
+  encoded defect cases. The controls matched their intended targeted check outcomes (8/8), but no
+  independent adjudicated dataset exists; accuracy, false-positive/false-negative rates and
+  aesthetic success are not claimed.
+- Historical validation status (superseded by the final native validation below): Seven focused
+  tests passed in 0.10 seconds; Ruff lint and formatting passed.
+  Full suite attempt: 349 passed, four FFprobe-dependent tests failed and 25 multimedia checks
+  skipped in 34.15 seconds because this process cannot resolve FFmpeg/FFprobe. Native full
+  regression remains required before Phase 17 review. No paid service, inference, dependency or
+  additional expenditure.
 - Validation: Native Windows regression passed 342 tests in 67.33 seconds with FFmpeg/FFprobe;
   Ruff lint and formatting, `git diff --check`, and Git-ignore checks passed. Reported extra cost
   is $0. The private gallery remains pending owner review.
+
+### ADR-044 refinement record (2026-12-24)
+
+- The earlier three-sample implementation and FFmpeg-unavailable validation paragraphs above are
+  historical and superseded by this refinement record.
+- Evidence now hash-binds brief, text, composition, renderer manifest, background and exact encoded
+  output. Mismatched/stale inputs are rejected. Renderer-provided text bounds, safe area,
+  transformed-background contrast and sample metrics are consumed without claiming OCR from output.
+- Post-render checks use five distributed samples plus full decode and stream/container/FPS/aspect/
+  duration/audio policy. Moving-footage freeze screening is coarse and mode-specific; static photos
+  are not treated as freezes. Optional unknowns do not block all candidates; required missing
+  evidence requests review, and critical failures override scores.
+- Fresh private nine-Reel validation covers English, Roman Hindi, Hinglish and all three modes. Four
+  encoded controls observed the intended wrong-resolution and all-black failures, moving-freeze
+  warning and invalid-container failure. Eleven pre-render synthetic cases remain branch fixtures,
+  not human-labelled truth. Encoded clipping/glyph/low-contrast defect detection is not yet
+  demonstrated.
+- Phase16 local originality history and Phase15 named recommendation metadata are connected. Music
+  is metadata-only; no song audio is retrieved or analyzed. Eight encoded controls cover technical,
+  motion and text-related cases; text fixtures use known bounds/colors, not OCR or generalized pixel
+  analysis. Native regression: 387 passed in 72.72s. Final Ruff lint/format, privacy and diff checks
+  passed. Additional expenditure $0.
+  Final owner review approved Phase 17 for development completion. Phase 18 opening requirements
+  are mandatory and documented in `ROADMAP.md`; Phase 23 comprehensive validation remains required.
+
+### ADR-044 completion record (2026-12-24)
+
+- Nine representative Reels all scored 80.6 at 71% assessment coverage; the current score does not
+  meaningfully differentiate them. All nine originality results remain `review_required`.
+- Synthetic music-mismatch and duplicate-history fixtures returned `pass`; Phase 18 must correct
+  and verify these cases before consuming the signals for selection.
+- Text defect controls rely on fixture-supplied geometry/color, not general OCR or arbitrary
+  encoded-pixel analysis. Missing-glyph, continuous readability, semantic background fit, emotional
+  authenticity and subjective aesthetic assessment remain limited.
+- Evaluation backgrounds remain production-ineligible. Music popularity, Instagram availability
+  and rights are unknown. Phase 17 development completion is not production readiness.
+- Gallery timing means: pre-render 0.010 s, post-render 1.649 s and render 7.409 s per Reel. Native
+  Windows regression passed 387 tests in 72.72 seconds; Ruff, formatting, diff and privacy checks
+  passed. Additional expenditure: $0.

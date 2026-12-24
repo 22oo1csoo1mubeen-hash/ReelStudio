@@ -64,6 +64,14 @@ from reelstudio.originality.fingerprinting import (
 )
 from reelstudio.originality.gallery import write_phase16_gallery
 from reelstudio.paths import ensure_project_directories, find_project_root
+from reelstudio.quality import AssessmentInput, QualityEngine
+from reelstudio.quality.evidence import (
+    EvidenceAssociationError,
+    build_evidence,
+    verify_evidence_manifest,
+)
+from reelstudio.quality.gallery import write_quality_gallery
+from reelstudio.quality.store import QualityStore
 from reelstudio.references.analysis import ReferenceAnalysisError, analyze_references
 from reelstudio.references.annotations import AnnotationValidationError, annotate_reference
 from reelstudio.references.database import ReferenceDatabaseError
@@ -171,6 +179,9 @@ music_app = typer.Typer(
 originality_app = typer.Typer(
     no_args_is_help=True, help="Inspect local originality and creative-diversity signals"
 )
+quality_app = typer.Typer(
+    no_args_is_help=True, help="Assess creative and technical Reel quality locally"
+)
 _RESEARCH_CATEGORY_OPTION = typer.Option(
     [], "--category", help="Category; repeat for multiple categories."
 )
@@ -196,6 +207,7 @@ research_app.add_typer(research_watchlist_app, name="watchlist")
 research_app.add_typer(trends_app, name="trends")
 app.add_typer(music_app, name="music")
 app.add_typer(originality_app, name="originality")
+app.add_typer(quality_app, name="quality")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -230,6 +242,9 @@ _STATIC_QUALITY_GALLERY_OUTPUT_OPTION = typer.Option(
     None, "--output", help="Private quality-refinement output directory."
 )
 _DIRECTION_OUTPUT_OPTION = typer.Option(..., "--output", help="Private JSON brief destination.")
+_QUALITY_EVIDENCE_OPTION = typer.Option(
+    None, "--evidence-file", help="Hash-verified evidence bound to this exact encoded output."
+)
 _STATIC_BENCHMARK_GALLERY_OPTION = typer.Option(
     ...,
     "--gallery",
@@ -2561,3 +2576,231 @@ def research_delete_local_data(
     default_report.unlink(missing_ok=True)
     typer.echo("Local research database and default Phase 13 report deleted.")
     typer.echo("Custom report exports must be deleted from their chosen output paths separately.")
+
+
+@quality_app.command("status")
+def quality_status() -> None:
+    """Show local quality assessment storage and version."""
+    from reelstudio.quality.engine import ASSESSMENT_VERSION
+
+    store = QualityStore(find_project_root())
+    typer.echo(
+        json.dumps(
+            {
+                "assessment_version": ASSESSMENT_VERSION,
+                "saved_assessments": store.count(),
+                "database": str(store.path),
+                "inference": "none; deterministic local checks",
+            },
+            indent=2,
+        )
+    )
+
+
+@quality_app.command("brief")
+def quality_brief(
+    text: str,
+    candidate_id: str = typer.Option("manual-brief"),
+    language: str = typer.Option("English"),
+    category: str = typer.Option(""),
+    tone: str = typer.Option(""),
+    duration: float | None = typer.Option(None, min=1, max=60),
+    background_eligible: bool | None = typer.Option(
+        None, "--background-eligible/--background-ineligible"
+    ),
+    provenance: str = typer.Option(""),
+    contrast: float | None = typer.Option(None, min=1, max=21),
+    safe_area_ok: bool | None = typer.Option(None, "--safe-area-ok/--unsafe-area"),
+) -> None:
+    """Assess supplied content and available creative metadata before rendering."""
+    root = find_project_root()
+    assessment = QualityEngine().assess_pre_render(
+        AssessmentInput(
+            candidate_id,
+            text,
+            language,
+            category,
+            tone,
+            duration_seconds=duration,
+            background_eligible=background_eligible,
+            background_provenance=provenance or None,
+            contrast_ratio=contrast,
+            safe_area_ok=safe_area_ok,
+        )
+    )
+    QualityStore(root).save(assessment)
+    typer.echo(json.dumps(assessment.to_dict(), ensure_ascii=False, indent=2))
+
+
+@quality_app.command("candidate")
+def quality_candidate(candidate_id: str) -> None:
+    """Assess a saved Phase 10 candidate using its local metadata."""
+    root = find_project_root()
+    record = ContentStore(root).get_candidate(candidate_id)
+    if record is None:
+        typer.echo("Saved candidate was not found.", err=True)
+        raise typer.Exit(code=2)
+    text = str(record.get("display_text") or record.get("text") or "")
+    if not text:
+        typer.echo("Saved candidate contains no readable text field.", err=True)
+        raise typer.Exit(code=2)
+    fingerprint = fingerprint_from_record(record)
+    memory = CreativeMemory(root)
+    originality_result = OriginalityEngine().evaluate(
+        fingerprint,
+        [item for item in memory.recent_all(limit=100) if item.fingerprint_id != candidate_id],
+        reference_text_hashes=load_reference_text_hashes(root),
+    )
+    assessment = QualityEngine().assess_pre_render(
+        AssessmentInput(
+            candidate_id,
+            text,
+            record.get("language"),
+            record.get("primary_category"),
+            record.get("emotional_tone"),
+            reading_seconds=record.get("reading_time_seconds"),
+            originality={
+                "decision": originality_result.decision,
+                "comparison_count": len(originality_result.matches),
+                "signal_count": sum(len(match.signals) for match in originality_result.matches),
+            },
+        )
+    )
+    QualityStore(root).save(assessment)
+    typer.echo(json.dumps(assessment.to_dict(), ensure_ascii=False, indent=2))
+
+
+@quality_app.command("brief-file")
+def quality_brief_file(path: Path) -> None:
+    """Assess a saved Phase 12 brief using linked composition measurements when present."""
+    try:
+        brief = json.loads(path.read_text(encoding="utf-8"))
+        content = brief["content"]
+        composition_path = path.with_name(
+            f"{path.stem.replace('brief-', 'reel-')}.composition.json"
+        )
+        composition = (
+            json.loads(composition_path.read_text(encoding="utf-8"))
+            if composition_path.is_file()
+            else {}
+        )
+        linked_evidence: dict[str, object] = {}
+        render = composition.get("render", {})
+        video_path = Path(str(render.get("video", ""))) if render.get("video") else None
+        manifest_value = render.get("metadata")
+        manifest_path = Path(str(manifest_value)) if manifest_value else None
+        if video_path and manifest_path and video_path.is_file() and manifest_path.is_file():
+            linked = build_evidence(path, composition_path, manifest_path, video_path)
+            linked_evidence = linked.to_dict()
+        selected = composition.get("selected", {})
+        bounds = selected.get("normalized_bounds")
+        safe_area = composition.get("typography_spec", {}).get("safe_area", {})
+        safe = (
+            (
+                bool(bounds)
+                and bounds[0] >= safe_area.get("left", 0.08)
+                and bounds[1] >= safe_area.get("top", 0.08)
+                and bounds[2] <= 1 - safe_area.get("right", 0.08)
+                and bounds[3] <= 1 - safe_area.get("bottom", 0.14)
+            )
+            if bounds
+            else None
+        )
+        assessment = QualityEngine().assess_pre_render(
+            AssessmentInput(
+                candidate_id=str(content["candidate_id"]),
+                text=str(content["display_text"]),
+                language=content.get("language"),
+                category=content.get("category"),
+                tone=content.get("emotional_tone"),
+                reading_seconds=float(content.get("reading_time_seconds", 0)) or None,
+                duration_seconds=float(brief.get("playback", {}).get("duration_seconds", 0))
+                or None,
+                background_eligible=brief.get("background", {}).get("production_eligible"),
+                background_provenance=str(brief.get("background", {}).get("source_page", ""))
+                or None,
+                typography={"actual_font_size": selected.get("actual_font_size")}
+                if selected.get("actual_font_size")
+                else {},
+                contrast_ratio=selected.get("readability", {}).get(
+                    "contrast_ratio_10th_percentile"
+                ),
+                safe_area_ok=safe,
+                evidence=linked_evidence,
+            )
+        )
+        QualityStore(find_project_root()).save(assessment)
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError, sqlite3.Error) as exc:
+        typer.echo(f"Creative brief assessment failed: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(assessment.to_dict(), ensure_ascii=False, indent=2))
+
+
+@quality_app.command("video")
+def quality_video(
+    path: Path,
+    candidate_id: str = typer.Option("rendered-asset"),
+    width: int = typer.Option(1080, min=64, max=4320),
+    height: int = typer.Option(1920, min=64, max=7680),
+    duration: float | None = typer.Option(None, min=1, max=60),
+    evidence_file: Path | None = _QUALITY_EVIDENCE_OPTION,
+) -> None:
+    """Probe, fully decode and sample the actual encoded video."""
+    try:
+        linked_evidence: dict[str, object] = {}
+        background_mode = None
+        if evidence_file is not None:
+            evidence = verify_evidence_manifest(evidence_file)
+            if Path(evidence.source_paths["encoded"]).resolve() != path.resolve():
+                raise EvidenceAssociationError(
+                    "Evidence file is bound to a different encoded output."
+                )
+            linked_evidence = evidence.to_dict()
+            background_mode = str(evidence.background.get("mode", "")) or None
+            if duration is None:
+                expected = evidence.render_configuration.get("duration_seconds")
+                duration = float(expected) if expected is not None else None
+        assessment = QualityEngine().assess_post_render(
+            path,
+            resolve_media_tools(),
+            candidate_id=candidate_id,
+            expected_size=(width, height),
+            expected_duration=duration,
+            evidence=linked_evidence,
+            background_mode=background_mode,
+        )
+        QualityStore(find_project_root()).save(assessment)
+    except (OSError, MediaToolError, sqlite3.Error, ValueError) as exc:
+        typer.echo(f"Post-render assessment failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(assessment.to_dict(), ensure_ascii=False, indent=2))
+
+
+@quality_app.command("latest")
+def quality_latest(candidate_id: str | None = None) -> None:
+    """Show the latest saved assessment, optionally for one candidate."""
+    result = QualityStore(find_project_root()).latest(candidate_id)
+    if result is None:
+        typer.echo("No saved quality assessment was found.", err=True)
+        raise typer.Exit(code=2)
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@quality_app.command("feedback")
+def quality_feedback(assessment_id: str, decision: str, reason: str) -> None:
+    """Append owner quality feedback without changing assessment evidence."""
+    try:
+        QualityStore(find_project_root()).record_feedback(assessment_id, decision, reason)
+    except (ValueError, sqlite3.Error) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo("Owner feedback recorded in the local assessment ledger.")
+
+
+@quality_app.command("gallery")
+def quality_gallery(open_report: bool = typer.Option(True, "--open/--no-open")) -> None:
+    """Create and optionally open the private Phase 17 evaluation fixture gallery."""
+    report = write_quality_gallery(find_project_root())
+    typer.echo(str(report))
+    if open_report:
+        webbrowser.open(report.as_uri())
