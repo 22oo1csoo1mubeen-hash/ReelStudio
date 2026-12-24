@@ -503,6 +503,33 @@
   downloads, Tavily/Gemini calls or paid services are used. Reported additional expenditure: $0.
 - Gate: Phase 15 commit/push is owner-authorized. Phase 16 is separately authorized; keep its
   changes uncommitted pending review and do not begin Phase 17.
-- Validation: Native Windows regression passed 342 tests in 68.51 seconds with FFmpeg/FFprobe;
+
+## ADR-043: Keep originality decisions local, layered and uncertainty-aware
+
+- Status: Implemented and owner-approved for development; checkpoint authorized (2026-12-24).
+- Decision: Persist typed creative fingerprints, lifecycle events, comparisons and owner override
+  audit records in additive tables in the ignored intelligence SQLite database. Hard-reject only
+  normalized exact text and exact private-reference text-hash matches. Near text, explicit or
+  mapped concepts, perceptual asset matches and repeated creative patterns generate review or
+  warning signals; diversity contributes only a bounded soft penalty.
+- Similarity: Use NFKC/case/punctuation/whitespace normalization, character trigrams, token
+  Jaccard, sequence similarity, a small Roman-Hindi spelling map, explicit concept IDs and a tiny
+  local English/Roman-Hindi phrase map. Use SHA-256/provider asset IDs and local image dHash; only
+  compare moving-video frame hashes when a caller supplies them. Shared category, mood or
+  atmosphere alone is not duplication evidence.
+- Memory: Keep generated/evaluated/rejected/selected/exported/published lifecycle events separate.
+  Export is not publication. Rejected records do not count as selected/exported/published history.
+  Owner overrides require a reason and do not clear production, privacy or licensing gates.
+- Evidence: 12 synthetic expected-decision fixtures agree with current rules; eight actual Phase
+  12 briefs with evaluation-only backgrounds are in the private gallery without being labeled
+  ground truth. Private reference wording is checked through existing local hashes; paraphrases and
+  distinctive reference structures remain undetectable from those hashes.
+- Limits: Semantic and cross-language comparisons are heuristic; no global uniqueness, plagiarism
+  or copyright conclusion is available. Image dHash can produce false matches/misses and moving
+  footage is not decoded for new frame samples. Phase 17 quality and Phase 18 ranking/regeneration
+  remain out of scope. No dependency or additional expenditure.
+- Validation: 29 focused Phase 16 tests and 371 full native Windows tests passed in 68.86 seconds
+  with FFmpeg/FFprobe. Ruff lint and formatting passed (162 Python files).
+- Validation: Native Windows regression passed 342 tests in 67.33 seconds with FFmpeg/FFprobe;
   Ruff lint and formatting, `git diff --check`, and Git-ignore checks passed. Reported extra cost
   is $0. The private gallery remains pending owner review.

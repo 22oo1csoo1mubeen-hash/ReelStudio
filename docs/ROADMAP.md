@@ -196,7 +196,7 @@ alter the seven-stage, 25-phase roadmap.
 
 ## Stage 5 — Quality Intelligence
 
-### Phase 16: Originality and diversity engine (authorized, in progress)
+### Phase 16: Originality and diversity engine (completed and owner-approved for development)
 - Objective: Detect textual, concept, asset and combined-pattern repetition while keeping distinct
   creative work eligible and preserving ReelStudio's aesthetic identity.
 - Deliverables: Typed serializable fingerprints, calibrated local similarity signals, perceptual
@@ -208,8 +208,14 @@ alter the seven-stage, 25-phase roadmap.
   Roman-Hindi limits honestly stated; diverse fixtures avoid routine false rejection; persistent
   history and lifecycle/override behavior are tested; private gallery and full native validation
   pass. Owner review is required before checkpointing.
+- Current implementation evidence: Typed fingerprints, local reference hash-only exact checks,
+  layered content/concept/background/typography/music comparisons, indexed lifecycle memory, CLI
+  commands, 12 synthetic labeled cases and eight saved Phase 12 evaluation briefs are present.
+  Full-project native regression passed 371 tests in 68.86s with FFmpeg/FFprobe; Ruff lint and
+  162-file formatting passed. Owner approval is recorded on 2026-12-24.
 
 ### Phase 17: Automated quality evaluation
+- Status: Authorized and in progress; implementation must remain uncommitted until owner review.
 - Objective: Evaluate technical and aesthetic quality.
 - Deliverables: Quality evaluators and reports.
 - Dependencies: Rendered candidates.
@@ -269,9 +275,10 @@ ReelStudio editorial fit tags. Fifteen primary evaluations (5 English, 5 Roman H
 each have three named options, paired with seven muted local video previews and eight photos from
 existing evaluation-only backgrounds. No audio, artwork, lyrics, current trend claim, Instagram
 availability claim or rights guarantee is present. Full native regression passed 342 tests in
-68.51s; Ruff lint, 154-file formatting, `git diff --check` and Git-ignore checks passed. Phase 15
-is owner-approved for development and authorized for its checkpoint. Phase 16 is authorized and in
-progress; leave its changes pending owner review.
+67.33s; Ruff lint, 154-file formatting, `git diff --check` and Git-ignore checks passed. Phase 15
+is owner-approved for development and authorized for its checkpoint. Phase 16 was subsequently
+completed and owner-approved; its checkpoint is described in the latest Phase 16 handover. Phase 17
+is now authorized and in progress.
 
 
 ### Phase 14 status update (2026-12-24)

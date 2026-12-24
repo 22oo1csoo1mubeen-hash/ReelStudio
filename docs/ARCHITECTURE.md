@@ -7,8 +7,17 @@ Phase 15's local track catalog, metadata adapter, deterministic ranking and priv
 are completed and owner-approved for development. The engine stores parsed Apple identity
 metadata and separate editorial tags; it does not alter rendering or attach audio. Popularity,
 Instagram availability and rights evidence remain unknown; see
-`MUSIC_RECOMMENDATION_ENGINE.md`. Phase 16 originality and diversity work is authorized and in
-progress; it must remain uncommitted pending owner review.
+`MUSIC_RECOMMENDATION_ENGINE.md`. Phase 16 originality and diversity is completed and owner-approved
+for development; see its phase documentation. Phase 17 automated quality assessment is authorized
+and in progress, with its changes kept separate and pending owner review.
+
+Phase 16 adds `reelstudio.originality` as a consumer of saved content records, Phase 12 briefs,
+local background provenance and optional Phase 15 track metadata. It persists typed fingerprints,
+lifecycle events, evaluation results and justified override audit records in additive tables in the
+ignored intelligence SQLite database. Exact text/hash and identity checks are deterministic;
+near-text, image-perceptual and combined-pattern signals retain confidence and reasons. No AI
+provider, external vector store or production asset eligibility is changed. See
+`ORIGINALITY_AND_DIVERSITY_ENGINE.md`.
 
 ## Current implementation
 

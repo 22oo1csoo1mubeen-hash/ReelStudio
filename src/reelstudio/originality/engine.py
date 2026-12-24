@@ -1,0 +1,596 @@
+"""Deterministic, evidence-aware originality and diversity heuristics."""
+
+from __future__ import annotations
+
+import hashlib
+import unicodedata
+from dataclasses import asdict, dataclass
+from difflib import SequenceMatcher
+
+from reelstudio.originality.models import (
+    CreativeFingerprint,
+    SimilarityDecision,
+    SimilaritySignal,
+    normalize_text,
+)
+
+_ROMAN_VARIANTS = {
+    "pyaar": "pyar",
+    "jindagi": "zindagi",
+    "nahin": "nahi",
+    "tumhein": "tumhe",
+    "sukoon": "sukun",
+    "mein": "me",
+}
+_CONCEPT_RULES: tuple[tuple[str, frozenset[str]], ...] = (
+    (
+        "separation_after_daily_contact",
+        frozenset(
+            {
+                "used to talk",
+                "barely speak",
+                "dont talk anymore",
+                "baat karne ka mann",
+                "ab baat nahi",
+                "roz baat hoti thi",
+                "mushkil se baat",
+            }
+        ),
+    ),
+    (
+        "friendship_plans_become_rare",
+        frozenset({"friends plan", "roz milne wale dost", "plan banana pade", "meet our friends"}),
+    ),
+    (
+        "childhood_vacation_nostalgia",
+        frozenset({"summer vacation", "school holidays", "chhutti ka intezar", "purane din"}),
+    ),
+)
+
+
+def _tokens(value: str, *, roman_normalize: bool = False) -> list[str]:
+    words = normalize_text(value).split()
+    if roman_normalize:
+        words = [_ROMAN_VARIANTS.get(word, word) for word in words]
+    return words
+
+
+def _ngrams(value: str, size: int = 3) -> set[str]:
+    compact = " ".join(_tokens(value, roman_normalize=True))
+    if not compact:
+        return set()
+    if len(compact) < size:
+        return {compact}
+    return {compact[index : index + size] for index in range(len(compact) - size + 1)}
+
+
+def _jaccard(left: set[str], right: set[str]) -> float:
+    union = left | right
+    return len(left & right) / len(union) if union else 0.0
+
+
+def _concept_key(fingerprint: CreativeFingerprint) -> tuple[str | None, str]:
+    content = fingerprint.content
+    if content.concept_id:
+        return content.concept_id.casefold(), "explicit concept ID"
+    candidate = normalize_text(content.concept or content.text)
+    for key, phrases in _CONCEPT_RULES:
+        if any(normalize_text(phrase) in candidate for phrase in phrases):
+            return key, "small local multilingual phrase map"
+    return None, "no recognized concept evidence"
+
+
+def _asset_signals(
+    candidate: CreativeFingerprint, prior: CreativeFingerprint
+) -> list[SimilaritySignal]:
+    left, right = candidate.background, prior.background
+    signals: list[SimilaritySignal] = []
+    if left.sha256 and right.sha256 and left.sha256.casefold() == right.sha256.casefold():
+        signals.append(
+            SimilaritySignal("background", 1.0, "high", "Identical background file hash.", "sha256")
+        )
+    elif (
+        left.provider
+        and right.provider
+        and left.provider_asset_id
+        and right.provider_asset_id
+        and left.provider.casefold() == right.provider.casefold()
+        and left.provider_asset_id.casefold() == right.provider_asset_id.casefold()
+    ):
+        signals.append(
+            SimilaritySignal(
+                "background", 1.0, "high", "Same provider asset identity.", "provider ID"
+            )
+        )
+    elif left.perceptual_hash and right.perceptual_hash:
+        try:
+            distance = (int(left.perceptual_hash, 16) ^ int(right.perceptual_hash, 16)).bit_count()
+        except ValueError:
+            distance = 64
+        if distance <= 6:
+            signals.append(
+                SimilaritySignal(
+                    "background",
+                    1.0 - distance / 64,
+                    "medium",
+                    f"Image perceptual hashes differ by {distance}/64 bits; review visually.",
+                    "dHash",
+                )
+            )
+    elif left.sampled_frame_hashes and right.sampled_frame_hashes:
+        pairs = list(zip(left.sampled_frame_hashes, right.sampled_frame_hashes, strict=False))
+        distances: list[int] = []
+        for a, b in pairs[:16]:
+            try:
+                distances.append((int(a, 16) ^ int(b, 16)).bit_count())
+            except ValueError:
+                continue
+        if distances and sum(distance <= 6 for distance in distances) >= max(
+            2, len(distances) // 2
+        ):
+            signals.append(
+                SimilaritySignal(
+                    "background",
+                    1 - sum(distances) / (64 * len(distances)),
+                    "low",
+                    "Several supplied sampled-frame hashes are close; "
+                    "temporal coverage is limited.",
+                    "sampled frame dHash",
+                )
+            )
+    return signals
+
+
+def compare_fingerprints(
+    candidate: CreativeFingerprint,
+    prior: CreativeFingerprint,
+    *,
+    reference_match: bool = False,
+) -> SimilarityDecision:
+    """Compare two creative works with separate text, concept and asset evidence."""
+    signals: list[SimilaritySignal] = []
+    reasons: list[str] = []
+    guidance: list[str] = []
+    left_text = candidate.content.normalized_text
+    right_text = prior.content.normalized_text
+    exact = bool(left_text and left_text == right_text)
+    if exact:
+        signals.append(
+            SimilaritySignal(
+                "content",
+                1.0,
+                "high",
+                "Normalized text is identical.",
+                "NFKC + punctuation/space normalization",
+            )
+        )
+        reasons.append("Exact normalized text duplicate.")
+        guidance.append(
+            "Replace the complete idea with a different human experience; "
+            "do not paraphrase this text."
+        )
+    elif left_text and right_text:
+        left_tokens = _tokens(candidate.content.text, roman_normalize=True)
+        right_tokens = _tokens(prior.content.text, roman_normalize=True)
+        if len(left_tokens) >= 2 and left_tokens == right_tokens:
+            signals.append(
+                SimilaritySignal(
+                    "content",
+                    0.96,
+                    "high",
+                    "Roman-Hindi spelling variants normalize to the same token sequence.",
+                    "conservative Roman-Hindi spelling map",
+                )
+            )
+            reasons.append(
+                "Content differs only by recognized Roman-Hindi transliteration variants."
+            )
+            guidance.append(
+                "Keep the original spelling, but create a genuinely different thought "
+                "rather than changing transliteration."
+            )
+        token_score = _jaccard(set(left_tokens), set(right_tokens))
+        char_score = _jaccard(_ngrams(candidate.content.text), _ngrams(prior.content.text))
+        sequence_score = SequenceMatcher(None, left_text, right_text, autojunk=False).ratio()
+        if (
+            len(left_tokens) >= 5
+            and len(right_tokens) >= 5
+            and (sequence_score >= 0.90 or (char_score >= 0.84 and token_score >= 0.78))
+        ):
+            score = max(sequence_score, 0.55 * char_score + 0.45 * token_score)
+            signals.append(
+                SimilaritySignal(
+                    "content",
+                    score,
+                    "high" if sequence_score >= 0.95 else "medium",
+                    "Strong lexical and phrase overlap; this is a heuristic duplicate warning.",
+                    "sequence + character/token n-grams",
+                )
+            )
+            reasons.append("Text is a strong near-duplicate under calibrated lexical rules.")
+            guidance.append(
+                "Keep the broad theme only if useful; change the situation, realization, "
+                "and narrative structure."
+            )
+    candidate_key, candidate_method = _concept_key(candidate)
+    prior_key, prior_method = _concept_key(prior)
+    same_explicit_concept = bool(
+        candidate.content.concept_id
+        and prior.content.concept_id
+        and candidate.content.concept_id.casefold() == prior.content.concept_id.casefold()
+    )
+    same_mapped_concept = bool(candidate_key and candidate_key == prior_key)
+    if same_explicit_concept or same_mapped_concept:
+        confidence = "high" if same_explicit_concept else "medium"
+        method = (
+            "explicit concept ID"
+            if same_explicit_concept
+            else candidate_method + "; " + prior_method
+        )
+        signals.append(
+            SimilaritySignal(
+                "concept",
+                1.0 if same_explicit_concept else 0.82,
+                confidence,
+                "Candidates share an explicit or locally mapped creative concept; "
+                "human review is recommended.",
+                method,
+            )
+        )
+        reasons.append(
+            "Possible concept-level repetition; the method does not establish semantic equivalence."
+        )
+        guidance.append(
+            "Keep the category only if it fits; explore a different emotional realization "
+            "or point of view."
+        )
+    elif candidate.content.concept and prior.content.concept:
+        score = SequenceMatcher(
+            None,
+            normalize_text(candidate.content.concept),
+            normalize_text(prior.content.concept),
+            autojunk=False,
+        ).ratio()
+        if score >= 0.90:
+            signals.append(
+                SimilaritySignal(
+                    "concept",
+                    score,
+                    "medium",
+                    "Supplied concept labels are lexically close.",
+                    "concept-label sequence ratio",
+                )
+            )
+            reasons.append("Supplied concept labels are close; inspect before reusing the idea.")
+            guidance.append(
+                "Retain the emotional category while choosing a distinct underlying observation."
+            )
+    if (
+        candidate.content.structure
+        and prior.content.structure
+        and candidate.content.structure.casefold() == prior.content.structure.casefold()
+        and candidate.content.perspective
+        and prior.content.perspective
+        and candidate.content.perspective.casefold() == prior.content.perspective.casefold()
+    ):
+        signals.append(
+            SimilaritySignal(
+                "writing_structure",
+                0.62,
+                "medium",
+                "The supplied writing-structure and perspective labels repeat.",
+                "typed metadata equality",
+            )
+        )
+        reasons.append("The writing format and perspective have recently repeated together.")
+        guidance.append("Explore another narrative structure only if it suits the idea naturally.")
+    signals.extend(_asset_signals(candidate, prior))
+    if any(item.dimension == "background" for item in signals):
+        reasons.append(
+            "Background identity or perceptual similarity requires review; "
+            "production eligibility is unchanged."
+        )
+        guidance.append(
+            "Choose a different eligible scene if the match is accidental; "
+            "preserve theme rather than the same asset."
+        )
+
+    typography_fields = (
+        "font_family",
+        "font_category",
+        "size_category",
+        "weight",
+        "alignment",
+        "placement",
+        "line_structure",
+    )
+    shared_typography = sum(
+        getattr(candidate.typography, name) is not None
+        and getattr(candidate.typography, name) == getattr(prior.typography, name)
+        for name in typography_fields
+    )
+    if shared_typography >= 3:
+        signals.append(
+            SimilaritySignal(
+                "typography",
+                min(0.90, 0.45 + 0.1 * shared_typography),
+                "medium",
+                f"{shared_typography} typography fingerprint properties repeat.",
+                "typed field comparison",
+            )
+        )
+        guidance.append(
+            "Use font and placement changes only when the text and negative space support them."
+        )
+    music_same = bool(
+        candidate.music.track_id
+        and prior.music.track_id
+        and candidate.music.track_id == prior.music.track_id
+    )
+    if music_same:
+        signals.append(
+            SimilaritySignal("music", 1.0, "high", "Verified track identity repeats.", "track ID")
+        )
+    elif (
+        candidate.music.artist
+        and prior.music.artist
+        and candidate.music.artist.casefold() == prior.music.artist.casefold()
+        and not (
+            candidate.music.title
+            and prior.music.title
+            and normalize_text(candidate.music.title) == normalize_text(prior.music.title)
+        )
+    ):
+        signals.append(
+            SimilaritySignal(
+                "music_artist",
+                0.72,
+                "medium",
+                "The same artist is recommended; recommendation does not prove selection or use.",
+                "artist identity",
+            )
+        )
+    elif (
+        candidate.music.title
+        and prior.music.title
+        and candidate.music.artist
+        and prior.music.artist
+        and normalize_text(candidate.music.title) == normalize_text(prior.music.title)
+        and candidate.music.artist.casefold() == prior.music.artist.casefold()
+    ):
+        signals.append(
+            SimilaritySignal(
+                "music_catalog_duplicate",
+                0.80,
+                "medium",
+                "Title and artist repeat under separate track IDs; version identity needs review.",
+                "normalized title and artist",
+            )
+        )
+    repeated_dimensions = {signal.dimension for signal in signals} & {
+        "background",
+        "typography",
+        "music",
+        "concept",
+    }
+    if len(repeated_dimensions) >= 3:
+        signals.append(
+            SimilaritySignal(
+                "combined",
+                0.78,
+                "medium",
+                "Several independent creative dimensions repeat together; "
+                "review for a predictable combination.",
+                "multi-dimension fingerprint",
+            )
+        )
+        reasons.append("A repeated combination spans multiple creative dimensions.")
+        guidance.append(
+            "Keep the emotional through-line while changing coherent components, not only a font."
+        )
+
+    if exact:
+        decision = "reject"
+    elif any(signal.dimension == "content" and signal.confidence == "high" for signal in signals):
+        decision = "review_required"
+    elif signals:
+        decision = "warning"
+    else:
+        decision = "pass"
+    if reference_match:
+        reasons.append(
+            "Compared against an authorized local reference observation; "
+            "this is not a copyright determination."
+        )
+        if decision == "pass":
+            decision = "warning"
+        guidance.append(
+            "Use only generalized traits; do not reproduce reference wording, media "
+            "or distinctive design."
+        )
+    penalty = min(
+        0.25,
+        sum(
+            0.08 if signal.dimension in {"content", "concept"} else 0.04
+            for signal in signals
+            if signal.dimension in {"content", "concept", "background", "typography", "music"}
+        ),
+    )
+    return SimilarityDecision(
+        candidate.fingerprint_id,
+        prior.fingerprint_id,
+        decision,
+        tuple(signals),
+        tuple(dict.fromkeys(reasons)),
+        tuple(dict.fromkeys(guidance)),
+        penalty,
+    )
+
+
+@dataclass(frozen=True)
+class OriginalityEvaluation:
+    fingerprint_id: str
+    decision: str
+    matches: tuple[SimilarityDecision, ...]
+    diversity: dict[str, object]
+    guidance: tuple[str, ...]
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+class OriginalityEngine:
+    """Evaluate a candidate against bounded history; all decisions remain local and explainable."""
+
+    def compare(
+        self, candidate: CreativeFingerprint, prior: CreativeFingerprint
+    ) -> SimilarityDecision:
+        return compare_fingerprints(candidate, prior)
+
+    def evaluate(
+        self,
+        candidate: CreativeFingerprint,
+        history: tuple[CreativeFingerprint, ...] | list[CreativeFingerprint] = (),
+        *,
+        reference_fingerprints: tuple[CreativeFingerprint, ...] = (),
+        reference_text_hashes: set[str] | None = None,
+    ) -> OriginalityEvaluation:
+        comparisons = [
+            compare_fingerprints(candidate, prior)
+            for prior in history
+            if prior.fingerprint_id != candidate.fingerprint_id
+        ]
+        comparisons.extend(
+            compare_fingerprints(candidate, prior, reference_match=True)
+            for prior in reference_fingerprints
+            if prior.fingerprint_id != candidate.fingerprint_id
+        )
+        comparisons.sort(
+            key=lambda item: (
+                item.decision == "reject",
+                item.decision == "review_required",
+                len(item.signals),
+            ),
+            reverse=True,
+        )
+        local_reference_match = bool(
+            reference_text_hashes
+            and hashlib.sha256(
+                unicodedata.normalize("NFKC", candidate.content.text.strip())
+                .casefold()
+                .encode("utf-8")
+            ).hexdigest()
+            in reference_text_hashes
+        )
+        if local_reference_match:
+            comparisons.insert(
+                0,
+                SimilarityDecision(
+                    candidate.fingerprint_id,
+                    "private-reference-text-hash-match",
+                    "reject",
+                    (
+                        SimilaritySignal(
+                            "reference_text",
+                            1.0,
+                            "high",
+                            "Exact normalized text hash matched the local private "
+                            "reference corpus.",
+                            "local SHA-256 comparison",
+                        ),
+                    ),
+                    (
+                        "Exact local reference-text hash match; source text and reference "
+                        "identity were not loaded into the report.",
+                    ),
+                    (
+                        "Replace the wording and underlying observation; use generalized "
+                        "traits only.",
+                    ),
+                ),
+            )
+        hard_reject = any(item.decision == "reject" for item in comparisons)
+        review = any(item.decision == "review_required" for item in comparisons)
+        warnings = any(item.decision == "warning" for item in comparisons)
+        diversity = self.diversity_summary(candidate, history)
+        decision = (
+            "reject"
+            if hard_reject
+            else "review_required"
+            if review
+            else "warning"
+            if warnings
+            else "pass"
+        )
+        return OriginalityEvaluation(
+            candidate.fingerprint_id,
+            decision,
+            tuple(comparisons[:12]),
+            diversity,
+            tuple(
+                dict.fromkeys(
+                    guidance for match in comparisons[:4] for guidance in match.variation_guidance
+                )
+            ),
+        )
+
+    def diversity_summary(
+        self,
+        candidate: CreativeFingerprint,
+        history: tuple[CreativeFingerprint, ...] | list[CreativeFingerprint],
+    ) -> dict[str, object]:
+        active = list(history)
+        dimensions = {
+            "language": (candidate.content.language, "content", "language"),
+            "category": (candidate.content.category, "content", "category"),
+            "tone": (candidate.content.emotional_tone, "content", "emotional_tone"),
+            "structure": (candidate.content.structure, "content", "structure"),
+            "scene": (candidate.background.scene_category, "background", "scene_category"),
+            "background_type": (
+                candidate.background.background_type,
+                "background",
+                "background_type",
+            ),
+            "atmosphere": (candidate.background.atmosphere, "background", "atmosphere"),
+            "font_family": (candidate.typography.font_family, "typography", "font_family"),
+            "font_category": (candidate.typography.font_category, "typography", "font_category"),
+            "placement": (candidate.typography.placement, "typography", "placement"),
+            "music_track": (candidate.music.track_id, "music", "track_id"),
+            "music_artist": (candidate.music.artist, "music", "artist"),
+            "music_mood": (candidate.music.mood, "music", "mood"),
+        }
+        counts: dict[str, int] = {}
+        repeated: list[str] = []
+        for name, (value, section, attribute) in dimensions.items():
+            if value is None or not str(value).strip():
+                continue
+            count = sum(
+                str(getattr(getattr(item, section), attribute, None) or "").casefold()
+                == str(value).casefold()
+                for item in active
+            )
+            counts[name] = count
+            if count >= 2 and name not in {"language", "category"}:
+                repeated.append(name)
+        # A broad category is context, not a rejection criterion.
+        penalty = min(0.25, 0.04 * len(repeated))
+        guidance: list[str] = []
+        if "scene" in repeated or "background_type" in repeated:
+            guidance.append(
+                "Consider a different scene or background mode if it still supports the idea."
+            )
+        if "font_family" in repeated or "placement" in repeated:
+            guidance.append(
+                "Let negative space and readability choose typography; vary only where "
+                "composition allows."
+            )
+        if "music_artist" in repeated or "music_track" in repeated:
+            guidance.append("Choose another equally suitable artist or track when available.")
+        return {
+            "history_count": len(active),
+            "dimension_counts": counts,
+            "repeated_dimensions": repeated,
+            "soft_penalty": penalty,
+            "guidance": guidance,
+            "comparison_scope": "bounded local history; no global uniqueness claim",
+        }

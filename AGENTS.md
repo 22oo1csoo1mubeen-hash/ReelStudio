@@ -141,7 +141,7 @@ Phase 14 current validation (2026-12-24): owner-curated Meta pass checked 9 cand
 
 ## Latest phase handover (2026-12-24)
 
-Phase 14 conditional development completion is checkpointed at `f6918f2` on `origin/main`. Phase 15 is completed and owner-approved for development; the owner authorized its checkpoint. Its private gallery is `references/reports/music-recommendation/phase15-review/index.html`. It uses 247 Apple India Store identity records, 49 editorial tags, and offline context-aware recommendation ranking. No trend, Instagram availability or rights claim is made. Phase 16 is authorized and in progress; keep its changes uncommitted pending owner review and do not begin Phase 17.
+Phase 14 conditional development completion is checkpointed at `f6918f2` on `origin/main`. Phase 15 is completed and owner-approved; its checkpoint is `3089b07`. Phase 16 is completed and owner-approved for development; the owner authorized its checkpoint. Phase 17 automated quality assessment is authorized and in progress; keep Phase 17 changes uncommitted pending owner review and do not begin Phase 18.
 
 Phase 15 final verification (2026-12-24): 342 native Windows tests passed in 67.33 seconds with existing FFmpeg/FFprobe; Ruff lint, formatting, diff and privacy checks passed. The private gallery has 15 cases and 45 named options. Reported additional expenditure is $0.
 
@@ -167,5 +167,13 @@ service was used. Additional expenditure is $0.
 Final native Windows regression passed 342 tests in 67.33 seconds with installed FFmpeg/FFprobe;
 Ruff lint passed, 154 files passed formatting checks, `git diff --check` passed, and `.env.local`,
 SQLite databases, reports, briefs and evaluation media were verified Git-ignored. The owner approved
-Phase 15 and authorized its commit/push. Phase 16 is now authorized and in progress; do not
-commit/push Phase 16 or begin Phase 17.
+Phase 15 and authorized its commit/push. This older Phase 16 handover is superseded by the
+completion record below. Phase 17 is now authorized and in progress; do not commit/push Phase 17.
+
+Phase 16 handover (2026-12-24): owner approved development completion. It adds typed fingerprints,
+hash-only local reference checks, layered heuristics, lifecycle memory and a 20-case private gallery
+(12 synthetic fixtures and eight Phase 12 evaluation briefs). Twenty-nine focused tests and 371
+full native tests passed with FFmpeg/FFprobe; Ruff and formatting passed. Its change set is the
+authorized Phase 16 checkpoint. Phase 17 is now authorized and in progress; do not commit or push
+Phase 17 before owner review, and do not begin Phase 18. Preserve Latin-script production text for
+English, Roman Hindi and Hinglish.

@@ -5,10 +5,17 @@ ReelStudio is a local-first Python system planned to generate premium, original 
 **Current work:** Phase 14's conditional development checkpoint is `f6918f2` on `main`. Phase 15
 has been refined into an offline identifiable-song recommender. Its private gallery has 15/15
 named-track primary recommendations across English, Roman Hindi and Hinglish, paired with actual
-local evaluation-only backgrounds. Final native Windows validation passed 342 tests in 68.51s;
+local evaluation-only backgrounds. Final native Windows validation passed 342 tests in 67.33s;
 Ruff lint/format and Git privacy checks passed. The owner approved Phase 15 for development
-completion and authorized its commit/push. Phase 16 is now authorized and in progress; its changes
-remain pending owner review.
+completion and authorized its commit/push. Phase 16 is completed and owner-approved for development;
+the owner authorized its commit/push. Phase 17 is now authorized and in progress.
+
+Phase 16 has an offline fingerprint/similarity engine, lifecycle-aware SQLite memory, CLI review
+commands and a private 20-case gallery combining synthetic fixtures with eight saved Phase 12
+evaluation briefs. Its comparisons are heuristic and do not establish copyright or global
+uniqueness. The full native regression passed 371 tests with FFmpeg/FFprobe, and Ruff lint/format
+checks passed. Phase 16 is approved for development completion. See
+[Originality and diversity engine](docs/ORIGINALITY_AND_DIVERSITY_ENGINE.md).
 
 Phases 0-14 are completed for development, with Phase 13/14 research and production limits recorded. Phase 15's private review catalog contains 247 Apple India Store identity records and 49 locally editorially tagged tracks. It recommends exact titles and artists, but makes no popularity, Instagram availability, or rights claim. See [Phase 15 music guidance](docs/MUSIC_RECOMMENDATION_ENGINE.md).
 

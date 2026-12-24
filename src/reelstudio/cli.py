@@ -17,6 +17,7 @@ from reelstudio import __version__
 from reelstudio.composition import CompositionEngine, CompositionSpec
 from reelstudio.config import ConfigurationError, load_settings
 from reelstudio.creativity.engine import ContentGenerationEngine, ContentGenerationError
+from reelstudio.creativity.integrity import load_reference_text_hashes
 from reelstudio.creativity.knowledge import write_reference_writing_audit
 from reelstudio.creativity.models import ContentRequest
 from reelstudio.creativity.reports import write_evaluation_report, write_gallery_with_status
@@ -55,6 +56,13 @@ from reelstudio.music import (
 )
 from reelstudio.music.catalog import AppleSearchCatalog, CatalogError
 from reelstudio.music.gallery import write_phase15_gallery
+from reelstudio.originality import CreativeMemory, OriginalityEngine
+from reelstudio.originality.fingerprinting import (
+    find_saved_brief,
+    fingerprint_from_record,
+    fingerprint_from_saved_brief,
+)
+from reelstudio.originality.gallery import write_phase16_gallery
 from reelstudio.paths import ensure_project_directories, find_project_root
 from reelstudio.references.analysis import ReferenceAnalysisError, analyze_references
 from reelstudio.references.annotations import AnnotationValidationError, annotate_reference
@@ -160,6 +168,9 @@ trends_app = typer.Typer(
 music_app = typer.Typer(
     no_args_is_help=True, help="Recommend music directions without attaching audio"
 )
+originality_app = typer.Typer(
+    no_args_is_help=True, help="Inspect local originality and creative-diversity signals"
+)
 _RESEARCH_CATEGORY_OPTION = typer.Option(
     [], "--category", help="Category; repeat for multiple categories."
 )
@@ -184,6 +195,7 @@ app.add_typer(research_app, name="research")
 research_app.add_typer(research_watchlist_app, name="watchlist")
 research_app.add_typer(trends_app, name="trends")
 app.add_typer(music_app, name="music")
+app.add_typer(originality_app, name="originality")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -2200,6 +2212,207 @@ def music_gallery(open_report: bool = typer.Option(True, "--open/--no-open")) ->
         report = write_phase15_gallery(find_project_root())
     except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
         typer.echo(f"Music review gallery could not be generated: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(str(report))
+    if open_report:
+        webbrowser.open(report.as_uri())
+
+
+@originality_app.command("status")
+def originality_status() -> None:
+    """Show local fingerprint and lifecycle counts."""
+    memory = CreativeMemory(find_project_root())
+    typer.echo(
+        json.dumps(
+            {
+                "states": memory.counts(),
+                "history_default": "last 30 selected/exported/published",
+                "scope": "local heuristic; no global uniqueness or rights claim",
+            },
+            indent=2,
+        )
+    )
+
+
+@originality_app.command("candidate")
+def originality_candidate(candidate_id: str) -> None:
+    """Evaluate a saved Phase 10 candidate against bounded local creative history."""
+    root = find_project_root()
+    record = ContentStore(root).get_candidate(candidate_id)
+    if record is None:
+        typer.echo("Saved candidate was not found.", err=True)
+        raise typer.Exit(code=2)
+    if record.get("record_status") == "rejected":
+        typer.echo("Rejected content cannot be evaluated as production-ready.", err=True)
+        raise typer.Exit(code=2)
+    memory = CreativeMemory(root)
+    try:
+        saved_brief = find_saved_brief(root, candidate_id)
+        fingerprint = (
+            fingerprint_from_saved_brief(saved_brief)
+            if saved_brief is not None
+            else fingerprint_from_record(record)
+        )
+        memory.save_fingerprint(fingerprint)
+        history = memory.recent_all(limit=100)
+        result = OriginalityEngine().evaluate(
+            fingerprint, history, reference_text_hashes=load_reference_text_hashes(root)
+        )
+        memory.save_evaluation(result)
+        memory.record_state(
+            candidate_id, "rejected" if result.decision == "reject" else "evaluated"
+        )
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        typer.echo(f"Originality evaluation failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+
+
+@originality_app.command("brief")
+def originality_brief(
+    text: str,
+    language: str = typer.Option("English"),
+    category: str = typer.Option(""),
+    tone: str = typer.Option(""),
+    concept: str = typer.Option(""),
+    concept_id: str = typer.Option(""),
+    structure: str = typer.Option(""),
+) -> None:
+    """Evaluate an unsaved creative brief without generating content or calling a provider."""
+    from uuid import uuid4
+
+    root = find_project_root()
+    record = {
+        "candidate_id": f"brief-{uuid4().hex[:12]}",
+        "display_text": text,
+        "language": language,
+        "script": "Latin",
+        "primary_category": category or None,
+        "emotional_tone": tone or None,
+        "concept": concept or None,
+        "concept_id": concept_id or None,
+        "format": structure or None,
+    }
+    try:
+        memory = CreativeMemory(root)
+        fingerprint = fingerprint_from_record(record, provenance="brief")
+        memory.save_fingerprint(fingerprint)
+        result = OriginalityEngine().evaluate(
+            fingerprint,
+            memory.recent_all(limit=100),
+            reference_text_hashes=load_reference_text_hashes(root),
+        )
+        memory.save_evaluation(result)
+        memory.record_state(
+            fingerprint.fingerprint_id, "rejected" if result.decision == "reject" else "evaluated"
+        )
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        typer.echo(f"Brief evaluation failed: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+
+
+@originality_app.command("fingerprint")
+def originality_fingerprint(fingerprint_id: str) -> None:
+    """Inspect one locally stored creative fingerprint."""
+    fingerprint = CreativeMemory(find_project_root()).get(fingerprint_id)
+    if fingerprint is None:
+        typer.echo("Creative fingerprint was not found.", err=True)
+        raise typer.Exit(code=2)
+    typer.echo(fingerprint.to_json())
+
+
+@originality_app.command("brief-file")
+def originality_saved_brief(brief_or_candidate_id: str) -> None:
+    """Evaluate a saved Phase 12 brief with its local background and typography fingerprints."""
+    root = find_project_root()
+    path = find_saved_brief(root, brief_or_candidate_id)
+    if path is None:
+        typer.echo("Saved creative brief was not found.", err=True)
+        raise typer.Exit(code=2)
+    try:
+        memory = CreativeMemory(root)
+        fingerprint = fingerprint_from_saved_brief(path)
+        memory.save_fingerprint(fingerprint, state="evaluated")
+        result = OriginalityEngine().evaluate(
+            fingerprint,
+            memory.recent_all(limit=100),
+            reference_text_hashes=load_reference_text_hashes(root),
+        )
+        memory.save_evaluation(result)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        typer.echo(f"Saved brief evaluation failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+
+
+@originality_app.command("history")
+def originality_history(
+    window_days: int = typer.Option(30, min=1, max=36500),
+    limit: int = typer.Option(30, min=1, max=1000),
+) -> None:
+    """List selected, exported and owner-confirmed published history separately."""
+    items = CreativeMemory(find_project_root()).history(limit=limit, days=window_days)
+    typer.echo(
+        json.dumps(
+            [
+                {
+                    "id": item.fingerprint_id,
+                    "category": item.content.category,
+                    "language": item.content.language,
+                    "scene": item.background.scene_category,
+                    "artist": item.music.artist,
+                    "provenance": item.provenance,
+                }
+                for item in items
+            ],
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+
+
+@originality_app.command("warnings")
+def originality_warnings(limit: int = typer.Option(100, min=1, max=1000)) -> None:
+    """Review recent local reject, warning and manual-review decisions."""
+    items = CreativeMemory(find_project_root()).recent_evaluations(limit=limit)
+    visible = [
+        item for item in items if item["decision"] in {"reject", "warning", "review_required"}
+    ]
+    typer.echo(json.dumps(visible, ensure_ascii=False, indent=2))
+
+
+@originality_app.command("state")
+def originality_state(fingerprint_id: str, state: str, note: str = typer.Option("")) -> None:
+    """Record a candidate lifecycle event; export is not treated as publication."""
+    try:
+        CreativeMemory(find_project_root()).record_state(fingerprint_id, state, note)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        typer.echo(f"Lifecycle update failed: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(f"Recorded lifecycle state: {state}.")
+
+
+@originality_app.command("override")
+def originality_override(fingerprint_id: str, decision: str, rationale: str) -> None:
+    """Log a justified owner review override without clearing licensing or privacy gates."""
+    try:
+        CreativeMemory(find_project_root()).override(fingerprint_id, decision, rationale)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        typer.echo(f"Owner override was not recorded: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(
+        "Override recorded as an audit event; it does not grant production or rights clearance."
+    )
+
+
+@originality_app.command("gallery")
+def originality_gallery(open_report: bool = typer.Option(True, "--open/--no-open")) -> None:
+    """Generate and optionally open the private Phase 16 synthetic review gallery."""
+    try:
+        report = write_phase16_gallery(find_project_root())
+    except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
+        typer.echo(f"Originality gallery could not be generated: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(str(report))
     if open_report:

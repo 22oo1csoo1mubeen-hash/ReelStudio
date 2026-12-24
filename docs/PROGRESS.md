@@ -1,8 +1,8 @@
 # Project Progress
 
-## Current status: Phases 0-14 development complete; Phase 15 owner review pending
+## Current status: Phase 16 development complete and owner-approved; Phase 17 authorized
 
-Stages 1-3 and Phases 0-14 are completed for development. Fifteen of 25 phases are complete (60%). Phase 11's reduced gallery was owner-approved; Phase 12's updated output is technically validated but not represented as personally reviewed. Phase 13 was conditionally approved on 2026-12-23 with research-quality and production limitations documented. Phase 14 was conditionally completed for development on 2026-12-24; Phase 15 is refined and awaiting owner creative review. Phase 16 is not authorized.
+Phases 0-15 are completed for development; Phase 16 was approved on 2026-12-24. Phase 17 automated quality assessment is authorized and in progress. Prior Phase 11-15 provider, research, asset, music-rights and production limitations remain in force. Phase 18 and later work are not authorized.
 
 Phase 2A — Reference Collection and Technical Analysis (completed and approved)
 Phase 2B — Automated Semantic Reference Analysis (completed and approved)
@@ -631,7 +631,7 @@ provider request, download, new dependency or expenditure was used.
 
 The private gallery path is
 `references/reports/music-recommendation/phase15-review/index.html`. Phase 15 has not been
-owner-approved or committed/pushed. Phase 16 remains unauthorized.
+owner-approved or committed/pushed at that earlier Phase 15 checkpoint. That status was superseded when Phase 16 was authorized and completed (see the current status above).
 
 The completed gallery contains 15 usable saved candidates: English 7, Hindi 5 and Hinglish 3;
 the source scripts are Latin 10 and Devanagari 5. No saved usable Roman Hindi candidate was found,
@@ -671,7 +671,7 @@ production eligible. No audio, previews, lyrics or artwork are embedded.
 This refinement made eleven successful read-only Apple metadata requests: one smoke test and ten
 artist searches. Ten sandbox-denied pre-HTTP attempts did not reach Apple. No Tavily/Gemini/Meta
 request, billing, paid service or additional expenditure was used. The final native Windows suite
-passed 342 tests in 68.51 seconds with installed FFmpeg/FFprobe; Ruff lint passed; 154 files passed
+passed 342 tests in 67.33 seconds with installed FFmpeg/FFprobe; Ruff lint passed; 154 files passed
 format check; `git diff --check` passed; and credentials, databases, reports, briefs and media
 were verified ignored. See `docs/MUSIC_RECOMMENDATION_ENGINE.md` for source/ranking/CLI details.
 The owner approved Phase 15 for development completion and authorized its commit/push. Final
@@ -681,4 +681,33 @@ passed. Reported additional expenditure is $0. Known limits: no verified Instagr
 account/region availability or usage-rights evidence; editorial fit is subjective; humor and
 everyday relatability need more refinement; evaluation backgrounds remain non-production assets.
 Minor music-ranking work is scheduled for Phase 18 and comprehensive validation for Phase 23.
-Phase 16 is now authorized and in progress.
+At the time of this Phase 15 checkpoint, Phase 16 was newly authorized and in progress; its completion and approval are recorded below.
+
+## Phase 15 checkpoint and Phase 16 implementation (2026-12-24)
+
+Phase 15 commit `3089b0741516b1c1a01b50a735dac81c71c6bd44` was pushed to `origin/main`; branch
+SHA matched after push. The checkpoint includes named Apple Store metadata recommendations, local
+preference and history support, the 15-case English/Roman-Hindi/Hinglish gallery and documentation.
+It made no additional paid expenditure. Instagram popularity/trends, account/region availability
+and usage rights remain unverified; editorial tags are subjective; evaluation media remains
+non-production.
+
+Phase 16 is completed and owner-approved for development on 2026-12-24. New `reelstudio.originality` code defines
+typed five-part fingerprints and deterministic layered text/concept/asset/typography/music
+signals. Exact normalized candidate text or exact private-reference visible-text hash matches are
+hard rejects. Near text, explicit/local mapped concepts, image dHash, track/artist, writing-format
+and repeated combinations produce explained warnings/review states. Video frame comparison uses
+only supplied hashes; this phase does not decode moving footage to create them. Missing values stay
+unknown. Local memory records separate generated, evaluated, rejected, selected, exported and
+published states. Default recent-production history includes only latest selected/exported/
+published candidates. Owner overrides are audited and cannot clear rights/production gates.
+
+The private gallery now contains 12 synthetic labeled comparisons and eight saved Phase 12 briefs
+with eight local muted evaluation-background previews. The assets retain their evaluation-only
+status. The 12 expected synthetic decisions agree with the rules; this small authored fixture set
+is not an empirical false-positive/false-negative estimate. Eight real briefs have no adjudicated
+similarity labels. The focused Phase 16 suite passes 29 tests. Full native regression passed 371
+tests in 68.86 seconds with FFmpeg/FFprobe; Ruff lint and formatting passed (162 files). One-candidate
+synthetic comparisons took 0.0114/0.1168/0.4643 seconds at 50/500/2,000 history sizes. No Phase 17
+work, provider request, paid service, new dependency or additional expenditure was used. Phase 17
+is now authorized and in progress; Phase 16 has been checkpointed separately.

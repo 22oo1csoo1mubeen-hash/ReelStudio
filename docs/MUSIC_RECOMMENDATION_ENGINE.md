@@ -115,7 +115,7 @@ download or render audio.
 The implementation adds tests for identity parsing, removal of preview/artwork fields, sanitized
 provider failures, local persistence, subjective curation, named offline recommendations,
 repetition avoidance, and the English/Roman Hindi/Hinglish gallery contract. The previous project baseline was
-336 tests. The final native Windows regression passed 342 tests in 68.51 seconds with existing
+336 tests. The final native Windows regression passed 342 tests in 67.33 seconds with existing
 FFmpeg/FFprobe; Ruff lint, 154-file formatting, `git diff --check` and Git-ignore checks passed.
 No additional expenditure occurred. The owner approved the Phase 15 gallery and authorized its
 commit and push. Current known limitations: Instagram trends and account/region availability remain
