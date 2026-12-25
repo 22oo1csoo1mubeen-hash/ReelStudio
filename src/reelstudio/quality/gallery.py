@@ -18,6 +18,7 @@ from reelstudio.music.models import MusicContext
 from reelstudio.music.store import MusicStore
 from reelstudio.originality.engine import OriginalityEngine
 from reelstudio.originality.fingerprinting import fingerprint_from_saved_brief
+from reelstudio.originality.models import ContentFingerprint, CreativeFingerprint
 from reelstudio.originality.store import CreativeMemory
 from reelstudio.quality.engine import QualityEngine
 from reelstudio.quality.evidence import build_evidence, verify_evidence_manifest
@@ -134,6 +135,33 @@ def _checks(items: tuple) -> str:
 
 def _case_card(index: int, item: tuple, engine: QualityEngine, store: QualityStore) -> str:
     case_id, text, language, category, size, duration, eligible = item
+    originality = None
+    if case_id == "duplicate-history":
+        current = CreativeFingerprint(
+            "phase17-duplicate-current",
+            ContentFingerprint(text=text, language=language, script="Latin", category=category),
+            provenance="evaluation",
+        )
+        prior = CreativeFingerprint(
+            "phase17-duplicate-prior",
+            ContentFingerprint(text=text, language=language, script="Latin", category=category),
+            provenance="evaluation",
+        )
+        result = OriginalityEngine().evaluate(current, (prior,))
+        originality = {
+            "decision": result.decision,
+            "comparison_count": len(result.matches),
+            "signal_count": sum(len(match.signals) for match in result.matches),
+            "comparisons": [
+                {
+                    "compared_id": match.compared_id,
+                    "decision": match.decision,
+                    "reasons": list(match.reasons),
+                    "signals": [signal.dimension for signal in match.signals],
+                }
+                for match in result.matches
+            ],
+        }
     result = engine.assess_pre_render(
         AssessmentInput(
             candidate_id=f"phase17-{case_id}",
@@ -148,6 +176,23 @@ def _case_card(index: int, item: tuple, engine: QualityEngine, store: QualitySto
             contrast_ratio=2.1 if case_id == "low-contrast" else 5.2,
             safe_area_ok=case_id != "clipped-safe-area",
             music_mood="melancholic" if case_id == "music-mismatch" else None,
+            music_recommendation=(
+                {
+                    "options": [
+                        {
+                            "track_title": "Controlled melancholic fixture",
+                            "artist_name": "Local synthetic evaluation",
+                            "mood": "melancholic, heartbreak",
+                            "energy": "low",
+                            "availability_status": "unknown",
+                            "licensing_note": "unknown",
+                        }
+                    ]
+                }
+                if case_id == "music-mismatch"
+                else None
+            ),
+            originality=originality,
             typography={"font_size": size} if size else {},
         )
     )
@@ -367,13 +412,10 @@ def _generate_representative_reels(
     music_store = MusicStore(root)
     music_engine = MusicRecommendationEngine()
     originality_engine = OriginalityEngine()
-    originality_history = CreativeMemory(root).recent_all(limit=100)
-    phase12_briefs = root / "references" / "reports" / "creative-direction" / "phase12-review"
-    for historical_path in sorted(phase12_briefs.glob("brief-*.json")):
-        try:
-            originality_history.append(fingerprint_from_saved_brief(historical_path))
-        except ValueError:
-            continue
+    # Evaluation fixtures and previous render revisions are not published creative history.
+    originality_history = CreativeMemory(root).history(
+        limit=100, states=("selected", "exported", "published")
+    )
     cards: list[str] = []
     with ReelRenderer(root, tools) as renderer:
         for index, (candidate_id, mode) in enumerate(zip(source_ids, modes, strict=True), 1):
@@ -498,10 +540,13 @@ def _generate_representative_reels(
                     production_use="evaluation_only",
                 ),
                 fingerprint=fingerprint,
-                originality=originality_engine,
-                history=tuple(originality_history),
+                originality=originality_engine if originality_history else None,
+                history=tuple(
+                    prior
+                    for prior in originality_history
+                    if prior.fingerprint_id != fingerprint.fingerprint_id
+                ),
             )
-            originality_history.append(fingerprint)
             originality_check = next(
                 (check for check in pre.checks if check.check_id == "originality.history"),
                 None,

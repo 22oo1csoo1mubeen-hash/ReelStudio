@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from reelstudio.originality.engine import OriginalityEngine
+from reelstudio.originality.models import ContentFingerprint, CreativeFingerprint
 from reelstudio.quality.engine import QualityEngine
 from reelstudio.quality.evidence import (
     EvidenceAssociationError,
@@ -110,6 +112,36 @@ def test_optional_unknowns_do_not_block_a_valid_pre_render_assessment() -> None:
     )
     assert result.decision == "pass"
     assert result.production_eligibility_status == "pass"
+
+
+def test_music_mood_without_named_recommendation_is_still_checked() -> None:
+    result = QualityEngine().assess_pre_render(
+        AssessmentInput(
+            "funny-adulting",
+            "My friends and I planning a trip with absolutely no money and no permission.",
+            language="English",
+            category="humor",
+            tone="playful humor",
+            music_mood="melancholic heartbreak",
+        )
+    )
+    check = next(item for item in result.checks if item.check_id == "music.compatibility")
+    assert check.status == "warning"
+    assert "conflicts" in check.message
+
+
+def test_missing_originality_history_remains_not_assessed() -> None:
+    result = QualityEngine().assess_pre_render(
+        AssessmentInput(
+            "unpublished-candidate",
+            "A small original thought for the evening.",
+            language="English",
+            originality={"decision": "not_assessed", "comparison_count": 0},
+        )
+    )
+    check = next(item for item in result.checks if item.check_id == "originality.history")
+    assert check.status == "not_assessed"
+    assert result.originality_status == "not_assessed"
     assert result.coverage["optional_unassessed"] > 0
     assert result.overall_score is not None
 
@@ -210,6 +242,97 @@ def test_post_render_detects_missing_asset_without_invoking_media_tools() -> Non
     assert result.stage == "post_render"
     assert result.technical_validity_status == "fail"
     assert result.production_eligibility_status == "not_assessed"
+
+
+def test_actual_melancholic_named_track_mismatch_is_reported_for_humor() -> None:
+    assessment = QualityEngine().assess_pre_render(
+        AssessmentInput(
+            "humor-mismatch",
+            "We laughed until the last bus left.",
+            language="English",
+            category="humor",
+            tone="lighthearted humor",
+            duration_seconds=6,
+            music_recommendation={
+                "options": [
+                    {
+                        "track_title": "Controlled sad track",
+                        "artist_name": "Synthetic fixture",
+                        "mood": "melancholic heartbreak",
+                        "energy": "low",
+                    }
+                ]
+            },
+        )
+    )
+    checks = {item.check_id: item for item in assessment.checks}
+    assert checks["music.named_recommendation"].status == "warning"
+    assert checks["music.compatibility"].status == "warning"
+    assert checks["music.named_recommendation"].recommendation is not None
+
+
+def test_named_track_recommendation_accepts_in_memory_tuple_options() -> None:
+    assessment = QualityEngine().assess_pre_render(
+        AssessmentInput(
+            "tuple-track",
+            "My friends planned a trip with no money.",
+            language="English",
+            category="humor",
+            tone="playful humor",
+            music_recommendation={
+                "options": (
+                    {
+                        "track_title": "Playful track",
+                        "artist_name": "Local fixture",
+                        "mood": "playful, social",
+                        "energy": "moderate",
+                    },
+                )
+            },
+        )
+    )
+    check = next(row for row in assessment.checks if row.check_id == "music.named_recommendation")
+    assert check.status == "pass"
+    assert check.evidence["title"] == "Playful track"
+
+
+def test_real_exact_duplicate_history_flows_into_quality_assessment() -> None:
+    current = CreativeFingerprint(
+        "candidate-current",
+        ContentFingerprint(
+            text="We still save each other a seat.",
+            language="English",
+            script="Latin",
+            category="friendship",
+        ),
+    )
+    prior = CreativeFingerprint(
+        "candidate-prior",
+        ContentFingerprint(
+            text="We still save each other a seat.",
+            language="English",
+            script="Latin",
+            category="friendship",
+        ),
+    )
+    result = OriginalityEngine().evaluate(current, (prior,))
+    assessment = QualityEngine().assess_pre_render(
+        AssessmentInput(
+            "candidate-current",
+            current.content.text,
+            language="English",
+            category="friendship",
+            originality={
+                "decision": result.decision,
+                "comparison_count": len(result.matches),
+                "signal_count": sum(len(match.signals) for match in result.matches),
+            },
+        )
+    )
+    check = next(row for row in assessment.checks if row.check_id == "originality.history")
+    assert result.decision == "reject"
+    assert check.status == "fail"
+    assert check.critical is True
 
 
 def _encode_color_video(tmp_path: Path, color: str = "blue") -> tuple[Path, MediaTools]:

@@ -38,6 +38,23 @@ def test_phase14_research_commands_are_integrated() -> None:
     assert "max-queries" in tavily.output
 
 
+def test_phase18_ranking_workflow_is_integrated() -> None:
+    result = runner.invoke(app, ["rank", "--help"])
+    assert result.exit_code == 0
+    for command in (
+        "evaluation",
+        "pool",
+        "candidate",
+        "inspect",
+        "plan",
+        "revise",
+        "reassess",
+        "history",
+        "gallery",
+    ):
+        assert command in result.output
+
+
 def test_doctor(project_root: Path, monkeypatch) -> None:
     monkeypatch.chdir(project_root)
     result = runner.invoke(app, ["doctor"])

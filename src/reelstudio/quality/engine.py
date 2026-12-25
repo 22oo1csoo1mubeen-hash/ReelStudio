@@ -414,30 +414,50 @@ class QualityEngine:
 
         if item.music_mood is None:
             evidence_missing.append("music editorial mood")
-            checks.append(
-                _check(
-                    "music.compatibility",
-                    "music",
-                    "not_assessed",
-                    "No music mood metadata was supplied.",
+            if item.music_recommendation is None:
+                checks.append(
+                    _check(
+                        "music.compatibility",
+                        "music",
+                        "not_assessed",
+                        "No music mood metadata was supplied.",
+                    )
                 )
-            )
         else:
             intended = (item.tone or item.category or "").casefold()
-            mismatch = any(word in intended for word in ("humor", "humour", "playful")) and any(
-                word in item.music_mood.casefold() for word in ("melancholy", "sad", "heartbreak")
-            )
+            mismatch, mismatch_reason = _music_mismatch(intended, item.music_mood, None)
+            if item.music_recommendation is None:
+                checks.append(
+                    _check(
+                        "music.compatibility",
+                        "music",
+                        "warning" if mismatch else "pass",
+                        mismatch_reason
+                        if mismatch
+                        else (
+                            "Supplied editorial mood has no detected category conflict; "
+                            "no audio was analyzed."
+                        ),
+                        evidence={"intended_tone": intended, "music_mood": item.music_mood},
+                        confidence=0.4,
+                        recommendation=(
+                            "Replace this mood with a lighter, less emotionally "
+                            "contradictory recommendation."
+                        )
+                        if mismatch
+                        else None,
+                    )
+                )
 
         if item.music_recommendation is not None:
             options = item.music_recommendation.get("options", [])
-            primary = options[0] if isinstance(options, list) and options else {}
+            primary = options[0] if isinstance(options, (list, tuple)) and options else {}
             if not isinstance(primary, dict):
                 primary = {}
             mood = str(primary.get("mood", item.music_mood or ""))
             intended = (item.tone or item.category or "").casefold()
-            mismatch = any(term in intended for term in ("humor", "humour", "playful")) and any(
-                term in mood.casefold() for term in ("melancholy", "sad", "heartbreak")
-            )
+            energy = str(primary.get("energy", ""))
+            mismatch, mismatch_reason = _music_mismatch(intended, mood, energy)
             title = primary.get("track_title") or primary.get("title")
             artist = primary.get("artist_name")
             checks.append(
@@ -445,7 +465,7 @@ class QualityEngine:
                     "music.named_recommendation",
                     "music",
                     "warning" if mismatch else "pass" if title and artist else "not_assessed",
-                    "A melancholic editorial mood conflicts with playful content."
+                    mismatch_reason
                     if mismatch
                     else (
                         "Persisted named recommendation and editorial metadata are attached; "
@@ -493,6 +513,8 @@ class QualityEngine:
             status = (
                 "fail"
                 if decision == "reject"
+                else "not_assessed"
+                if decision in {"not_assessed", "unknown", "missing"}
                 else "review_required"
                 if decision in {"warning", "review_required"}
                 else "pass"
@@ -514,6 +536,7 @@ class QualityEngine:
                         else None
                     ),
                     critical=decision == "reject",
+                    applicability="optional" if status == "not_assessed" else "required",
                 )
             )
         elif fingerprint is not None and originality is not None:
@@ -1083,6 +1106,29 @@ class QualityEngine:
         )
 
 
+def _music_mismatch(intended: str, mood: str, energy: str | None) -> tuple[bool, str]:
+    """Flag only clear metadata contradictions; editorial labels are not acoustic evidence."""
+    target = intended.casefold()
+    labels = mood.casefold()
+    humorous = any(term in target for term in ("humor", "humour", "playful", "lighthearted"))
+    friendship = "friendship" in target or target == "friends"
+    heavy = any(
+        term in labels
+        for term in ("melancholy", "melancholic", "heartbreak", "sorrowful", "tragic")
+    )
+    if humorous and heavy:
+        return (
+            True,
+            "Strongly melancholic editorial mood conflicts with explicitly humorous "
+            "or playful content.",
+        )
+    if friendship and any(term in labels for term in ("heartbreak", "betrayal", "sorrowful")):
+        return True, "Heartbreak-oriented editorial mood conflicts with friendship content."
+    if humorous and energy and energy.casefold() in {"very_low", "low"} and heavy:
+        return True, "Low-energy melancholic music metadata conflicts with lighthearted content."
+    return False, ""
+
+
 def _check(
     check_id: str,
     dimension: str,
@@ -1404,7 +1450,11 @@ def _build(
             check.status == "review_required" for check in applicable
         ):
             return "review_required"
-        return "pass" if applicable else "not_assessed"
+        return (
+            "pass"
+            if any(check.status != "not_assessed" for check in applicable)
+            else "not_assessed"
+        )
 
     technical_checks = [check for check in checks if check.dimension == "technical"]
     technical = aggregate(technical_checks)

@@ -433,6 +433,44 @@ def test_curated_track_recommendations_are_named_and_repetition_aware() -> None:
     assert repeated.options[0].track_title != result.options[0].track_title
 
 
+def test_situation_mismatch_penalty_prefers_light_music_for_everyday_humor() -> None:
+    from reelstudio.music.catalog import editorially_tag
+
+    def track(track_id: str, title: str, mood: tuple[str, ...], energy: str) -> MusicTrack:
+        return editorially_tag(
+            MusicTrack(
+                track_id=f"apple-in-{track_id}",
+                title=title,
+                artist=f"Artist {track_id}",
+                version="",
+                source_provider="Apple iTunes Search API",
+                source_record_id=track_id,
+                source_url=f"https://music.apple.com/in/album/{track_id}/{track_id}",
+                metadata_retrieved_at="2026-12-24T00:00:00Z",
+                store_country="IN",
+            ),
+            categories=("humor",),
+            moods=mood,
+            energy=energy,  # type: ignore[arg-type]
+            tempo="steady",
+            vocal="lyrics_optional",
+            rationale="Controlled editorial fit fixture.",
+        )
+
+    dark = track("1", "Somber track", ("humor", "melancholic", "heartbreak"), "low")
+    light = track("2", "Playful track", ("humor", "playful", "warm"), "moderate")
+    context = _context(
+        text="My friends and I planning a trip with no money and no permission.",
+        category="humor",
+        language="English",
+        emotional_tone="playful, relatable humor",
+        background_type="static_photo",
+    )
+    result = MusicRecommendationEngine().recommend(context, tracks=(dark, light))
+    assert result.options[0].track_title == "Playful track"
+    assert result.options[0].score_factors["situation_compatibility"] > 0.9
+
+
 def test_track_store_persists_curated_editorial_state(tmp_path: Path) -> None:
     from reelstudio.music.catalog import editorially_tag
 

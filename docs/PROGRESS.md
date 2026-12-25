@@ -839,6 +839,48 @@ remain limited. Evaluation-only backgrounds are production-ineligible; music pop
 availability and use rights remain unknown. Per-Reel gallery timing means were 0.010 s pre-render,
 1.649 s post-render and 7.409 s render time. No additional expenditure, provider calls, downloads or
 dependencies were used. The owner reviewed the refined gallery and approved Phase 17 for
-development completion. Phase 18 has not started; its seven mandatory opening priorities are in
-`docs/ROADMAP.md`. Existing Phase 23 end-to-end/comprehensive validation requirements remain in
-force.
+development completion. Existing Phase 23 end-to-end/comprehensive validation requirements remain
+in force.
+
+## Phase 18 — Candidate ranking and intelligent regeneration (2026-12-25)
+
+Phase 18 is authorized and implemented for owner review; it is not yet approved or checkpointed. A
+bounded local evaluation pool joins nine Phase 17 rendered evaluation Reels to nine saved Phase 10
+content candidates. The nine rendered candidates span English, Roman Hindi and Hinglish and all
+three background modes. Evidence-weighted ranking uses linked content, visual, originality,
+named-music, owner-preference and verified-research signals with explicit coverage, confidence,
+upper bounds and hard production gates. Pair-aware selection avoids exact and same-language near
+duplicates while preferring available diversity without quotas. In the latest session, the nine
+rendered candidates score from 53.66 to 55.62 at 64% evidence coverage. It selected one Hinglish
+romance case (55.62) and one Roman Hindi nostalgia case (55.44); both remain `review_required` and
+production-ineligible. Unrendered content candidates without an
+assessment score zero rather than receiving inferred credit; the combined-pool score range is not
+a meaningful candidate-quality comparison.
+
+Immutable candidate revisions, append-only session/action history and resumable local persistence
+are stored in the ignored intelligence SQLite database. Typed correction planning maps known Phase
+17 findings to bounded actions. A synthetic clipped-text control was changed and rendered with the
+existing renderer; linked bounds, safe area, technical checks and full decode passed. A local named
+music recommendation changed from mismatch warning to pass without an audio download or rerender.
+Background correction is blocked because the evaluation pool contains no production-authorized
+alternative. These are two successful component-level demonstrations and one blocker, not the
+requested six-case benchmark or production efficacy evidence. The Phase 17 gallery now correctly
+shows its synthetic humor/music mismatch as a warning and exact duplicate history as a critical
+failure.
+
+The private review page is `references/reports/ranking-regeneration/phase18-review/index.html`.
+No provider request, inference, media download, dependency or paid service was used; additional
+expenditure is $0. Semantic/aesthetic judgments, rights, true production eligibility and likely
+audience response remain outside the ranking evidence. Corrections use supplied, exact linked
+evidence; unresolved subjective recommendations stay review-required. Final native regression,
+code-quality and privacy results are recorded in the Phase 18 final-validation entry below.
+
+### Phase 18 final technical validation (2026-12-25)
+
+Native Windows regression passed **414 tests in 72.03 seconds** using the existing installed
+FFmpeg/FFprobe tools. Project Ruff lint passed and all **178 Python files** passed the formatting
+check. `git diff --check` passed (Git emitted only expected LF-to-CRLF working-copy notices).
+Git-ignore checks confirmed `.env.local`, `data/intelligence.sqlite3`, and the private Phase 18
+HTML report are ignored. No tracked ignored artifacts were found. The Phase 17 and Phase 18
+private galleries were regenerated after the final implementation changes. Phase 18 remains
+pending owner review; do not commit, push or start Phase 19 before approval.

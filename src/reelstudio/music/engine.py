@@ -569,6 +569,7 @@ def _rank_tracks(
             preference_fit = 1.0
         energy_fit = _track_energy_fit(context, track)
         freshness = _metadata_freshness(track.metadata_retrieved_at)
+        situation_penalty = _situation_mismatch_penalty(context, track)
         score = (
             0.29 * category_fit
             + 0.24 * mood_fit
@@ -580,6 +581,7 @@ def _rank_tracks(
             + 0.03 * preference_fit
             + 0.03 * freshness
             + 0.03 * track.editorial_confidence
+            - situation_penalty
         )
         if track.track_id in recent_track_ids:
             score -= 0.16
@@ -607,6 +609,37 @@ def _track_energy_fit(context: MusicContext, track: MusicTrack) -> float:
     if category == "motivation":
         return 0.94 if track.energy in {"moderate", "lively"} else 0.78
     return 0.88 if track.energy in {"low", "moderate"} else 0.78
+
+
+def _situation_mismatch_penalty(context: MusicContext, track: MusicTrack) -> float:
+    """Penalize clear narrative/music contradictions without claiming acoustic understanding."""
+    categories = _context_categories(context)
+    moods = {value.casefold() for value in track.mood_tags}
+    tone = context.emotional_tone.casefold()
+    text = context.text.casefold()
+    heavy = any(
+        any(word in mood for word in ("melanchol", "heartbreak", "sorrow", "tragic", "sad"))
+        for mood in moods
+    )
+    explicitly_ironic = any(
+        word in tone for word in ("bittersweet", "dark humor", "ironic", "sarcastic")
+    )
+    if "humor" in categories and heavy and not explicitly_ironic:
+        return 0.28
+    if (
+        "friendship" in categories
+        and any(
+            any(word in mood for word in ("heartbreak", "betrayal", "sorrowful")) for mood in moods
+        )
+        and not any(word in tone for word in ("wistful", "bittersweet", "nostalg"))
+    ):
+        return 0.24
+    planning_humor = any(
+        word in text for word in ("planning", "permission", "no money", "broke", "adulting")
+    )
+    if planning_humor and track.energy in {"very_low", "low"} and heavy and not explicitly_ironic:
+        return 0.34
+    return 0.0
 
 
 def _metadata_freshness(retrieved_at: str) -> float:
@@ -716,6 +749,16 @@ def _track_option(context: MusicContext, track: MusicTrack, score: float, rank: 
         confidence=round(max(0.0, min(score * track.editorial_confidence + score * 0.32, 1.0)), 3),
         score_factors={
             "emotional_category_fit": round(min(1.0, score), 3),
+            "situation_compatibility": round(
+                1.0 - _situation_mismatch_penalty(context, track) / 0.34, 3
+            ),
+            "energy_fit": round(_track_energy_fit(context, track), 3),
+            "reading_attention_fit": round(
+                0.86
+                if context.reading_time_seconds >= 10 and track.energy in {"lively", "high"}
+                else 0.92,
+                3,
+            ),
             "editorial_tag_confidence": round(track.editorial_confidence, 3),
             "metadata_identity": 1.0,
             "popularity_evidence": 0.0,

@@ -9,7 +9,8 @@ metadata and separate editorial tags; it does not alter rendering or attach audi
 Instagram availability and rights evidence remain unknown; see
 `MUSIC_RECOMMENDATION_ENGINE.md`. Phase 16 originality and diversity is completed and owner-approved
 for development; see its phase documentation. Phase 17 Automated Quality Assessment is completed
-for development and owner-approved. Phase 18 ranking and regeneration have not started.
+for development and owner-approved. Phase 18 is authorized and in development; see
+`CANDIDATE_RANKING_AND_REGENERATION.md`. Phase 19 has not started.
 
 Phase 16 adds `reelstudio.originality` as a consumer of saved content records, Phase 12 briefs,
 local background provenance and optional Phase 15 track metadata. It persists typed fingerprints,
@@ -35,6 +36,23 @@ transformed-background samples. Phase 16 local history and Phase 15 persisted na
 recommendation metadata are consumed where available. Human semantic/aesthetic judgments and
 encoded OCR/glyph verification remain outside the deterministic engine. See
 `QUALITY_ASSESSMENT_ENGINE.md`.
+
+## Phase 18 coordinator
+
+`reelstudio.ranking` consumes existing content, creative brief, recommendation, originality and
+quality records. It does not call an external provider or duplicate a renderer. Typed candidate
+snapshots bind to linked text and encoded-file hashes where those exist. The engine applies critical
+integrity/script/originality gates before final selection; private evaluation can select
+review-required records while clearly withholding production eligibility. Dimension scores use
+check and renderer evidence and expose lower-bound score, upper bound, coverage and confidence.
+Pair-aware selection applies mandatory duplicate exclusion and soft diversity without quotas.
+
+Correction plans map recognized Phase 17 checks to component actions. Immutable child revisions
+preserve unaffected material; music-only revisions retain the silent render while marking music
+evidence stale. Changed content or render requires a fresh assessment linked to the exact revision.
+The existing ignored SQLite database stores session snapshots, revision history, current correction
+state and append-only action events. Source authorization, asset rights and track availability are
+never inferred from a high creative score.
 
 Phase 1 provides:
 

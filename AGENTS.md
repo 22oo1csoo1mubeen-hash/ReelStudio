@@ -141,7 +141,7 @@ Phase 14 current validation (2026-12-24): owner-curated Meta pass checked 9 cand
 
 ## Latest phase handover (2026-12-24)
 
-Phase 14 conditional development completion is checkpointed at `f6918f2` on `origin/main`. Phase 15 is completed and owner-approved; its checkpoint is `3089b07`. Phase 16 is completed and owner-approved for development; its checkpoint is `8f9c7f1`. Phase 17 Automated Quality Assessment is completed for development and owner-approved. Its implementation is checkpointed on `origin/main`; Phase 18 has not started and requires separate authorization.
+Phase 14 conditional development completion is checkpointed at `f6918f2` on `origin/main`. Phase 15 is completed and owner-approved; its checkpoint is `3089b07`. Phase 16 is completed and owner-approved for development; its checkpoint is `8f9c7f1`. Phase 17 Automated Quality Assessment is completed for development and owner-approved. Phase 18 is authorized and implemented for owner review, but not approved or checkpointed; Phase 19 has not started.
 
 Phase 15 final verification (2026-12-24): 342 native Windows tests passed in 67.33 seconds with existing FFmpeg/FFprobe; Ruff lint, formatting, diff and privacy checks passed. The private gallery has 15 cases and 45 named options. Reported additional expenditure is $0.
 
@@ -185,4 +185,26 @@ the final native validation and owner approval below. Quality checks keep creati
 technical validity and production eligibility separate. Do not begin Phase 18.
 
 
-Superseding Phase 17 completion handover (2026-12-24): Phase 17 is completed for development and owner-approved. Its private gallery contains nine new current-language renders (three English, three Roman Hindi, three Hinglish), with all static/animated/moving modes, exact hash-verified candidate/brief/composition/manifest/encoded associations and three mobile frames per Reel. Eight controlled encoded cases matched their intended targeted check outcomes (8/8). Each Reel scored 80.6 with 71% assessment coverage and has an originality decision of `review_required`; two synthetic music-mismatch/duplicate-history fixtures incorrectly remain `pass`. The assessment uses five distributed frame samples, FFprobe/FFmpeg integrity checks, renderer-measured text bounds/safe-area/contrast/background metrics, Phase 16 local originality history, and Phase 15 persisted named music metadata. Native Windows regression passed 387 tests in 72.72 seconds; Ruff lint/format, diff and Git privacy checks passed. Missing-glyph detection, continuous readability, semantic/aesthetic assessment and rights clearance remain limited. Phase 18 has not started.
+Superseding Phase 17 completion handover (2026-12-24): Phase 17 is completed for development and owner-approved. Its private gallery contains nine new current-language renders (three English, three Roman Hindi, three Hinglish), with all static/animated/moving modes, exact hash-verified candidate/brief/composition/manifest/encoded associations and three mobile frames per Reel. Eight controlled encoded cases matched their intended targeted check outcomes (8/8). Each Reel scored 80.6 with 71% assessment coverage and has an originality decision of `review_required`; two synthetic music-mismatch/duplicate-history fixtures incorrectly remain `pass`. The assessment uses five distributed frame samples, FFprobe/FFmpeg integrity checks, renderer-measured text bounds/safe-area/contrast/background metrics, Phase 16 local originality history, and Phase 15 persisted named music metadata. Native Windows regression passed 387 tests in 72.72 seconds; Ruff lint/format, diff and Git privacy checks passed. Missing-glyph detection, continuous readability, semantic/aesthetic assessment and rights clearance remain limited.
+
+## Superseding Phase 18 handover (2026-12-25)
+
+Phase 18 — Candidate Ranking, Intelligent Regeneration and Final Creative Selection — is
+implemented for owner review, not approved or checkpointed. Phase 19 has not started. Its local
+evidence-weighted selector, hard gates, pair-aware diversity and immutable revision corrections
+are documented in `docs/CANDIDATE_RANKING_AND_REGENERATION.md`. The private gallery is
+`references/reports/ranking-regeneration/phase18-review/index.html`.
+
+The bounded evaluation pool combines nine Phase 17 rendered evaluation-only candidates (English,
+Roman Hindi and Hinglish; static, animated and moving backgrounds) with nine saved Phase 10
+candidates. In the latest session, rendered scores range 53.66–55.62 at 64% evidence coverage.
+Selection chose a Hinglish romance case (55.62) and a Roman Hindi nostalgia case (55.44); both
+remain `review_required` and production-ineligible. Two component fixes are
+demonstrated: a synthetic clipped-text control was rerendered and passed linked typography,
+safe-area and full-decode checks; a humor/music mismatch was corrected using the local catalog.
+Background selection is blocked because no production-authorized alternative exists. This is not a
+six-case benchmark, and subjective quality, true background suitability and audience response are
+not established. Keep all evaluation content, media, databases, revisions and reports private and
+Git-ignored. No API calls, downloads, new dependencies or expenditure were used. Final native test,
+lint, format and privacy results are recorded in `docs/PROGRESS.md`. Do not commit or push before
+owner approval; do not begin Phase 19.

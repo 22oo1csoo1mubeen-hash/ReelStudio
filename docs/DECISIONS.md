@@ -601,3 +601,29 @@
 - Gallery timing means: pre-render 0.010 s, post-render 1.649 s and render 7.409 s per Reel. Native
   Windows regression passed 387 tests in 72.72 seconds; Ruff, formatting, diff and privacy checks
   passed. Additional expenditure: $0.
+
+## ADR-045: Keep ranking evidence-aware and correction revision-bound
+
+- Status: Phase 18 is authorized and implemented for owner review as of 2026-12-25. Do not
+  checkpoint it until approval; Phase 19 has not started.
+- Decision: Rank only explicit evidence with visible coverage, confidence and score upper bounds.
+  Hard technical, originality, language and production authorization gates remain separate from
+  weighted preference. Evaluation mode may expose an ineligible candidate for comparison but never
+  changes its production status.
+- Selection: A bounded pair-aware selector blocks exact and same-language near-duplicate text and
+  rewards available differences without mandatory distribution quotas. Equivalent evidence may
+  tie. Scores are not predicted audience engagement.
+- Corrections: The planner accepts known Phase 17 issue IDs and typed component inputs. Every
+  change creates an immutable revision. Render-affecting changes require exact-revision rerender
+  and reassessment. Music-only changes preserve silent render evidence, mark music assessment
+  stale, and never download audio. Actions are bounded and persisted with append-only history.
+- Evaluation: Two actual component correction paths passed (a synthetic clipped-text rerender and
+  a local music metadata replacement); background replacement was blocked because no eligible
+  alternative exists. This is not a six-case benchmark. Two selected sample candidates remain
+  review-required and production-ineligible. Originality and aesthetic judgments remain
+  incomplete.
+- Privacy and cost: Private candidate text, reports and SQLite records remain local/Git-ignored.
+  No inference, provider request, download, dependency or paid service was used. Additional
+  expenditure is $0.
+- Validation: Final native Windows test, Ruff, formatting, diff and Git privacy results are
+  recorded in `docs/PROGRESS.md` after final verification.

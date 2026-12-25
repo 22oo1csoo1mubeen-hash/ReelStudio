@@ -236,8 +236,8 @@ alter the seven-stage, 25-phase roadmap.
   from production; music popularity, Instagram availability and rights are unverified.
 
 ### Phase 18: Candidate ranking and regeneration
-- Status: Not started. Its following opening requirements are mandatory acceptance criteria, not
-  optional future enhancements:
+- Status: Authorized and in progress; implementation remains unapproved and uncheckpointed.
+  Opening evidence is mandatory:
   1. Improve meaningful differentiation between candidate quality scores.
   2. Verify originality evidence and resolve inappropriate `review_required` propagation.
   3. Integrate music-mismatch and duplicate-history findings correctly into candidate selection.
@@ -246,9 +246,31 @@ alter the seven-stage, 25-phase roadmap.
   6. Integrate structured Phase 17 feedback into targeted candidate regeneration.
   7. Prevent production-ineligible candidates from being selected for production.
 - Objective: Rank and refine candidates.
-- Deliverables: Ranking and regeneration policy.
+- Deliverables: Evidence-weighted ranking policy, hard eligibility gates, pair-aware diverse
+  selection, immutable revision lineage, bounded corrective actions, local recovery, private
+  evaluation gallery and CLI workflow.
 - Dependencies: Phases 16–17.
-- Acceptance: Best candidates are reproducibly selected.
+- Current local pilot: 18 records (nine rendered Phase 17 evaluation Reels plus nine saved Phase
+  10 candidates), with English 12, Hindi/Roman Hindi 3 and Hinglish 3. The rendered subset covers
+  static photo, animated photo and moving footage. Two evaluation-only winners were selected from
+  actual linked videos; both remain review-required and production-ineligible.
+- Phase 17 score root cause: the assessment collapsed check states into coarse per-dimension
+  pass/warning/review/fail values and then averaged those values. Candidates with similar outcome
+  categories therefore tied despite differing measurements. Phase 18 adds directly observed
+  contrast, font-size, safe-area/bounds and reading-density inputs where linked; it leaves truly
+  equivalent evidence tied. The latest nine rendered scores range 53.66–55.62 at 64% coverage.
+- Verified inherited fixtures: a named melancholic recommendation for humor now yields warning;
+  a real exact text comparison with distinct candidate IDs yields a critical originality failure.
+  The Phase 17 gallery records these results rather than the prior false passes.
+- Corrections demonstrated: one synthetic clipped-text video was rerendered through the existing
+  renderer and passed linked text-bounds, safe-area, technical-integrity and full-decode checks;
+  one local-catalog humor/music mismatch changed from warning to pass without rerender or audio;
+  background reselection remains blocked because the evaluation pool contains zero production-
+  authorized alternatives. These are internal controls, not production assets.
+- Acceptance: hard failures cannot be selected, missing evidence is visible, diverse valid pairs
+  are preferred without quotas, corrections are bounded and reassessed against exact revisions,
+  and production authorization remains separate from evaluation ranking. See
+  `CANDIDATE_RANKING_AND_REGENERATION.md`.
 
 ## Stage 6 — Complete System Integration
 

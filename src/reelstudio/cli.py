@@ -72,6 +72,11 @@ from reelstudio.quality.evidence import (
 )
 from reelstudio.quality.gallery import write_quality_gallery
 from reelstudio.quality.store import QualityStore
+from reelstudio.ranking.adapters import load_brief_candidate, load_candidate_record
+from reelstudio.ranking.corrections import apply_revision, plan_corrections
+from reelstudio.ranking.engine import RankingEngine
+from reelstudio.ranking.models import CandidateRecord, RankingPolicy
+from reelstudio.ranking.store import RankingStore
 from reelstudio.references.analysis import ReferenceAnalysisError, analyze_references
 from reelstudio.references.annotations import AnnotationValidationError, annotate_reference
 from reelstudio.references.database import ReferenceDatabaseError
@@ -182,6 +187,9 @@ originality_app = typer.Typer(
 quality_app = typer.Typer(
     no_args_is_help=True, help="Assess creative and technical Reel quality locally"
 )
+ranking_app = typer.Typer(
+    no_args_is_help=True, help="Rank candidate pools and plan bounded, evidence-driven corrections"
+)
 _RESEARCH_CATEGORY_OPTION = typer.Option(
     [], "--category", help="Category; repeat for multiple categories."
 )
@@ -208,6 +216,7 @@ research_app.add_typer(trends_app, name="trends")
 app.add_typer(music_app, name="music")
 app.add_typer(originality_app, name="originality")
 app.add_typer(quality_app, name="quality")
+app.add_typer(ranking_app, name="rank")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -2646,10 +2655,20 @@ def quality_candidate(candidate_id: str) -> None:
         raise typer.Exit(code=2)
     fingerprint = fingerprint_from_record(record)
     memory = CreativeMemory(root)
-    originality_result = OriginalityEngine().evaluate(
-        fingerprint,
-        [item for item in memory.recent_all(limit=100) if item.fingerprint_id != candidate_id],
-        reference_text_hashes=load_reference_text_hashes(root),
+    # Generated/evaluated/rejected candidates are not publication history; prevent self-reviews.
+    history = [
+        item
+        for item in memory.history(limit=100, states=("selected", "exported", "published"))
+        if item.fingerprint_id not in {candidate_id, fingerprint.fingerprint_id}
+    ]
+    originality_result = (
+        OriginalityEngine().evaluate(
+            fingerprint,
+            history,
+            reference_text_hashes=load_reference_text_hashes(root),
+        )
+        if history
+        else None
     )
     assessment = QualityEngine().assess_pre_render(
         AssessmentInput(
@@ -2659,11 +2678,19 @@ def quality_candidate(candidate_id: str) -> None:
             record.get("primary_category"),
             record.get("emotional_tone"),
             reading_seconds=record.get("reading_time_seconds"),
-            originality={
-                "decision": originality_result.decision,
-                "comparison_count": len(originality_result.matches),
-                "signal_count": sum(len(match.signals) for match in originality_result.matches),
-            },
+            originality=(
+                {
+                    "decision": originality_result.decision,
+                    "comparison_count": len(originality_result.matches),
+                    "signal_count": sum(len(match.signals) for match in originality_result.matches),
+                }
+                if originality_result
+                else {
+                    "decision": "not_assessed",
+                    "comparison_count": 0,
+                    "reason": "no selected/exported/published history",
+                }
+            ),
         )
     )
     QualityStore(root).save(assessment)
@@ -2801,6 +2828,269 @@ def quality_feedback(assessment_id: str, decision: str, reason: str) -> None:
 def quality_gallery(open_report: bool = typer.Option(True, "--open/--no-open")) -> None:
     """Create and optionally open the private Phase 17 evaluation fixture gallery."""
     report = write_quality_gallery(find_project_root())
+    typer.echo(str(report))
+    if open_report:
+        webbrowser.open(report.as_uri())
+
+
+@ranking_app.command("pool")
+def ranking_pool(
+    pool_file: Path,
+    mode: str = typer.Option("evaluation", "--mode"),
+    target_count: int = typer.Option(2, "--target", min=1, max=20),
+) -> None:
+    """Rank a JSON object containing a `candidates` array of CandidateRecord objects."""
+    try:
+        raw = json.loads(pool_file.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict) or not isinstance(raw.get("candidates"), list):
+            raise ValueError("Pool JSON must contain a candidates array.")
+        if mode not in {"evaluation", "production"}:
+            raise ValueError("Mode must be evaluation or production.")
+        candidates = [CandidateRecord.from_dict(item) for item in raw["candidates"]]
+        root = find_project_root()
+        policy_path = root / "config" / "ranking.yaml"
+        session = RankingEngine(RankingPolicy.from_yaml(policy_path)).rank(
+            candidates, mode=mode, target_count=target_count
+        )
+        RankingStore(root).save_session(session)
+    except (OSError, ValueError, TypeError, json.JSONDecodeError, sqlite3.Error) as exc:
+        typer.echo(f"Candidate ranking failed: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(session.to_dict(), ensure_ascii=True))
+
+
+@ranking_app.command("evaluation")
+def ranking_evaluation(target_count: int = typer.Option(2, "--target", min=1, max=5)) -> None:
+    """Rank up to nine existing Phase 17 renders plus nine saved Phase 10 candidates locally."""
+    try:
+        root = find_project_root()
+        rendered_dir = (
+            root / "references" / "reports" / "quality-assessment" / "phase17-review" / "reels"
+        )
+        candidates = [
+            load_brief_candidate(root, path)
+            for path in sorted(rendered_dir.glob("reel-*.brief.json"))
+        ]
+        seen = {candidate.candidate_id for candidate in candidates}
+        for raw in ContentStore(root).candidates():
+            if len(candidates) >= 18:
+                break
+            if (
+                raw.get("candidate_id") in seen
+                or raw.get("record_status") != "usable"
+                or str(raw.get("script", "")).casefold() != "latin"
+                or str(raw.get("language", "")).casefold() not in {"english", "hindi", "hinglish"}
+            ):
+                continue
+            candidates.append(load_candidate_record(root, str(raw["candidate_id"])))
+            seen.add(str(raw["candidate_id"]))
+        policy = RankingPolicy.from_yaml(root / "config" / "ranking.yaml")
+        session = RankingEngine(policy).rank(
+            candidates, mode="evaluation", target_count=target_count
+        )
+        RankingStore(root).save_session(session)
+    except (OSError, ValueError, TypeError, KeyError, sqlite3.Error) as exc:
+        typer.echo(f"Local evaluation failed: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(session.to_dict(), ensure_ascii=True))
+
+
+@ranking_app.command("candidate")
+def ranking_candidate(
+    candidate_id: str,
+    mode: str = typer.Option("evaluation", "--mode"),
+    target_count: int = typer.Option(1, "--target", min=1, max=20),
+) -> None:
+    """Load and rank one saved local candidate without external inference."""
+    try:
+        root = find_project_root()
+        candidate = load_candidate_record(root, candidate_id)
+        policy = RankingPolicy.from_yaml(root / "config" / "ranking.yaml")
+        session = RankingEngine(policy).rank([candidate], mode=mode, target_count=target_count)
+        RankingStore(root).save_session(session)
+    except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
+        typer.echo(f"Candidate ranking failed: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(session.to_dict(), ensure_ascii=True))
+
+
+@ranking_app.command("inspect")
+def ranking_inspect(session_id: str | None = None) -> None:
+    """Inspect a persisted session by ID, or the most recent session."""
+    store = RankingStore(find_project_root())
+    result = store.get_session(session_id) if session_id else store.latest_session()
+    if result is None:
+        typer.echo("No ranking session was found.", err=True)
+        raise typer.Exit(code=2)
+    typer.echo(json.dumps(result, ensure_ascii=True, indent=2))
+
+
+@ranking_app.command("plan")
+def ranking_plan(
+    session_id: str, candidate_id: str, attempt: int = typer.Option(1, min=1, max=3)
+) -> None:
+    """Plan targeted corrections from the candidate's actual saved assessment."""
+    store = RankingStore(find_project_root())
+    session = store.get_session(session_id)
+    if session is None:
+        typer.echo("Ranking session was not found.", err=True)
+        raise typer.Exit(code=2)
+    row = next(
+        (item for item in session["candidate_records"] if item["candidate_id"] == candidate_id),
+        None,
+    )
+    if row is None:
+        typer.echo("Candidate was not present in this session.", err=True)
+        raise typer.Exit(code=2)
+    candidate = CandidateRecord.from_dict(row)
+    previous_actions = store.correction_history(session_id, candidate_id)
+    unresolved_or_verified = tuple(
+        str(item.get("issue_id")) for item in previous_actions if item.get("status") != "failed"
+    )
+    actions = plan_corrections(
+        candidate,
+        session_id=session_id,
+        attempt=attempt,
+        failed_actions=unresolved_or_verified,
+    )
+    for action in actions:
+        store.record_action(action.to_dict())
+    typer.echo(json.dumps([item.to_dict() for item in actions], ensure_ascii=True, indent=2))
+
+
+@ranking_app.command("revise")
+def ranking_revise(session_id: str, action_id: str, revision_input: Path) -> None:
+    """Create an immutable child revision using actual correction input JSON."""
+    store = RankingStore(find_project_root())
+    action_raw = store.get_action(action_id)
+    if action_raw is None or action_raw.get("session_id") != session_id:
+        typer.echo("Correction action was not found in this session.", err=True)
+        raise typer.Exit(code=2)
+    try:
+        raw = json.loads(revision_input.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            raise ValueError("Revision input must be a JSON object.")
+        if set(raw) - {"revised_text", "music_recommendation", "background"}:
+            raise ValueError("Revision input has unsupported fields.")
+        parent = store.get_revision(str(action_raw["source_revision_id"]))
+        if parent is None:
+            raise ValueError("Source revision was not found.")
+        candidate = CandidateRecord.from_dict(parent)
+        from reelstudio.ranking.models import CorrectiveAction
+
+        action = CorrectiveAction(**action_raw)
+        if action.music_recommendation_required and not isinstance(
+            raw.get("music_recommendation"), dict
+        ):
+            raise ValueError(
+                "Music correction requires an actual named recommendation or direction."
+            )
+        if action.needs_new_background and not isinstance(raw.get("background"), dict):
+            raise ValueError(
+                "Background correction requires a locally available background record."
+            )
+        revised = apply_revision(
+            candidate,
+            action,
+            revised_text=raw.get("revised_text"),
+            music_recommendation=raw.get("music_recommendation"),
+            background=raw.get("background"),
+        )
+        store.save_revision(session_id, revised)
+        store.record_action(
+            {**action.to_dict(), "status": "applied", "result_revision_id": revised.revision_id}
+        )
+    except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError, sqlite3.Error) as exc:
+        typer.echo(f"Revision failed: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(revised.to_dict(), ensure_ascii=True, indent=2))
+
+
+@ranking_app.command("history")
+def ranking_history(candidate_id: str, session_id: str | None = None) -> None:
+    """Show immutable revision lineage and optional session correction history."""
+    store = RankingStore(find_project_root())
+    payload = {"revisions": store.revision_history(candidate_id)}
+    if session_id:
+        payload["corrections"] = store.correction_history(session_id, candidate_id)
+    typer.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+
+
+@ranking_app.command("reassess")
+def ranking_reassess(session_id: str, candidate_file: Path) -> None:
+    """Attach fresh quality/originality evidence to one exact revision and rerank its pool."""
+    try:
+        root = find_project_root()
+        store = RankingStore(root)
+        previous = store.get_session(session_id)
+        if previous is None:
+            raise ValueError("Ranking session was not found.")
+        raw = json.loads(candidate_file.read_text(encoding="utf-8"))
+        revised = CandidateRecord.from_dict(raw)
+        assessment = revised.quality_assessment
+        if assessment.get("candidate_id") not in {None, revised.candidate_id}:
+            raise ValueError("Reassessment is linked to a different candidate.")
+        if assessment.get("revision_id") != revised.revision_id:
+            raise ValueError("Fresh assessment must be bound to the exact revised revision_id.")
+        revised = CandidateRecord.from_dict({**revised.to_dict(), "lifecycle": "evaluated"})
+        records = [
+            CandidateRecord.from_dict(item)
+            for item in previous["candidate_records"]
+            if item["candidate_id"] != revised.candidate_id
+        ]
+        records.append(revised)
+        mode = previous.get("mode", "evaluation")
+        session = RankingEngine(RankingPolicy.from_yaml(root / "config" / "ranking.yaml")).rank(
+            records,
+            mode=mode,
+            target_count=int(previous.get("target_count", 2)),
+            session_id=session_id,
+            provider_usage=previous.get("provider_usage", {}),
+        )
+        for action in store.correction_history(session_id, revised.candidate_id):
+            if action.get("result_revision_id") != revised.revision_id:
+                continue
+            observed = next(
+                (
+                    item
+                    for item in assessment.get("checks", [])
+                    if item.get("check_id") == action.get("issue_id")
+                ),
+                None,
+            )
+            status = (
+                "verified"
+                if observed and observed.get("status") == "pass"
+                else "failed"
+                if observed and observed.get("status") in {"fail", "warning"}
+                else "blocked"
+            )
+            store.record_action(
+                {
+                    **action,
+                    "status": status,
+                    "verification": {
+                        "assessment_revision_id": revised.revision_id,
+                        "check_id": action.get("issue_id"),
+                        "observed_status": observed.get("status") if observed else None,
+                        "reason": None if observed else "The corrected issue was not reassessed.",
+                    },
+                }
+            )
+        store.save_revision(session_id, revised)
+        store.save_session(session)
+    except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError, sqlite3.Error) as exc:
+        typer.echo(f"Reassessment failed: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(session.to_dict(), ensure_ascii=True))
+
+
+@ranking_app.command("gallery")
+def ranking_gallery(open_report: bool = typer.Option(True, "--open/--no-open")) -> None:
+    """Generate a private local ranking-session review page."""
+    from reelstudio.ranking.gallery import write_ranking_gallery
+
+    report = write_ranking_gallery(find_project_root())
     typer.echo(str(report))
     if open_report:
         webbrowser.open(report.as_uri())

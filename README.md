@@ -2,14 +2,14 @@
 
 ReelStudio is a local-first Python system planned to generate premium, original Instagram Reels.
 
-**Current work:** Phase 14's conditional development checkpoint is `f6918f2` on `main`. Phase 15
+**Current work:** Phase 18 — Candidate Ranking, Intelligent Regeneration and Final Creative Selection — is authorized and in development. Phase 14's conditional development checkpoint is `f6918f2` on `main`. Phase 15
 has been refined into an offline identifiable-song recommender. Its private gallery has 15/15
 named-track primary recommendations across English, Roman Hindi and Hinglish, paired with actual
 local evaluation-only backgrounds. Final native Windows validation passed 342 tests in 67.33s;
 Ruff lint/format and Git privacy checks passed. The owner approved Phase 15 for development
 completion and authorized its commit/push. Phase 16 is completed and owner-approved for development;
 checkpoint `8f9c7f1` is pushed to `origin/main`. Phase 17 is completed for development and
-owner-approved; Phase 18 has not started.
+owner-approved. Phase 18 is not yet approved or checkpointed; Phase 19 has not started.
 
 Phase 16 has an offline fingerprint/similarity engine, lifecycle-aware SQLite memory, CLI review
 commands and a private 20-case gallery combining synthetic fixtures with eight saved Phase 12
@@ -36,13 +36,25 @@ readability, music mismatch and duplicate-history behavior need further validati
 
 Phases 0-14 are completed for development, with Phase 13/14 research and production limits recorded. Phase 15's private review catalog contains 247 Apple India Store identity records and 49 locally editorially tagged tracks. It recommends exact titles and artists, but makes no popularity, Instagram availability, or rights claim. See [Phase 15 music guidance](docs/MUSIC_RECOMMENDATION_ENGINE.md).
 
-The private reference collection contains 121 files (50 image files, one an exact duplicate, and 71 videos) representing 120 unique references (49 images and 71 videos), with 100% technical and semantic coverage, 1,418 observations and 184 creative relationships. Reported financial expenditure through Phase 3 was $0. Autonomous content and the full production pipeline remain unimplemented.
+The private reference collection contains 121 files (50 image files, one an exact duplicate, and 71 videos) representing 120 unique references (49 images and 71 videos), with 100% technical and semantic coverage, 1,418 observations and 184 creative relationships. Reported financial expenditure through Phase 3 was $0. Original multilingual content generation is implemented; end-to-end pipeline integration and production scheduling remain future work.
 
 - Phase 12 adds local, explainable and autonomous creative direction from saved Phase 10 candidates, relevant aggregate Knowledge Base guidance and locally available evaluation assets. The nine-sample gallery has distinct backgrounds and covers static photos, subtle photo motion and moving footage, adaptive multilingual typography, measured placement and contrast. The final aesthetic refinement restored more natural text sizing, placement, text flow and quiet background pairing while retaining the readability floor and sampled contrast checks. All nine actual 1080x1920 MP4s passed FFprobe and full decode; final sampled contrast ranged from 4.546:1 to 18.174:1. Full-resolution frames, 360x640 mobile views and before/after comparisons are in the private gallery. No AI calls, provider searches, downloads, dependencies or additional expenditure were used. Evaluation backgrounds are not production-cleared. See [Creative direction engine](docs/CREATIVE_DIRECTION_ENGINE.md).
 
 - Phase 13 is conditionally completed for development: bounded, read-only Meta Business Discovery, local caption heuristics, freshness windows, privacy controls and a private evidence report are implemented and live-validated. The latest bounded run reached four accounts; 24 new records were saved and all were classified unrelated. The 98-record store contains 45 possible, 51 unrelated and two tag-only items; 16 possible/relevant items in the last 30 days remain concentrated in two creators. This is not evidence of adequate relevance, creator diversity or multilingual coverage. SQLite uses secure-delete and compaction after expiry but remains application-unencrypted with command-triggered cleanup. Broader production access, unattended collection and applicable compliance determinations remain gated. Phase 14 was conditionally completed for development on 2026-12-24. Its priorities are creator diversity, multilingual coverage and relevance through a bounded Tavily pilot, watchlist refinement and evidence-aware trend memory. A bounded live Tavily pilot has run. It adds public editorial leads but has not yet demonstrated fresh, relevant creator or language improvement. See [Phase 14 trend analysis](docs/TREND_ANALYSIS_AND_MEMORY.md). See [research documentation](docs/AUTOMATIC_INTERNET_RESEARCH.md).
 
 - Phase 15 uses local compatibility ranking, a rate-paced metadata adapter, additive ignored SQLite persistence, repetition controls and local owner feedback. Apple verifies track identity only; current popularity, Instagram availability and use rights remain unknown. It does not retrieve or embed audio, previews, artwork or lyrics.
+
+## Phase 18: Candidate ranking and regeneration
+
+Phase 18 adds a local evidence-weighted candidate ranking engine, strict selection gates, pair-aware
+diversity, immutable correction revisions, bounded retries, and a private review gallery. Its
+18-record evaluation pool links nine existing rendered Reels and nine saved candidates; selections
+are evaluation-only and production authorization remains separate. One clipped-text control was
+rerendered and passed linked bounds/safe-area and full-decode checks. One local-catalog humorous
+music mismatch was corrected without downloading audio. The pool has no production-authorized
+background replacement, so that correction is explicitly blocked. Phase 18 remains pending owner
+review; Phase 19 has not started. See
+[Candidate ranking and regeneration](docs/CANDIDATE_RANKING_AND_REGENERATION.md).
 
 ## Requirements
 
