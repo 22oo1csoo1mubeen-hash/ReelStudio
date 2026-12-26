@@ -844,7 +844,7 @@ in force.
 
 ## Phase 18 — Candidate ranking and intelligent regeneration (2026-12-25)
 
-Phase 18 is authorized and implemented for owner review; it is not yet approved or checkpointed. A
+Phase 18 is completed for development and checkpointed at `92b2fda2837e17484f18028dc64a4003d292f6a7` on `origin/main`. A
 bounded local evaluation pool joins nine Phase 17 rendered evaluation Reels to nine saved Phase 10
 content candidates. The nine rendered candidates span English, Roman Hindi and Hinglish and all
 three background modes. Evidence-weighted ranking uses linked content, visual, originality,
@@ -882,5 +882,74 @@ FFmpeg/FFprobe tools. Project Ruff lint passed and all **178 Python files** pass
 check. `git diff --check` passed (Git emitted only expected LF-to-CRLF working-copy notices).
 Git-ignore checks confirmed `.env.local`, `data/intelligence.sqlite3`, and the private Phase 18
 HTML report are ignored. No tracked ignored artifacts were found. The Phase 17 and Phase 18
-private galleries were regenerated after the final implementation changes. Phase 18 remains
-pending owner review; do not commit, push or start Phase 19 before approval.
+private galleries were regenerated after the final implementation changes. Phase 18 completion was owner-authorized, committed and pushed; Phase 19 was then authorized and implemented.
+
+
+## Phase 19 ? end-to-end pipeline (2026-12-25)
+
+Phase 19 is implemented and awaiting owner review. Phase 18 was finalized first and pushed to `origin/main` at `92b2fda2837e17484f18028dc64a4003d292f6a7`.
+
+The bounded pipeline persists versioned sessions and idempotent stage events in the ignored intelligence database. It connects the existing Knowledge Base and eligible cached research, multilingual content generation, local creative direction/background selection, named music recommendations, pre/post-render quality checks, Phase 16 originality, Phase 18 ranking, one targeted typography correction and final local packaging. CLI entry points are `reel pipeline plan`, `run`, `resume`, and `gallery`. Evaluation accepts evaluation-only assets and marks packages as not production-ready. Production preflight fails closed without an owner-accepted, production-authorized local background; manual song rights/availability remain required.
+
+Fresh live evaluation session `06fb756d-9ddd-4c12-bad4-6113e71bc205` used three sequential Gemini requests on the verified configured free-tier model `gemini-3.5-flash-lite`. It generated nine fresh candidates across English, Roman Hindi and Hinglish; two failed candidate/brief checks, three were shortlisted and rendered, and two were selected for evaluation packages. Gemini reported 3,313 input and 1,225 output tokens. Local ledger now records three successful reservations and one reconciled pre-HTTP sandbox denial. No billing was enabled and reported additional expenditure is $0. A separate offline saved-candidate run `979be3ed-8604-476e-84a8-efe4f514125e` generated no provider requests; it assessed nine saved candidates, rejected two, rendered two, and selected two.
+
+The private primary review page is `references/reports/pipeline/phase19-review/index.html`; session packages and manifests are under the session-specific directory. Evaluation backgrounds remain production-ineligible. The observed batch produced no verified targeted correction, so correction efficacy is not demonstrated by this run. Research quality remains limited and the pipeline uses only already-cached, corroborated, unexpired non-Meta research when available. The six-case correction benchmark, broader score calibration, stronger semantic/aesthetic assessment, originality-history coverage, music evidence and production asset authorization remain open; Phase 23 validation remains required.
+
+Initial post-implementation native regression passed 418 tests in 79.05 seconds with existing FFmpeg/FFprobe. Ruff lint passed and 150 source/test files passed formatting checks. A final complete run after the remaining serialization and metadata fixes is pending below. Phase 19 remains uncommitted and unpushed pending owner review. Phase 20 has not started.
+
+
+### Phase 19 final verification (2026-12-25)
+
+After correcting the Hindi typography target to remain within the 48 px minimum, the persisted live session was resumed without additional Gemini requests. Final live funnel: 9 generated, 2 rejected, 3 shortlisted, 3 rendered, 2 selected. It used 3 successful Gemini reservations with 3,313 input and 1,225 output tokens. The separate offline saved-candidate run selected 2 from 9 using zero provider requests. The live session's selected packages pass the aggregate quality decision and local originality check; they still fail the background production-eligibility gate and remain evaluation-only. No targeted correction was triggered, so correction efficacy is not claimed by the E2E sample.
+
+Final full native Windows regression passed **421 tests in 70.53 seconds** with installed FFmpeg/FFprobe. Ruff lint passed; all **150 source/test files** passed formatting check; `git diff --check` passed with only normal line-ending notices. `.env.local`, the local SQLite database, generated private galleries and pytest artifacts were confirmed ignored. No tracked ignored artifacts were found. Additional expenditure is $0. Phase 19 remains pending owner review and uncommitted/unpushed. Phase 20 has not started.
+
+### Phase 19 final refinement and integration validation (2026-12-26)
+
+Supersedes the earlier 421-test and no-correction checkpoint above. Fixed shortlist reporting and
+candidate event history (current operation state remains upserted; append-only transition history
+retains failed-to-complete transitions). Corrected layout recovery so a shrink action lowers the
+renderer maximum and fit floor, not only its preferred size. Verification now compares new critical
+failures against existing checks, so a pre-existing production authorization blocker does not
+invalidate a successful visual correction. Render duration is measured around the renderer call
+instead of defaulting to zero when the renderer omits an elapsed-time field.
+
+The persisted live session remains 9 generated, 2 rejected, 3 shortlisted/rendered and 2 evaluation
+selections from three sequential Gemini requests, with 3,313 input and 1,225 output tokens. Its
+988.441s wall duration includes interruption and recovery; timing was incomplete for that run.
+A new offline saved-only session `c26d9ca0-c371-4f92-9868-06f693153dbc` completed in 38.769s with
+9 saved candidates, 3 shortlisted, 2 rendered/selected and zero provider requests. The third
+shortlisted render was rejected by static-photo frame-consistency validation (mean absolute frame
+difference 1.2987; 14.89% of pixels changed above threshold 3), so it was not packaged. Its
+measured active-stage total was 28.324s: two renders 16.358s and 7.364s, assessments 1.440s and 1.432s,
+briefs about 0.56s, shortlist 0.129s and packaging 1.046s.
+
+Explicit mode session `4e6f8c4d-b7cb-410e-b5e1-c4444834a968` rendered static photo,
+animated-photo and moving-footage examples. All three were 1080x1920 H.264, 8.2s and passed
+FFprobe/full decode and post-render quality assessment. Each mode was explicitly requested. Their
+local asset provenance is carried through briefs, composition/render metadata, quality evidence,
+ranking and manifests; the assets remain pending owner acceptance and production-ineligible.
+
+Controlled correction case A session `correction-fixture-709de276` failed layout planning before
+encoding, applied a bounded typography correction, rendered again and passed post-render assessment
+with 2 render attempts. The first plan produced no MP4. Case B session `edaaf98c-5de6-4a1a-9aab-f7527eb23966`
+replaced a synthetic heartbreak-mood recommendation on a humor fixture with the local catalog's
+“Adventure of a Lifetime” (Coldplay; editorial metadata “playful, bright, lively”). Both music
+checks passed; the existing silent MP4 was reused without rerender. Case C found zero
+owner-accepted production-authorized alternative backgrounds and blocked replacement. These are
+targeted fixtures, not the Phase 18 six-case benchmark. No AI/provider calls or music downloads
+were used for these refinements.
+
+Final native Windows regression passed **426 tests** with installed FFmpeg/FFprobe. The three
+explicit mode files and the corrected Case A MP4 passed FFprobe and full decode. Project source/test
+Ruff and formatting checks, `git diff --check`, Git ignore/privacy checks and tracked-ignored-file
+checks are recorded after this entry. Additional expenditure is **$0**. Phase 19 remains pending
+owner approval, uncommitted and unpushed. Phase 20 has not started.
+
+Final checks: **426 passed in 70.15s**; `ruff check src tests` passed; all **150** source/test files
+passed `ruff format --check src tests`; `git diff --check` passed with standard LF-to-CRLF notices.
+`.env.local`, `data/intelligence.sqlite3`, the private Phase 19 gallery and
+`.pytest-phase19-final` are ignored; `git ls-files -ci --exclude-standard` returned no tracked
+ignored artifacts. HEAD and `origin/main` both remain `92b2fda2837e17484f18028dc64a4003d292f6a7`.
+Phase 19 edits remain unstaged and uncommitted. The pre-existing untracked `UI_assets/image.png`
+was left untouched and is outside the Phase 19 change set.

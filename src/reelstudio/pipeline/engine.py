@@ -1,0 +1,1831 @@
+"""Bounded orchestration over existing ReelStudio engines."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import time
+import uuid
+from dataclasses import asdict, replace
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from PIL import Image
+
+from reelstudio.creativity.engine import ContentGenerationEngine
+from reelstudio.creativity.models import ContentRequest
+from reelstudio.creativity.store import ContentStore
+from reelstudio.direction import CreativeDirectionEngine
+from reelstudio.direction.models import CreativeBrief, composition_request
+from reelstudio.intelligence.config import load_intelligence_client
+from reelstudio.knowledge.base import knowledge_status, query_knowledge
+from reelstudio.media.background_library import BackgroundLibrary
+from reelstudio.music import MusicRecommendationEngine, MusicStore
+from reelstudio.music.models import MusicContext
+from reelstudio.originality import CreativeMemory, OriginalityEngine
+from reelstudio.originality.fingerprinting import fingerprint_from_record
+from reelstudio.pipeline.models import PipelineConfig, PipelinePlan, PipelineResult
+from reelstudio.pipeline.store import PipelineStore
+from reelstudio.quality import AssessmentInput, QualityEngine
+from reelstudio.quality.evidence import build_evidence
+from reelstudio.ranking.corrections import (
+    adjust_brief_typography,
+    apply_revision,
+    plan_corrections,
+    recommend_music_alternative,
+)
+from reelstudio.ranking.engine import RankingEngine
+from reelstudio.ranking.models import CandidateRecord, RankingPolicy
+from reelstudio.ranking.store import RankingStore
+from reelstudio.references.database import connect_database
+from reelstudio.rendering.tools import resolve_media_tools
+from reelstudio.rendering.unified import ReelRenderer
+from reelstudio.rendering.validation import decode_frame
+
+_STAGES = (
+    "preflight",
+    "knowledge_research",
+    "generation",
+    "validation_originality",
+    "brief_background_music",
+    "shortlist",
+    "render_assess",
+    "rank_select",
+    "package",
+    "report",
+)
+_SLOTS = {
+    "English": (
+        ("humor", "relatable short one-liner"),
+        ("friendship", "honest one-line expression"),
+        ("life", "concise observation"),
+    ),
+    "Hindi": (
+        ("nostalgia", "relatable short one-liner"),
+        ("motivation", "honest one-line expression"),
+        ("heartbreak", "concise emotional expression"),
+    ),
+    "Hinglish": (
+        ("romance", "honest one-line expression"),
+        ("friendship", "relatable short one-liner"),
+        ("humor", "concise observation"),
+    ),
+}
+
+
+class PipelineError(RuntimeError):
+    """A safe pipeline failure with the session retained for resume."""
+
+
+class PipelineEngine:
+    def __init__(self, root: Path, config: PipelineConfig | None = None) -> None:
+        self.root = root.resolve()
+        self.config = config or _load_config(self.root / "config" / "pipeline.yaml")
+        self.store = PipelineStore(self.root)
+        self.content = ContentStore(self.root)
+        self.started = 0.0
+        self.provider_usage: dict[str, int] = {
+            "requests": 0,
+            "reported_input_tokens": 0,
+            "reported_output_tokens": 0,
+        }
+
+    def plan(self, *, mode: str = "evaluation", live: bool = False) -> PipelinePlan:
+        if mode not in {"evaluation", "production"}:
+            raise ValueError("Mode must be evaluation or production.")
+        blockers = self._production_blockers() if mode == "production" else ()
+        return PipelinePlan(
+            mode=mode,  # type: ignore[arg-type]
+            live_generation=live,
+            candidate_target=self.config.generation_target,
+            shortlist_target=self.config.shortlist_count,
+            render_limit=self.config.render_limit,
+            final_limit=self.config.final_count,
+            provider_request_ceiling=len(self.config.languages) if live else 0,
+            stage_order=_STAGES,
+            blockers=blockers,
+        )
+
+    def session_status(self, session_id: str) -> dict[str, Any] | None:
+        """Return versioned run state and per-candidate lifecycle for future local UI use."""
+        session = self.store.session(session_id)
+        if session is None:
+            return None
+        events = self.store.events(session_id)
+        lifecycle = _candidate_lifecycle(events, self.content.candidates())
+        return {
+            "session_id": session_id,
+            "schema_version": session["schema_version"],
+            "mode": session["mode"],
+            "status": session["status"],
+            "created_at": session["created_at"],
+            "updated_at": session["updated_at"],
+            "configuration": session["config"],
+            "state": session["state"],
+            "candidate_lifecycle": lifecycle,
+            "events": events,
+        }
+
+    def selected_packages(self, session_id: str) -> list[dict[str, Any]]:
+        """Read manifests for completed local packages without marking them published."""
+        event = self.store.event(session_id, "package")
+        if not event:
+            return []
+        output = []
+        for folder in event.get("payload", {}).get("packages", []):
+            path = Path(str(folder)) / "manifest.json"
+            if path.is_file():
+                output.append(json.loads(path.read_text(encoding="utf-8")))
+        return output
+
+    def validate_background_modes(self, candidate_id: str) -> dict[str, Any]:
+        """Render one saved candidate with an explicitly requested brief for each mode."""
+        record = self.content.get_candidate(candidate_id)
+        if (
+            record is None
+            or record.get("record_status") != "usable"
+            or record.get("validation_status") != "usable"
+        ):
+            raise PipelineError("Mode validation requires an already usable saved candidate.")
+        session_id = str(uuid.uuid4())
+        self.store.create(session_id, "evaluation", self.config.to_dict())
+        output = self._session_dir(session_id) / "background-modes"
+        output.mkdir(parents=True, exist_ok=True)
+        self.store.record(
+            session_id,
+            "preflight",
+            "preflight",
+            "complete",
+            {"explicit_mode_validation": True, "provider_requests": 0},
+        )
+        knowledge = self._knowledge_research()
+        prepared, rejected = self._prepare_candidates(
+            session_id, [record], mode="evaluation", output=output, research=knowledge
+        )
+        if not prepared:
+            raise PipelineError("Saved candidate could not create a local evaluation brief.")
+        base = prepared[0]
+        director = CreativeDirectionEngine(self.root)
+        tools = resolve_media_tools()
+        results = []
+        with ReelRenderer(self.root, tools) as renderer:
+            for mode in ("static_photo", "animated_photo", "moving_footage"):
+                brief = director.create_brief(candidate_id, mode=mode, evaluation_mode=True)
+                mode_dir = output / mode
+                mode_dir.mkdir(parents=True, exist_ok=True)
+                brief_path = mode_dir / "brief.json"
+                _atomic_json(brief_path, brief.to_dict())
+                revision = f"{candidate_id}:mode-{mode}"
+                candidate = replace(
+                    base,
+                    revision_id=revision,
+                    parent_revision_id=base.revision_id,
+                    quality_assessment={
+                        **base.quality_assessment,
+                        "revision_id": revision,
+                    },
+                    background=_ranking_background(brief.background),
+                    typography=asdict(brief.typography),
+                    render={"brief_path": str(brief_path)},
+                    source_authorized=brief.background.production_eligible,
+                )
+                payload = self._render_once(
+                    renderer,
+                    QualityEngine(),
+                    candidate,
+                    brief,
+                    brief_path,
+                    mode_dir,
+                    tools,
+                )
+                assessed = self._candidate_from_render(candidate, payload)
+                ranked = RankingEngine(
+                    RankingPolicy.from_yaml(self.root / "config" / "ranking.yaml")
+                ).rank(
+                    [assessed],
+                    mode="evaluation",
+                    target_count=1,
+                    session_id=f"{session_id}:{mode}",
+                )
+                entry = {
+                    "candidate_id": candidate_id,
+                    "mode": mode,
+                    "explicit_mode_request": True,
+                    "asset_id": brief.background.asset_id,
+                    "asset_sha256": brief.background.asset_sha256,
+                    "provider": brief.background.provider,
+                    "source_page": brief.background.source_page,
+                    "creator": brief.background.creator,
+                    "license_name": brief.background.license_name,
+                    "license_url": brief.background.license_url,
+                    "review_status": brief.background.review_status,
+                    "authorization_status": brief.background.authorization_status,
+                    "production_eligible": ranked.ranked_candidates[0].gate.production_eligible,
+                    "brief_path": str(brief_path),
+                    "render": payload,
+                    "quality": payload["quality_assessment"],
+                    "originality": assessed.originality,
+                    "ranking": asdict(ranked.ranked_candidates[0]),
+                    "rejected_before_render": rejected,
+                    "provider_requests": 0,
+                }
+                frame = decode_frame(Path(payload["path"]), 3.0, tools)
+                frame_path = mode_dir / "preview.jpg"
+                frame.save(frame_path, quality=90)
+                entry["preview_path"] = str(frame_path)
+                manifest_path = mode_dir / "manifest.json"
+                _atomic_json(manifest_path, entry)
+                persisted = json.loads(manifest_path.read_text(encoding="utf-8"))
+                render_path = Path(str(persisted.get("render", {}).get("path", "")))
+                entry["manifest_path"] = str(manifest_path)
+                entry["manifest_sha256"] = _sha256(manifest_path)
+                entry["manifest_integrity_verified"] = bool(
+                    persisted.get("candidate_id") == candidate_id
+                    and render_path.is_file()
+                    and persisted.get("render", {}).get("sha256") == _sha256(render_path)
+                )
+                self.store.record(
+                    session_id,
+                    "mode_validation",
+                    f"mode:{mode}",
+                    "complete",
+                    entry,
+                )
+                results.append(entry)
+        state = {
+            "output_directory": str(output),
+            "generated": 1,
+            "rejected": rejected,
+            "shortlisted": len(prepared),
+            "rendered": len(results),
+            "selected": 0,
+            "provider_requests": 0,
+            "provider_usage": {
+                "requests": 0,
+                "reported_input_tokens": 0,
+                "reported_output_tokens": 0,
+            },
+            "warnings": ["Each background mode was explicitly requested for validation."],
+            "background_mode_validation": True,
+        }
+        self.store.finish(session_id, "completed", state)
+        from reelstudio.pipeline.gallery import write_pipeline_gallery
+
+        report = write_pipeline_gallery(self.root, session_id)
+        return {
+            "session_id": session_id,
+            "mode": "evaluation",
+            "report": str(report),
+            "results": [
+                {
+                    "mode": item["mode"],
+                    "candidate_id": item["candidate_id"],
+                    "path": item["render"].get("path"),
+                    "preview_path": item.get("preview_path"),
+                    "quality_decision": item.get("quality", {}).get("decision"),
+                    "ranking_gate": item.get("ranking", {}).get("gate", {}).get("status"),
+                    "production_eligible": item.get("production_eligible", False),
+                    "asset_id": item.get("asset_id"),
+                    "authorization_status": item.get("authorization_status"),
+                }
+                for item in results
+            ],
+        }
+
+    def validate_nonrender_corrections(self, candidate_id: str) -> dict[str, Any]:
+        """Exercise local music repair and fail-closed background repair without rendering."""
+        raw = self.content.get_candidate(candidate_id)
+        if not raw or raw.get("record_status") != "usable":
+            raise PipelineError("Correction validation needs an existing usable candidate.")
+        session_id = str(uuid.uuid4())
+        self.store.create(session_id, "evaluation", self.config.to_dict())
+        base = CandidateRecord(
+            candidate_id=candidate_id,
+            revision_id=f"{candidate_id}:music-mismatch-fixture",
+            text="We planned a trip with no money and no permission.",
+            language="English",
+            category="humor",
+            tone="playful",
+            writing_format=str(raw.get("format", "one_liner")),
+            background={"mode": "moving_footage"},
+        )
+        existing_path = None
+        for session in self.store.recent_sessions():
+            packages = self.store.event(str(session["session_id"]), "package")
+            if not packages:
+                continue
+            for folder in packages["payload"].get("packages", []):
+                manifest_path = Path(str(folder)) / "manifest.json"
+                try:
+                    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if manifest.get("candidate_id") == candidate_id:
+                    existing_path = str(Path(str(folder)) / "reel.mp4")
+                    break
+            if existing_path:
+                break
+        base = replace(base, render={"path": existing_path, "reused_without_render": True})
+        mismatch = {
+            "options": [
+                {
+                    "track_title": "Controlled mismatch fixture",
+                    "artist_name": "Synthetic evaluation metadata",
+                    "mood": "heartbreak",
+                    "energy": "low",
+                    "metadata_source": "synthetic_fixture",
+                }
+            ]
+        }
+        before = (
+            QualityEngine()
+            .assess_pre_render(
+                AssessmentInput(
+                    candidate_id=candidate_id,
+                    text=base.text,
+                    language=base.language,
+                    category=base.category,
+                    tone=base.tone,
+                    music_recommendation=mismatch,
+                )
+            )
+            .to_dict()
+        )
+        diagnosed = replace(base, music_recommendation=mismatch, quality_assessment=before)
+        action = next(
+            (
+                item
+                for item in plan_corrections(diagnosed, session_id=session_id)
+                if item.component == "music"
+            ),
+            None,
+        )
+        if action is None:
+            raise PipelineError("Music mismatch fixture did not produce a music correction action.")
+        recommendation = recommend_music_alternative(self.root, diagnosed)
+        revised = apply_revision(diagnosed, action, music_recommendation=recommendation)
+        after = (
+            QualityEngine()
+            .assess_pre_render(
+                AssessmentInput(
+                    candidate_id=candidate_id,
+                    text=revised.text,
+                    language=revised.language,
+                    category=revised.category,
+                    tone=revised.tone,
+                    music_recommendation=revised.music_recommendation,
+                )
+            )
+            .to_dict()
+        )
+        music_rows = [
+            row for row in after["checks"] if str(row.get("check_id", "")).startswith("music.")
+        ]
+        music_verified = bool(music_rows) and all(row["status"] == "pass" for row in music_rows)
+        self.store.record(
+            session_id,
+            "correction_validation",
+            "correction_case:music",
+            "verified" if music_verified else "failed",
+            {
+                "case": "B",
+                "fixture": "controlled synthetic music-mood mismatch",
+                "before_recommendation": mismatch,
+                "before_music_checks": [
+                    row for row in before["checks"] if row.get("dimension") == "music"
+                ],
+                "after_music_checks": music_rows,
+                "replacement": recommendation,
+                "revision_id": revised.revision_id,
+                "parent_revision_id": revised.parent_revision_id,
+                "render_path_reused": existing_path,
+                "rerendered": False,
+                "provider_requests": 0,
+            },
+        )
+        blockers = self._production_blockers()
+        background_check = {
+            "check_id": "production.background_eligibility",
+            "dimension": "production",
+            "status": "fail",
+            "critical": True,
+            "message": "Controlled correction requires a production-authorized background.",
+        }
+        blocked_candidate = replace(
+            base,
+            quality_assessment={"checks": [background_check]},
+        )
+        background_action = next(
+            (
+                item
+                for item in plan_corrections(blocked_candidate, session_id=session_id)
+                if item.component == "background"
+            ),
+            None,
+        )
+        available = [
+            item.asset_id
+            for item in BackgroundLibrary(self.root).list()
+            if item.production_eligible
+            and item.review_status == "accepted"
+            and item.file_path
+            and Path(item.file_path).is_file()
+        ]
+        blocked = bool(background_action and blockers and not available)
+        self.store.record(
+            session_id,
+            "correction_validation",
+            "correction_case:background",
+            "blocked" if blocked else "failed",
+            {
+                "case": "C",
+                "fixture": "production authorization required",
+                "action": asdict(background_action) if background_action else None,
+                "production_blockers": list(blockers),
+                "eligible_alternatives": available,
+                "rendered_or_exported": False,
+                "provider_requests": 0,
+            },
+        )
+        state = {
+            "generated": 0,
+            "rejected": 0,
+            "shortlisted": 0,
+            "rendered": 0,
+            "selected": 0,
+            "provider_requests": 0,
+            "correction_validation": True,
+        }
+        self.store.finish(session_id, "completed", state)
+        return {
+            "session_id": session_id,
+            "music_correction": "verified" if music_verified else "failed",
+            "music_after_checks": music_rows,
+            "music_revision_id": revised.revision_id,
+            "render_reused": existing_path,
+            "background_correction": "blocked" if blocked else "failed",
+            "eligible_alternatives": available,
+            "provider_requests": 0,
+        }
+
+    def run(
+        self,
+        *,
+        mode: str = "evaluation",
+        live: bool = False,
+        saved_only: bool = False,
+        resume_session_id: str | None = None,
+    ) -> PipelineResult:
+        self.started = time.perf_counter()
+        if mode not in {"evaluation", "production"}:
+            raise ValueError("Mode must be evaluation or production.")
+        if mode == "production":
+            blockers = self._production_blockers()
+            if blockers:
+                raise PipelineError("Production preflight blocked: " + "; ".join(blockers))
+        session = self._open_session(mode, resume_session_id, live=live)
+        session_id = str(session["session_id"])
+        output = self._session_dir(session_id)
+        output.mkdir(parents=True, exist_ok=True)
+        warnings: list[str] = []
+        try:
+            knowledge = self._knowledge_research()
+            self.store.record(
+                session_id,
+                "knowledge_research",
+                "knowledge_research",
+                "complete",
+                knowledge,
+            )
+            candidates, provider_requests = self._candidates(
+                session_id, live=live, saved_only=saved_only, research=knowledge
+            )
+            generated = len(candidates)
+            accepted = [item for item in candidates if item.get("record_status") == "usable"]
+            rejected = generated - len(accepted)
+            self.store.record(
+                session_id,
+                "generation",
+                "generation:summary",
+                "complete" if accepted else "partial",
+                {
+                    "candidate_ids": [str(item.get("candidate_id")) for item in candidates],
+                    "generated": generated,
+                    "usable": len(accepted),
+                    "rejected": rejected,
+                    "provider_requests": provider_requests,
+                    "live": live,
+                    "saved_only": saved_only,
+                },
+            )
+            if not accepted:
+                warnings.append("No usable candidates; generation and validation stopped early.")
+                return self._finish(
+                    session_id,
+                    mode,
+                    "insufficient_candidates",
+                    generated,
+                    rejected,
+                    0,
+                    0,
+                    0,
+                    provider_requests,
+                    output,
+                    warnings,
+                )
+
+            prepared, rejected_pre = self._prepare_candidates(
+                session_id, accepted, mode=mode, output=output, research=knowledge
+            )
+            rejected += rejected_pre
+            if not prepared:
+                warnings.append("No candidate passed pre-render validation and local asset lookup.")
+                return self._finish(
+                    session_id,
+                    mode,
+                    "insufficient_candidates",
+                    generated,
+                    rejected,
+                    0,
+                    0,
+                    0,
+                    provider_requests,
+                    output,
+                    warnings,
+                )
+
+            shortlist = self._shortlist(session_id, prepared)
+            render_items = shortlist[: self.config.render_limit]
+            rendered = self._render_candidates(session_id, render_items, output, mode)
+            final_session = RankingEngine(
+                RankingPolicy.from_yaml(self.root / "config" / "ranking.yaml")
+            ).rank(
+                rendered,
+                mode="evaluation" if mode == "evaluation" else "production",
+                target_count=self.config.final_count,
+                session_id=session_id,
+                provider_usage={**self.provider_usage, "requests": provider_requests},
+            )
+            RankingStore(self.root).save_session(final_session)
+            selected = [
+                next(item for item in rendered if item.revision_id == revision_id)
+                for revision_id in final_session.selected_revision_ids
+            ]
+            package_started = time.perf_counter()
+            packages = self._packages(session_id, selected, final_session, output)
+            package_elapsed = round(time.perf_counter() - package_started, 4)
+            status = "completed" if packages else "insufficient_eligible_finalists"
+            if len(packages) < self.config.final_count:
+                warnings.append(
+                    f"Selected {len(packages)} of {self.config.final_count} requested outputs; "
+                    "hard gates or available candidates prevented a full pair."
+                )
+            self.store.record(
+                session_id,
+                "rank_select",
+                "rank_select",
+                "complete",
+                {
+                    "ranking_session_id": final_session.session_id,
+                    "selected_revision_ids": list(final_session.selected_revision_ids),
+                    "shortage_reason": final_session.shortage_reason,
+                    "mode": mode,
+                },
+            )
+            self.store.record(
+                session_id,
+                "package",
+                "package",
+                "complete" if packages else "blocked",
+                {"packages": packages, "elapsed_seconds": package_elapsed},
+            )
+            result = self._finish(
+                session_id,
+                mode,
+                status,
+                generated,
+                rejected,
+                len(shortlist),
+                len(rendered),
+                len(packages),
+                provider_requests,
+                output,
+                warnings,
+            )
+            gallery = result.gallery_path
+            self.store.record(
+                session_id,
+                "report",
+                "report",
+                "complete",
+                {"gallery_path": str(gallery)},
+            )
+            return replace(result, gallery_path=gallery)
+        except Exception as exc:
+            current = self.store.session(session_id) or {}
+            self.store.finish(
+                session_id,
+                "failed",
+                {
+                    **current.get("state", {}),
+                    "last_error": getattr(exc, "code", type(exc).__name__),
+                    "last_error_message": str(exc)[:500],
+                },
+            )
+            if isinstance(exc, PipelineError):
+                raise
+            raise PipelineError(
+                f"Pipeline stopped at a persisted stage; session {session_id} can be resumed."
+            ) from exc
+
+    def _open_session(self, mode: str, resume_id: str | None, *, live: bool) -> dict[str, Any]:
+        if resume_id:
+            session = self.store.session(resume_id)
+            if session is None:
+                raise PipelineError("Pipeline session was not found.")
+            if session["mode"] != mode:
+                raise PipelineError("Resume mode must match the persisted session mode.")
+            if session["status"] == "completed":
+                return session
+            return session
+        session_id = str(uuid.uuid4())
+        self.store.create(session_id, mode, self.config.to_dict())
+        self.store.record(
+            session_id,
+            "preflight",
+            "preflight",
+            "complete",
+            {"plan": self.plan(mode=mode, live=live).to_dict()},
+        )
+        return self.store.session(session_id) or {"session_id": session_id, "mode": mode}
+
+    def _candidates(
+        self,
+        session_id: str,
+        *,
+        live: bool,
+        saved_only: bool,
+        research: dict[str, Any],
+    ) -> tuple[list[dict[str, Any]], int]:
+        existing = self.store.event(session_id, "generation:summary")
+        if existing and existing["status"] == "complete":
+            ids = set(existing["payload"].get("candidate_ids", []))
+            requests = sum(
+                event["status"] == "complete"
+                and event["stage"] == "generation"
+                and event["operation_key"] != "generation:summary"
+                and event["operation_key"].startswith("generation:")
+                for event in self.store.events(session_id)
+            )
+            saved = [item for item in self.content.candidates() if item["candidate_id"] in ids]
+            self.provider_usage = _usage_from_events(self.store.events(session_id))
+            return saved, int(requests)
+        if saved_only:
+            records = [
+                item for item in self.content.candidates() if item.get("record_status") == "usable"
+            ][-self.config.generation_target :]
+            return records, 0
+        if not live:
+            raise PipelineError(
+                "Offline mode requires --saved-only; deterministic mock content is not substituted."
+            )
+        client = load_intelligence_client(self.root)
+        status = {item.name: item for item in client.provider_status(include_mock=False)}.get(
+            "gemini"
+        )
+        if status is None or not status.configured or not status.eligible:
+            raise PipelineError("Verified free-tier Gemini is not configured or eligible.")
+        usage = client.ledger.summary(provider="gemini")
+        expected_requests = len(self._languages_needing_generation(session_id))
+        if usage["reservations"] + expected_requests > client.daily_request_limit:
+            raise PipelineError(
+                "Local daily Gemini request budget cannot fit the generation batch."
+            )
+        if (
+            usage["estimated_input_tokens"]
+            + usage["reserved_output_tokens"]
+            + expected_requests * 1200
+            > client.daily_estimated_token_limit
+        ):
+            raise PipelineError("Local token budget cannot safely fit the generation batch.")
+        generator = ContentGenerationEngine(self.root, client)
+        results: list[dict[str, Any]] = []
+        requests = 0
+        for language in self.config.languages:
+            key = f"phase19:{session_id}:{language.casefold()}"
+            event = self.store.event(session_id, f"generation:{language}")
+            if event and event["status"] == "complete":
+                ids = set(event["payload"].get("candidate_ids", []))
+                results.extend(
+                    item for item in self.content.candidates() if item["candidate_id"] in ids
+                )
+                self.provider_usage["requests"] += 1
+                self.provider_usage["reported_input_tokens"] += int(
+                    event["payload"].get("reported_input_tokens") or 0
+                )
+                self.provider_usage["reported_output_tokens"] += int(
+                    event["payload"].get("reported_output_tokens") or 0
+                )
+                requests += 1
+                continue
+            prior_run = self.content.run_for_task(key)
+            prior_records = self.content.candidates_for_task(key)
+            if (
+                prior_run
+                and prior_run.get("status") == "complete"
+                and len(prior_records) == self.config.candidates_per_language
+            ):
+                results.extend(prior_records)
+                requests += 1
+                self.provider_usage["requests"] += 1
+                self.provider_usage["reported_input_tokens"] += int(
+                    prior_run.get("reported_input_tokens") or 0
+                )
+                self.provider_usage["reported_output_tokens"] += int(
+                    prior_run.get("reported_output_tokens") or 0
+                )
+                self.store.record(
+                    session_id,
+                    "generation",
+                    f"generation:{language}",
+                    "complete",
+                    {
+                        "candidate_ids": [item["candidate_id"] for item in prior_records],
+                        "status": "recovered_completed_content_task",
+                        "usable": sum(
+                            item.get("record_status") == "usable" for item in prior_records
+                        ),
+                        "rejected": sum(
+                            item.get("record_status") != "usable" for item in prior_records
+                        ),
+                        "provider": prior_run.get("provider"),
+                        "model": prior_run.get("model"),
+                        "latency_seconds": prior_run.get("latency_seconds"),
+                        "reported_input_tokens": prior_run.get("reported_input_tokens"),
+                        "reported_output_tokens": prior_run.get("reported_output_tokens"),
+                    },
+                )
+                continue
+            slots = tuple(
+                {"category": category, "format": writing_format}
+                for category, writing_format in _SLOTS[language]
+            )
+            matching = _matching_research(research, language, _SLOTS[language])
+            trend_notes = tuple(
+                f"{signal['category']} public research signal; not Instagram popularity."
+                for signal in matching[:3]
+            )
+            try:
+                result = generator._generate(
+                    ContentRequest(
+                        language=language,
+                        count=self.config.candidates_per_language,
+                        research_topics=tuple(
+                            dict.fromkeys(str(signal["category"]) for signal in matching[:3])
+                        ),
+                        research_trend_notes=trend_notes,
+                    ),
+                    offline=False,
+                    slots=slots,
+                    task_key=key,
+                    resume_run=True,
+                )
+            except Exception as exc:
+                self.store.record(
+                    session_id,
+                    "generation",
+                    f"generation:{language}",
+                    "failed",
+                    {"error": getattr(exc, "code", type(exc).__name__), "message": str(exc)},
+                )
+                raise PipelineError(f"{language} generation failed; session is resumable.") from exc
+            requests += 1
+            self.provider_usage["requests"] += 1
+            self.provider_usage["reported_input_tokens"] += int(
+                result.get("reported_input_tokens") or 0
+            )
+            self.provider_usage["reported_output_tokens"] += int(
+                result.get("reported_output_tokens") or 0
+            )
+            records = result["candidates"]
+            results.extend(records)
+            self.store.record(
+                session_id,
+                "generation",
+                f"generation:{language}",
+                "complete",
+                {
+                    "candidate_ids": [item["candidate_id"] for item in records],
+                    "status": result["status"],
+                    "usable": result["usable"],
+                    "rejected": result["rejected"],
+                    "provider": result["provider"],
+                    "model": result["model"],
+                    "latency_seconds": result["latency_seconds"],
+                    "reported_input_tokens": result["reported_input_tokens"],
+                    "reported_output_tokens": result["reported_output_tokens"],
+                },
+            )
+        return results, requests
+
+    def _languages_needing_generation(self, session_id: str) -> tuple[str, ...]:
+        pending = []
+        for language in self.config.languages:
+            event = self.store.event(session_id, f"generation:{language}")
+            if event and event["status"] == "complete":
+                continue
+            task_key = f"phase19:{session_id}:{language.casefold()}"
+            run = self.content.run_for_task(task_key)
+            records = self.content.candidates_for_task(task_key)
+            if (
+                run
+                and run.get("status") == "complete"
+                and len(records) == self.config.candidates_per_language
+            ):
+                continue
+            pending.append(language)
+        return tuple(pending)
+
+    def _prepare_candidates(
+        self,
+        session_id: str,
+        records: list[dict[str, Any]],
+        *,
+        mode: str,
+        output: Path,
+        research: dict[str, Any],
+    ) -> tuple[list[CandidateRecord], int]:
+        director = CreativeDirectionEngine(self.root)
+        music_store = MusicStore(self.root)
+        music_engine = MusicRecommendationEngine()
+        quality_engine = QualityEngine()
+        history = CreativeMemory(self.root).history(
+            limit=100, states=("selected", "exported", "published")
+        )
+        prior_batch = []
+        prepared = []
+        rejected = 0
+        brief_dir = output / "briefs"
+        brief_dir.mkdir(exist_ok=True)
+        for item in records:
+            candidate_started = time.perf_counter()
+            if item.get("record_status") != "usable":
+                rejected += 1
+                continue
+            cid = str(item["candidate_id"])
+            brief_path = brief_dir / f"{cid}.json"
+            existing_brief = self.store.event(session_id, f"brief:{cid}")
+            prior_music = (
+                existing_brief.get("payload", {}).get("music_recommendation")
+                if (
+                    existing_brief
+                    and existing_brief["status"] == "complete"
+                    and brief_path.is_file()
+                )
+                else None
+            )
+            try:
+                if existing_brief and brief_path.is_file():
+                    brief = CreativeBrief.from_json(brief_path.read_text(encoding="utf-8"))
+                else:
+                    brief = director.create_brief(cid, evaluation_mode=mode == "evaluation")
+            except Exception as exc:
+                self.store.record(
+                    session_id,
+                    "brief_background_music",
+                    f"brief:{cid}",
+                    "blocked",
+                    {
+                        "reason": str(exc)[:300],
+                        "elapsed_seconds": round(time.perf_counter() - candidate_started, 4),
+                    },
+                )
+                rejected += 1
+                continue
+            if not brief_path.is_file():
+                _atomic_json(brief_path, brief.to_dict())
+            music = (
+                prior_music
+                or music_engine.recommend(
+                    MusicContext.from_brief(brief),
+                    preferences=music_store.preferences(),
+                    recent_styles=music_store.recent_primary_styles(limit=6),
+                    tracks=tuple(music_store.tracks(curated_only=True)),
+                    recent_track_ids=music_store.recently_selected_track_ids(limit=12),
+                ).to_dict()
+            )
+            fingerprint = fingerprint_from_record(
+                item, background=asdict(brief.background), music=music
+            )
+            comparison = OriginalityEngine().evaluate(fingerprint, (*history, *prior_batch))
+            original = {
+                "decision": comparison.decision,
+                "comparison_count": len(comparison.matches),
+                "signal_count": sum(len(match.signals) for match in comparison.matches),
+                "history_scope": "selected_exported_published_and_in_run_only",
+            }
+            prior_batch.append(fingerprint)
+            assessment = quality_engine.assess_pre_render(
+                AssessmentInput(
+                    candidate_id=cid,
+                    text=str(item["display_text"]),
+                    language=str(item["language"]),
+                    category=str(item.get("primary_category", "")),
+                    tone=str(item.get("emotional_tone", "")),
+                    reading_seconds=float(item.get("reading_time_seconds", 5)),
+                    duration_seconds=brief.playback.duration_seconds,
+                    background_description=brief.background.desired_subject,
+                    background_eligible=brief.background.production_eligible,
+                    background_provenance=_background_provenance_text(brief),
+                    music_recommendation=music,
+                    originality=original,
+                    source_authorization_known=(brief.background.authorization_status != "unknown"),
+                ),
+                fingerprint=fingerprint,
+                originality=OriginalityEngine(),
+                history=(*history, *prior_batch[:-1]),
+            )
+            revision = hashlib.sha256(
+                (cid + brief.brief_id + str(item["display_text"])).encode("utf-8")
+            ).hexdigest()[:12]
+            research_matches = _matching_research(
+                research,
+                str(item["language"]),
+                ((str(item.get("primary_category", "")), str(item.get("format", ""))),),
+            )
+            candidate = CandidateRecord(
+                candidate_id=cid,
+                revision_id=f"{cid}:r-{revision}",
+                text=str(item["display_text"]),
+                language=str(item["language"]),
+                script=str(item.get("script", "Latin")).title(),
+                category=str(item.get("primary_category", "")),
+                tone=str(item.get("emotional_tone", "")),
+                writing_format=str(item.get("format", "")),
+                lifecycle="evaluated",
+                quality_assessment={**assessment.to_dict(), "revision_id": f"{cid}:r-{revision}"},
+                originality=original,
+                background=_ranking_background(brief.background),
+                typography=asdict(brief.typography),
+                music_recommendation=music,
+                research_support={
+                    "corroborated_signal_count": len(research_matches),
+                    "signals": research_matches,
+                    "verified_sources": 0,
+                    "limitation": (
+                        "Research signals are public inspiration only and do not establish "
+                        "current Instagram trends."
+                    ),
+                },
+                render={"brief_path": str(brief_path)},
+                source_authorized=brief.background.production_eligible,
+            )
+            prepared.append(candidate)
+            self.store.record(
+                session_id,
+                "brief_background_music",
+                f"brief:{cid}",
+                "complete",
+                {
+                    "brief_path": str(brief_path),
+                    "asset_id": brief.background.asset_id,
+                    "mode": brief.background.mode,
+                    "music_recommendation": music,
+                    "elapsed_seconds": round(time.perf_counter() - candidate_started, 4),
+                },
+            )
+            self.store.record(
+                session_id,
+                "validation_originality",
+                f"assessment:{cid}",
+                "complete",
+                {"assessment": assessment.to_dict(), "originality": original},
+            )
+        return prepared, rejected
+
+    def _shortlist(
+        self, session_id: str, candidates: list[CandidateRecord]
+    ) -> list[CandidateRecord]:
+        started = time.perf_counter()
+        policy = RankingPolicy.from_yaml(self.root / "config" / "ranking.yaml")
+        ranking = RankingEngine(policy).rank(
+            candidates,
+            mode="evaluation",
+            target_count=min(self.config.shortlist_count, len(candidates)),
+            session_id=f"{session_id}:shortlist",
+        )
+        RankingStore(self.root).save_session(ranking)
+        selected = set(ranking.selected_revision_ids)
+        result = [item for item in candidates if item.revision_id in selected]
+        self.store.record(
+            session_id,
+            "shortlist",
+            "shortlist",
+            "complete" if result else "blocked",
+            {
+                "ranking_session_id": ranking.session_id,
+                "candidate_ids": [item.candidate_id for item in result],
+                "scores": [asdict(row) for row in ranking.ranked_candidates],
+                "elapsed_seconds": round(time.perf_counter() - started, 4),
+            },
+        )
+        return result
+
+    def _render_candidates(
+        self, session_id: str, candidates: list[CandidateRecord], output: Path, mode: str
+    ) -> list[CandidateRecord]:
+        tools = resolve_media_tools()
+        quality_engine = QualityEngine()
+        render_dir = output / "renders"
+        render_dir.mkdir(exist_ok=True)
+        rendered: list[CandidateRecord] = []
+        with ReelRenderer(self.root, tools) as renderer:
+            for candidate in candidates:
+                prior = self.store.event(session_id, f"render:{candidate.candidate_id}")
+                if prior and prior["status"] == "complete":
+                    path = Path(str(prior["payload"].get("path", "")))
+                    checks = prior["payload"].get("quality_assessment", {}).get("checks", [])
+                    decode_passed = any(
+                        check.get("check_id") == "render.full_decode"
+                        and check.get("status") == "pass"
+                        for check in checks
+                    )
+                    if (
+                        path.is_file()
+                        and path.stat().st_size
+                        and _sha256(path) == prior["payload"].get("sha256")
+                        and decode_passed
+                    ):
+                        rendered.append(self._candidate_from_render(candidate, prior["payload"]))
+                        continue
+                brief_path = Path(str(candidate.render["brief_path"]))
+                brief = CreativeBrief.from_json(brief_path.read_text(encoding="utf-8"))
+                correction = None
+                try:
+                    payload = self._render_once(
+                        renderer, quality_engine, candidate, brief, brief_path, render_dir, tools
+                    )
+                except Exception as exc:
+                    if self.config.max_rerenders_per_candidate and _is_layout_planning_failure(exc):
+                        try:
+                            before_checks = [
+                                *candidate.quality_assessment.get("checks", []),
+                                {
+                                    "check_id": "visual.text_bounds",
+                                    "dimension": "visual",
+                                    "status": "fail",
+                                    "critical": True,
+                                    "message": str(exc)[:300],
+                                },
+                            ]
+                            diagnosed = replace(
+                                candidate,
+                                quality_assessment={"checks": before_checks},
+                            )
+                            action = next(
+                                (
+                                    item
+                                    for item in plan_corrections(
+                                        diagnosed,
+                                        session_id=session_id,
+                                        attempt=1,
+                                        max_attempts=self.config.max_correction_attempts,
+                                    )
+                                    if item.issue_id == "visual.text_bounds"
+                                    and item.rerender_required
+                                ),
+                                None,
+                            )
+                            if action is None or not action.rerender_required:
+                                raise PipelineError("No safe layout correction was available.")
+                            adjusted = adjust_brief_typography(brief, action)
+                            adjusted_path = brief_path.with_name(
+                                f"{candidate.candidate_id}-revision-1.json"
+                            )
+                            _atomic_json(adjusted_path, adjusted.to_dict())
+                            payload = self._render_once(
+                                renderer,
+                                quality_engine,
+                                candidate,
+                                adjusted,
+                                adjusted_path,
+                                render_dir,
+                                tools,
+                            )
+                            observed = next(
+                                (
+                                    row
+                                    for row in payload["quality_assessment"].get("checks", [])
+                                    if row.get("check_id") == action.issue_id
+                                ),
+                                None,
+                            )
+                            verified = bool(
+                                observed
+                                and observed.get("status") == "pass"
+                                and not _new_critical_failures(
+                                    before_checks,
+                                    payload["quality_assessment"].get("checks", []),
+                                )
+                            )
+                            correction = {
+                                "issue_id": action.issue_id,
+                                "attempt": 1,
+                                "status": "verified" if verified else "failed",
+                                "before": before_checks,
+                                "after": payload["quality_assessment"].get("checks", []),
+                                "before_path": None,
+                                "after_path": payload.get("path"),
+                                "initial_error": str(exc)[:300],
+                                "render_count": 2,
+                                "provider_requests": 0,
+                            }
+                            payload["correction"] = correction
+                            if verified:
+                                revision_seed = candidate.revision_id + str(
+                                    adjusted.typography.target_size_px
+                                )
+                                revision_hash = hashlib.sha256(revision_seed.encode()).hexdigest()[
+                                    :12
+                                ]
+                                payload["revision_id"] = (
+                                    f"{candidate.candidate_id}:r-{revision_hash}"
+                                )
+                                payload["parent_revision_id"] = candidate.revision_id
+                                payload["brief_path"] = str(adjusted_path)
+                        except Exception as correction_exc:
+                            self.store.record(
+                                session_id,
+                                "render_assess",
+                                f"render:{candidate.candidate_id}",
+                                "failed",
+                                {
+                                    "reason": str(correction_exc)[:400],
+                                    "initial_layout_error": str(exc)[:300],
+                                    "correction_status": "failed",
+                                    "render_count": 1,
+                                    "provider_requests": 0,
+                                },
+                            )
+                            continue
+                    else:
+                        self.store.record(
+                            session_id,
+                            "render_assess",
+                            f"render:{candidate.candidate_id}",
+                            "failed",
+                            {"reason": str(exc)[:400], "render_count": 0},
+                        )
+                        continue
+                if correction is None:
+                    correction = payload.get("correction")
+                assessment = payload["quality_assessment"]
+                failed_layout = any(
+                    item.get("status") == "fail"
+                    and item.get("check_id") in {"visual.text_bounds", "visual.safe_area"}
+                    for item in assessment.get("checks", [])
+                )
+                if failed_layout and self.config.max_rerenders_per_candidate and correction is None:
+                    diagnosed = replace(
+                        candidate,
+                        quality_assessment={
+                            **assessment,
+                            "revision_id": candidate.revision_id,
+                        },
+                    )
+                    actions = plan_corrections(
+                        diagnosed,
+                        session_id=session_id,
+                        attempt=1,
+                        max_attempts=self.config.max_correction_attempts,
+                    )
+                    action = next(
+                        (
+                            item
+                            for item in actions
+                            if item.issue_id in {"visual.text_bounds", "visual.safe_area"}
+                            and item.rerender_required
+                        ),
+                        None,
+                    )
+                    if action:
+                        try:
+                            adjusted = adjust_brief_typography(brief, action)
+                            adjusted_path = brief_path.with_name(
+                                f"{candidate.candidate_id}-revision-1.json"
+                            )
+                            _atomic_json(adjusted_path, adjusted.to_dict())
+                            revised_payload = self._render_once(
+                                renderer,
+                                quality_engine,
+                                candidate,
+                                adjusted,
+                                adjusted_path,
+                                render_dir,
+                                tools,
+                            )
+                            observed = next(
+                                (
+                                    row
+                                    for row in revised_payload["quality_assessment"].get(
+                                        "checks", []
+                                    )
+                                    if row.get("check_id") == action.issue_id
+                                ),
+                                None,
+                            )
+                            new_critical_failures = _new_critical_failures(
+                                assessment.get("checks", []),
+                                revised_payload["quality_assessment"].get("checks", []),
+                            )
+                            verified = (
+                                bool(observed and observed.get("status") == "pass")
+                                and not new_critical_failures
+                            )
+                            correction = {
+                                "issue_id": action.issue_id,
+                                "attempt": 1,
+                                "status": "verified" if verified else "failed",
+                                "before": assessment.get("checks", []),
+                                "after": revised_payload["quality_assessment"].get("checks", []),
+                                "before_path": payload.get("path"),
+                                "after_path": revised_payload.get("path"),
+                                "render_count": 2,
+                                "provider_requests": 0,
+                            }
+                            if verified:
+                                revision_seed = candidate.revision_id + str(
+                                    adjusted.typography.target_size_px
+                                )
+                                revision_hash = hashlib.sha256(revision_seed.encode()).hexdigest()[
+                                    :12
+                                ]
+                                revision_id = f"{candidate.candidate_id}:r-{revision_hash}"
+                                payload = {
+                                    **revised_payload,
+                                    "revision_id": revision_id,
+                                    "parent_revision_id": candidate.revision_id,
+                                    "brief_path": str(adjusted_path),
+                                    "correction": correction,
+                                }
+                            else:
+                                payload["correction"] = correction
+                        except Exception as exc:
+                            correction = {
+                                "issue_id": action.issue_id,
+                                "attempt": 1,
+                                "status": "failed",
+                                "reason": str(exc)[:300],
+                                "render_count": 1,
+                                "provider_requests": 0,
+                            }
+                actual = self._candidate_from_render(candidate, payload)
+                event_payload = {**payload, "correction": correction}
+                self.store.record(
+                    session_id,
+                    "render_assess",
+                    f"render:{candidate.candidate_id}",
+                    "complete",
+                    event_payload,
+                )
+                rendered.append(actual)
+        return rendered
+
+    @staticmethod
+    def _render_once(
+        renderer: ReelRenderer,
+        quality_engine: QualityEngine,
+        candidate: CandidateRecord,
+        brief: CreativeBrief,
+        brief_path: Path,
+        render_dir: Path,
+        tools: Any,
+    ) -> dict[str, Any]:
+        final_path = render_dir / f"{candidate.candidate_id}-{uuid.uuid4().hex[:8]}.mp4"
+        request = composition_request(
+            brief,
+            final_path,
+            diagnostics_dir=render_dir / "diagnostics" / candidate.candidate_id,
+        )
+        render_started = time.perf_counter()
+        render_result = renderer.render(request)
+        measured_render_seconds = time.perf_counter() - render_started
+        composition_path = final_path.with_suffix(".composition.json")
+        composition = (
+            json.loads(composition_path.read_text(encoding="utf-8"))
+            if composition_path.is_file()
+            else render_result.get("composition", {})
+        )
+        renderer_manifest = Path(str(render_result.get("metadata", "")))
+        provenance = asdict(brief.background)
+        _enrich_json_object(composition_path, "background_provenance", provenance)
+        _enrich_json_object(renderer_manifest, "background_provenance", provenance)
+        evidence_path = final_path.with_suffix(".quality-evidence.json")
+        evidence = build_evidence(
+            brief_path,
+            composition_path,
+            renderer_manifest,
+            final_path,
+            output_manifest=evidence_path,
+        )
+        assessment = quality_engine.assess_post_render(
+            final_path,
+            tools,
+            candidate_id=candidate.candidate_id,
+            expected_size=(1080, 1920),
+            expected_duration=brief.playback.duration_seconds,
+            background_mode=brief.background.mode,
+            reading_seconds=brief.content.reading_time_seconds,
+            text_visible_seconds=brief.playback.duration_seconds,
+            evidence=evidence.to_dict(),
+        )
+        return {
+            "path": str(final_path),
+            "composition_path": str(composition_path),
+            "composition": composition,
+            "quality_assessment": assessment.to_dict(),
+            "render_seconds": render_result.get("elapsed_seconds", measured_render_seconds),
+            "mode": brief.background.mode,
+            "brief_path": str(brief_path),
+            "render_count": 1,
+            "sha256": _sha256(final_path),
+            "quality_evidence_path": str(evidence_path),
+        }
+
+    @staticmethod
+    def _candidate_from_render(
+        candidate: CandidateRecord, payload: dict[str, Any]
+    ) -> CandidateRecord:
+        assessment = payload.get("quality_assessment", {})
+        pre_checks = candidate.quality_assessment.get("checks", [])
+        post_checks = assessment.get("checks", [])
+        revision_id = payload.get("revision_id", candidate.revision_id)
+        combined = {
+            **assessment,
+            "revision_id": revision_id,
+            "checks": _unique_checks([*pre_checks, *post_checks]),
+            "pre_render_decision": candidate.quality_assessment.get("decision"),
+            "post_render_decision": assessment.get("decision"),
+            "stage": "post_render",
+        }
+        composition = payload.get("composition", {})
+        return CandidateRecord(
+            **{
+                **candidate.to_dict(),
+                "quality_assessment": combined,
+                "revision_id": revision_id,
+                "parent_revision_id": payload.get(
+                    "parent_revision_id", candidate.parent_revision_id
+                ),
+                "render": {
+                    **candidate.render,
+                    "brief_path": payload.get("brief_path", candidate.render.get("brief_path")),
+                    "path": str(payload.get("path", "")),
+                    "composition_path": str(payload.get("composition_path", "")),
+                    "composition": composition,
+                    "render_seconds": payload.get("render_seconds", 0),
+                    "mode": payload.get("mode", "unknown"),
+                    "quality_evidence_path": payload.get("quality_evidence_path"),
+                    "sha256": payload.get("sha256"),
+                },
+                "typography": composition.get("selected", candidate.typography),
+                "lifecycle": "evaluated",
+            }
+        )
+
+    def _packages(
+        self, session_id: str, selected: list[CandidateRecord], ranking: Any, output: Path
+    ) -> list[str]:
+        packages = []
+        rows = {item.revision_id: item for item in ranking.ranked_candidates}
+        for candidate in selected:
+            source = Path(str(candidate.render.get("path", "")))
+            if not source.is_file():
+                continue
+            revision_key = hashlib.sha256(candidate.revision_id.encode()).hexdigest()[:12]
+            folder = output / "packages" / candidate.candidate_id / revision_key
+            folder.mkdir(parents=True, exist_ok=True)
+            video = folder / "reel.mp4"
+            if not video.is_file() or _sha256(video) != _sha256(source):
+                temp = folder / "reel.partial.mp4"
+                shutil.copyfile(source, temp)
+                temp.replace(video)
+            frame = decode_frame(video, 3.0, resolve_media_tools())
+            frame_path = folder / "preview.jpg"
+            frame_temp = frame_path.with_name("preview.partial.jpg")
+            frame.resize((360, 640), Image.Resampling.LANCZOS).save(frame_temp, quality=91)
+            frame_temp.replace(frame_path)
+            ranking_row = rows[candidate.revision_id]
+            manifest = {
+                "schema_version": 1,
+                "session_id": session_id,
+                "candidate_id": candidate.candidate_id,
+                "revision_id": candidate.revision_id,
+                "mode": ranking.mode,
+                "production_eligible": ranking_row.gate.production_eligible,
+                "selection_status": "evaluation_selected"
+                if ranking.mode == "evaluation"
+                else "production_selected",
+                "text": candidate.text,
+                "language": candidate.language,
+                "script": candidate.script,
+                "category": candidate.category,
+                "background": candidate.background,
+                "typography": candidate.typography,
+                "music_recommendation": candidate.music_recommendation,
+                "quality_assessment": candidate.quality_assessment,
+                "originality": candidate.originality,
+                "ranking": asdict(ranking_row),
+                "warnings": [*ranking_row.gate.reasons, *ranking_row.gate.uncertain],
+                "artifacts": {
+                    "video": "reel.mp4",
+                    "preview": "preview.jpg",
+                    "brief": str(candidate.render.get("brief_path", "")),
+                    "quality_evidence": str(candidate.render.get("quality_evidence_path", "")),
+                    "sha256": _sha256(video),
+                },
+                "audio_policy": "silent MP4; owner locates and adds eligible music manually",
+            }
+            _atomic_json(folder / "manifest.json", manifest)
+            packages.append(str(folder))
+        return packages
+
+    def _knowledge_research(self) -> dict[str, Any]:
+        try:
+            kb = query_knowledge(self.root, {}, limit=20)
+            kb_status = str(kb.get("status", "unknown"))
+            connection = connect_database(self.root)
+            try:
+                snapshot = knowledge_status(connection)
+                kb_profiles = int(snapshot.get("profile_count", 0))
+                kb_status = "ready" if snapshot.get("built") else str(kb.get("status", "not_built"))
+            finally:
+                connection.close()
+        except Exception:
+            kb_status = "unavailable"
+            kb_profiles = 0
+        research_items = []
+        try:
+            from reelstudio.research.store import ResearchStore
+            from reelstudio.research.trends import TrendMemory, classify_trend_signals
+
+            research_store = ResearchStore(self.root)
+            memory = TrendMemory(research_store).list()
+            memory_keys = {
+                (str(item["provider"]), str(item["category"]), str(item["language"])): item
+                for item in memory
+            }
+            live_evidence = research_store.evidence_all()
+            signals = classify_trend_signals(live_evidence)
+            for signal in signals:
+                key = (signal.provider, signal.category, signal.language)
+                stored = memory_keys.get(key)
+                if (
+                    stored
+                    and signal.provider != "meta"
+                    and signal.state in {"emerging_candidate", "search_interest_signal"}
+                    and signal.unique_sources >= 2
+                    and int(stored.get("source_count", 0)) >= 2
+                ):
+                    research_items.append(
+                        {
+                            "provider": signal.provider,
+                            "category": signal.category,
+                            "language": signal.language,
+                            "state": signal.state,
+                            "source_count": signal.unique_sources,
+                            "last_observed_at": signal.last_observed_at,
+                            "explanation": signal.explanation,
+                            "limitation": signal.limitation,
+                        }
+                    )
+        except (OSError, ValueError, TypeError):
+            research_items = []
+        return {
+            "knowledge_base_status": kb_status,
+            "knowledge_profiles": kb_profiles,
+            "corroborated_cached_research_signals": research_items,
+            "research_fallback": "evergreen Creative Knowledge Base and local creative rules",
+            "meta_analytics_used": False,
+        }
+
+    def _production_blockers(self) -> tuple[str, ...]:
+        assets = BackgroundLibrary(self.root).list()
+        authorized = [
+            item
+            for item in assets
+            if item.production_eligible
+            and item.review_status == "accepted"
+            and item.file_path
+            and Path(item.file_path).is_file()
+        ]
+        if not authorized:
+            return (
+                "no owner-accepted, production-authorized local background is available",
+                "music availability and usage authorization require manual verification",
+            )
+        return ()
+
+    def _session_dir(self, session_id: str) -> Path:
+        return self.root / "references" / "reports" / "pipeline" / "phase19-review" / session_id
+
+    def _finish(
+        self,
+        session_id: str,
+        mode: str,
+        status: str,
+        generated: int,
+        rejected: int,
+        shortlisted: int,
+        rendered: int,
+        selected: int,
+        provider_requests: int,
+        output: Path,
+        warnings: list[str],
+    ) -> PipelineResult:
+        session = self.store.session(session_id) or {}
+        try:
+            created = datetime.fromisoformat(str(session["created_at"]))
+            elapsed = round((datetime.now(UTC) - created).total_seconds(), 3)
+        except (KeyError, TypeError, ValueError):
+            elapsed = round(time.perf_counter() - self.started, 3)
+        state = {
+            "output_directory": str(output),
+            "generated": generated,
+            "rejected": rejected,
+            "shortlisted": shortlisted,
+            "rendered": rendered,
+            "selected": selected,
+            "provider_requests": provider_requests,
+            "provider_usage": self.provider_usage,
+            "elapsed_seconds": elapsed,
+            "active_stage_seconds": _active_stage_seconds(self.store.events(session_id)),
+            "warnings": warnings,
+        }
+        self.store.finish(session_id, status, state)
+        gallery = (
+            self.root / "references" / "reports" / "pipeline" / "phase19-review" / "index.html"
+        )
+        from reelstudio.pipeline.gallery import write_pipeline_gallery
+
+        write_pipeline_gallery(self.root, session_id)
+        return PipelineResult(
+            session_id,
+            mode,  # type: ignore[arg-type]
+            status,
+            generated,
+            rejected,
+            shortlisted,
+            rendered,
+            selected,
+            provider_requests,
+            elapsed,
+            output,
+            gallery,
+            tuple(warnings),
+        )
+
+
+def _load_config(path: Path) -> PipelineConfig:
+    import yaml
+
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError("Pipeline config must be a YAML object.")
+    return PipelineConfig(
+        schema_version=int(raw.get("schema_version", 1)),
+        candidates_per_language=int(raw.get("candidates_per_language", 3)),
+        shortlist_count=int(raw.get("shortlist_count", 3)),
+        render_limit=int(raw.get("render_limit", 3)),
+        final_count=int(raw.get("final_count", 2)),
+        max_correction_attempts=int(raw.get("max_correction_attempts", 1)),
+        max_rerenders_per_candidate=int(raw.get("max_rerenders_per_candidate", 1)),
+    )
+
+
+def _atomic_json(path: Path, value: dict[str, Any]) -> None:
+    temp = path.with_suffix(path.suffix + ".partial")
+    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    temp.replace(path)
+
+
+def _enrich_json_object(path: Path, key: str, value: dict[str, Any]) -> None:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data[key] = value
+    _atomic_json(path, data)
+
+
+def _ranking_background(background: Any) -> dict[str, Any]:
+    value = asdict(background)
+    value["provenance"] = background.source_page or None
+    value["authorized"] = background.production_eligible is True
+    return value
+
+
+def _background_provenance_text(brief: CreativeBrief) -> str:
+    background = brief.background
+    values = (
+        background.asset_id,
+        background.asset_sha256,
+        background.provider,
+        background.source_page,
+        background.creator,
+        background.license_name,
+        background.license_url,
+        background.review_status,
+        background.authorization_status,
+    )
+    return "; ".join(str(value) for value in values if value)
+
+
+def _unique_checks(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    unique: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for check in checks:
+        key = (
+            str(check.get("check_id", "")),
+            str(check.get("status", "")),
+            json.dumps(check.get("evidence", {}), ensure_ascii=False, sort_keys=True),
+        )
+        unique[key] = check
+    return list(unique.values())
+
+
+def _is_layout_planning_failure(error: Exception) -> bool:
+    message = str(error).casefold()
+    return (
+        "no layout satisfied text-fit" in message
+        or "automatic placement regions conflict" in message
+    )
+
+
+def _new_critical_failures(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> bool:
+    """Return whether reassessment introduced a critical failure absent before."""
+
+    def signature(row: dict[str, Any]) -> tuple[str, str]:
+        return str(row.get("check_id", "")), str(row.get("dimension", ""))
+
+    previous = {
+        signature(row) for row in before if row.get("critical") and row.get("status") == "fail"
+    }
+    revised = {
+        signature(row) for row in after if row.get("critical") and row.get("status") == "fail"
+    }
+    return bool(revised - previous)
+
+
+def _candidate_lifecycle(
+    events: list[dict[str, Any]], records: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    by_id = {
+        str(item["candidate_id"]): item for item in records if item.get("candidate_id") is not None
+    }
+    summary = next(
+        (event["payload"] for event in events if event["operation_key"] == "generation:summary"),
+        {},
+    )
+    ids = [str(value) for value in summary.get("candidate_ids", [])]
+    shortlist_event = next(
+        (event["payload"] for event in events if event["operation_key"] == "shortlist"), {}
+    )
+    shortlist_ids = set(shortlist_event.get("candidate_ids", []))
+    score_rows = {
+        row.get("candidate_id"): row
+        for row in shortlist_event.get("scores", [])
+        if isinstance(row, dict)
+    }
+    rendered_events = {
+        event["operation_key"].removeprefix("render:"): event
+        for event in events
+        if event["operation_key"].startswith("render:")
+    }
+    brief_events = {
+        event["operation_key"].removeprefix("brief:"): event
+        for event in events
+        if event["operation_key"].startswith("brief:")
+    }
+    assessment_events = {
+        event["operation_key"].removeprefix("assessment:"): event["payload"].get("assessment", {})
+        for event in events
+        if event["operation_key"].startswith("assessment:") and event["status"] == "complete"
+    }
+    selected: dict[str, dict[str, Any]] = {}
+    package_event = next((event for event in events if event["operation_key"] == "package"), None)
+    if package_event:
+        for folder in package_event["payload"].get("packages", []):
+            path = Path(str(folder)) / "manifest.json"
+            try:
+                manifest = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            selected[str(manifest.get("candidate_id", ""))] = manifest
+    lifecycle = []
+    for candidate_id in ids:
+        candidate = by_id.get(candidate_id, {})
+        brief = brief_events.get(candidate_id)
+        render = rendered_events.get(candidate_id)
+        correction = render.get("payload", {}).get("correction") if render else None
+        score = score_rows.get(candidate_id, {})
+        manifest = selected.get(candidate_id)
+        assessment = assessment_events.get(candidate_id, {})
+        decision = str(assessment.get("decision", "not_assessed"))
+        rejection = list(candidate.get("rejection_reasons", []))
+        if brief and brief["status"] == "blocked":
+            rejection.extend([str(brief["payload"].get("reason", "brief blocked"))])
+        lifecycle.append(
+            {
+                "candidate_id": candidate_id,
+                "language": candidate.get("language"),
+                "category": candidate.get("primary_category"),
+                "content_status": candidate.get("record_status", "missing"),
+                "validated": candidate_id in assessment_events and decision != "fail",
+                "validation_decision": decision,
+                "validation_missing_evidence": assessment.get("missing_evidence", []),
+                "shortlisted": candidate_id in shortlist_ids,
+                "rank": score.get("rank"),
+                "rank_score": score.get("score"),
+                "selection_reason": score.get("rationale", []),
+                "render_status": render.get("status") if render else "not_run",
+                "rendered": bool(
+                    render
+                    and render["status"] == "complete"
+                    and Path(str(render["payload"].get("path", ""))).is_file()
+                ),
+                "corrected": bool(correction and correction.get("status") == "verified"),
+                "correction": correction,
+                "evaluation_selected": manifest is not None,
+                "production_eligible": bool(
+                    manifest and manifest.get("production_eligible") is True
+                ),
+                "rejection_reasons": rejection,
+                "failure": (
+                    render.get("payload", {}).get("reason")
+                    if render and render["status"] != "complete"
+                    else brief.get("payload", {}).get("reason")
+                    if brief and brief["status"] == "blocked"
+                    else None
+                ),
+            }
+        )
+    return lifecycle
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _usage_from_events(events: list[dict[str, Any]]) -> dict[str, int]:
+    completed = [
+        event
+        for event in events
+        if event["stage"] == "generation"
+        and event["operation_key"] != "generation:summary"
+        and event["status"] == "complete"
+    ]
+    return {
+        "requests": len(completed),
+        "reported_input_tokens": sum(
+            int(event["payload"].get("reported_input_tokens") or 0) for event in completed
+        ),
+        "reported_output_tokens": sum(
+            int(event["payload"].get("reported_output_tokens") or 0) for event in completed
+        ),
+    }
+
+
+def _active_stage_seconds(events: list[dict[str, Any]]) -> float:
+    seconds = 0.0
+    for event in events:
+        payload = event.get("payload", {})
+        if event["stage"] == "generation":
+            seconds += float(payload.get("latency_seconds") or 0)
+        elif event["stage"] == "brief_background_music":
+            seconds += float(payload.get("elapsed_seconds") or 0)
+        elif event["stage"] == "shortlist":
+            seconds += float(payload.get("elapsed_seconds") or 0)
+        elif event["stage"] == "render_assess":
+            seconds += float(payload.get("render_seconds") or 0)
+            seconds += float(payload.get("quality_assessment", {}).get("elapsed_seconds") or 0)
+        elif event["stage"] == "package":
+            seconds += float(payload.get("elapsed_seconds") or 0)
+    return round(seconds, 3)
+
+
+def _matching_research(
+    research: dict[str, Any],
+    language: str,
+    slots: tuple[tuple[str, str], ...],
+) -> list[dict[str, Any]]:
+    categories = {category.casefold() for category, _ in slots}
+    return [
+        item
+        for item in research.get("corroborated_cached_research_signals", [])
+        if str(item.get("category", "")).casefold() in categories
+        and str(item.get("language", "")).casefold() == language.casefold()
+        and int(item.get("source_count", 0)) >= 2
+    ]

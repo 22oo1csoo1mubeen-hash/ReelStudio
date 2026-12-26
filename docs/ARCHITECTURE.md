@@ -1,6 +1,6 @@
 # ReelStudio Architecture
 
-## Current phase status (2026-12-24)
+## Current phase status (2026-12-26)
 
 Phase 14 conditional development completion is checkpointed at `f6918f2` on `origin/main`.
 Phase 15's local track catalog, metadata adapter, deterministic ranking and private review gallery
@@ -9,8 +9,9 @@ metadata and separate editorial tags; it does not alter rendering or attach audi
 Instagram availability and rights evidence remain unknown; see
 `MUSIC_RECOMMENDATION_ENGINE.md`. Phase 16 originality and diversity is completed and owner-approved
 for development; see its phase documentation. Phase 17 Automated Quality Assessment is completed
-for development and owner-approved. Phase 18 is authorized and in development; see
-`CANDIDATE_RANKING_AND_REGENERATION.md`. Phase 19 has not started.
+for development and owner-approved. Phase 18 is completed for development and checkpointed at
+`92b2fda`. Phase 19 integration is refined and technically validated, pending owner review; see
+`END_TO_END_PIPELINE.md`. Phase 20 has not started.
 
 Phase 16 adds `reelstudio.originality` as a consumer of saved content records, Phase 12 briefs,
 local background provenance and optional Phase 15 track metadata. It persists typed fingerprints,
@@ -310,3 +311,8 @@ provider request pacing. Track identity, popularity, Instagram availability, and
 separate evidence states. No audio or promotional preview/artwork data is stored and the renderer
 remains silent. See
 [`MUSIC_RECOMMENDATION_ENGINE.md`](MUSIC_RECOMMENDATION_ENGINE.md).
+
+
+## Phase 19 orchestration boundary
+
+`reelstudio.pipeline` composes existing phase engines without replacing them. It persists versioned sessions, current operation state and append-only transition history in the ignored local store; recovers completed content tasks by stable task key; reuses hash-verified, fully decoded renders; and defaults to three sequential language requests. It exposes local service methods for planning/running/resuming sessions, structured status, selected package manifests, and explicit background-mode validation. The CLI exposes `plan`, `run`, `resume`, `status`, `selected`, `gallery`, `validate-modes` and `validate-corrections`. Evaluation uses local evaluation assets; production requires accepted, production-authorized media and never upgrades evaluation provenance. Packages remain silent MP4, preview and JSON manifest. Phase 20 still owns the web UI, HTTP API, user approval/rejection controls, download endpoints and presentation workflow.

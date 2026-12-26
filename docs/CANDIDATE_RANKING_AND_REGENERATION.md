@@ -1,7 +1,6 @@
 # Candidate ranking and regeneration (Phase 18)
 
-**Status:** Authorized, implemented for owner review; not yet approved or checkpointed. Phase 19 has
-not started.
+**Status:** Phase 18 is completed for development and checkpointed at `92b2fda2837e17484f18028dc64a4003d292f6a7`. Phase 19 integration is implemented and pending owner review.
 
 ## Local architecture
 
@@ -120,3 +119,8 @@ component fixes and one blocked background attempt; it is not a six-case product
 No paid service, provider call, media download, model download or dependency was used; additional
 expenditure is $0. The complete native regression and code-quality results are recorded in the
 Phase 18 completion section of `docs/PROGRESS.md` after final validation.
+
+
+## Phase 19 integration follow-through
+
+The end-to-end orchestrator consumes Phase 18 ranked candidates and immutable revisions, retains hard technical/originality/authorization gates, and records shortlist and final selection separately. Phase 19 now corrects a known layout-planning failure using a bounded typography change that lowers the true renderer maximum, then reassesses the encoded result; a controlled fixture passed. A separate synthetic music-mood mismatch was corrected using the local catalog without rerendering the silent video; a production-background correction remained blocked with no authorized alternative. These targeted integrations do not close the six-case benchmark or establish generalized correction quality. Existing limited content/music score differentiation, incomplete owner-preference/research/history evidence, and production-ineligible evaluation backgrounds remain explicit constraints.

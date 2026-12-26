@@ -1,0 +1,209 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+from reelstudio.creativity.store import ContentStore
+from reelstudio.direction.models import TypographyDirection
+from reelstudio.pipeline.engine import (
+    PipelineEngine,
+    _is_layout_planning_failure,
+    _new_critical_failures,
+)
+from reelstudio.pipeline.models import PipelineConfig
+from reelstudio.pipeline.store import PipelineStore
+from reelstudio.ranking.corrections import adjust_brief_typography, plan_corrections
+from reelstudio.ranking.models import CandidateRecord
+
+
+def _project_root(tmp_path: Path) -> Path:
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "pipeline.yaml").write_text(
+        "schema_version: 1\ncandidates_per_language: 3\nshortlist_count: 3\n"
+        "render_limit: 3\nfinal_count: 2\nmax_correction_attempts: 1\n"
+        "max_rerenders_per_candidate: 1\nlanguages: [English, Hindi, Hinglish]\n",
+        encoding="utf-8",
+    )
+    (config / "ranking.yaml").write_text("{}\n", encoding="utf-8")
+    return tmp_path
+
+
+def test_pipeline_config_enforces_small_bounded_run() -> None:
+    config = PipelineConfig()
+    assert config.generation_target == 9
+    assert config.languages == ("English", "Hindi", "Hinglish")
+    with pytest.raises(ValueError, match="1..6"):
+        PipelineConfig(candidates_per_language=7)
+
+
+def test_resume_preflight_budgets_only_unfinished_language_tasks(tmp_path: Path) -> None:
+    engine = PipelineEngine(_project_root(tmp_path))
+
+    class Events:
+        def event(self, _session_id: str, key: str) -> dict[str, str] | None:
+            return {"status": "complete"} if key == "generation:English" else None
+
+    class Runs:
+        def run_for_task(self, key: str) -> dict[str, str] | None:
+            return {"status": "complete"} if key.endswith(":hindi") else None
+
+        def candidates_for_task(self, key: str) -> list[dict[str, str]]:
+            return (
+                [{"candidate_id": str(index)} for index in range(3)]
+                if key.endswith(":hindi")
+                else []
+            )
+
+    engine.store = Events()  # type: ignore[assignment]
+    engine.content = Runs()  # type: ignore[assignment]
+    assert engine._languages_needing_generation("session-x") == ("Hinglish",)
+
+
+def test_pipeline_store_upserts_resumable_operation(tmp_path: Path) -> None:
+    store = PipelineStore(tmp_path)
+    store.create("session-1", "evaluation", PipelineConfig().to_dict())
+    store.record("session-1", "generation", "generation:English", "failed", {"code": "503"})
+    store.record(
+        "session-1", "generation", "generation:English", "complete", {"candidate_ids": ["c1"]}
+    )
+    events = store.events("session-1")
+    assert len(events) == 1
+    assert events[0]["status"] == "complete"
+    assert events[0]["payload"] == {"candidate_ids": ["c1"]}
+    history = store.history("session-1")
+    assert [event["status"] for event in history] == ["failed", "complete"]
+
+
+def test_correction_verification_allows_existing_unrelated_critical_failure() -> None:
+    existing = [
+        {
+            "check_id": "production.background_eligibility",
+            "dimension": "production",
+            "status": "fail",
+            "critical": True,
+            "evidence": {"authorization_status": "evaluation_only"},
+        }
+    ]
+    revised = [*existing, {"check_id": "visual.text_bounds", "status": "pass"}]
+    assert not _new_critical_failures(existing, revised)
+    introduced = [
+        *revised,
+        {
+            "check_id": "render.full_decode",
+            "dimension": "technical",
+            "status": "fail",
+            "critical": True,
+            "evidence": {"decode": "failed"},
+        },
+    ]
+    assert _new_critical_failures(existing, introduced)
+
+
+def test_only_known_layout_planning_errors_trigger_preflight_correction() -> None:
+    assert _is_layout_planning_failure(
+        RuntimeError("No layout satisfied text-fit, safe-area and protected-region constraints.")
+    )
+    assert not _is_layout_planning_failure(RuntimeError("FFmpeg encoder failed."))
+
+
+def test_typography_correction_lowers_renderer_minimum_as_well_as_target() -> None:
+    candidate = CandidateRecord(
+        candidate_id="candidate",
+        revision_id="candidate:r0",
+        text="A concise test thought.",
+        language="English",
+        quality_assessment={
+            "checks": [
+                {
+                    "check_id": "visual.text_bounds",
+                    "dimension": "visual",
+                    "status": "fail",
+                    "message": "Measured text overflow.",
+                }
+            ]
+        },
+    )
+    action = plan_corrections(candidate, session_id="correction-test")[0]
+
+    @dataclass(frozen=True)
+    class Brief:
+        brief_id: str
+        typography: TypographyDirection
+
+    brief = Brief(
+        "brief-0",
+        TypographyDirection(
+            style="serif",
+            font_family="Cormorant Garamond",
+            target_size_px=155,
+            minimum_size_px=155,
+            maximum_size_px=160,
+            alignment="center",
+            font_weight=500,
+            italic=False,
+            line_height=1.2,
+            preferred_anchor="center",
+            line_breaking="natural",
+            text_color_preference="white",
+            contrast_treatment="subtle_shadow",
+            composition_aesthetic="serif",
+        ),
+    )
+    corrected = adjust_brief_typography(brief, action)
+    assert corrected.typography.target_size_px == 85
+    assert corrected.typography.maximum_size_px == 85
+    assert corrected.typography.minimum_size_px == 62
+
+
+def test_lifecycle_history_preserves_failed_then_completed_operation(tmp_path: Path) -> None:
+    store = PipelineStore(tmp_path)
+    store.create("session-history", "evaluation", PipelineConfig().to_dict())
+    store.record("session-history", "render_assess", "render:c1", "failed", {"reason": "first"})
+    store.record("session-history", "render_assess", "render:c1", "complete", {"path": "ok"})
+    current = store.events("session-history")
+    history = store.history("session-history")
+    assert len(current) == 1
+    assert current[0]["status"] == "complete"
+    assert [event["status"] for event in history] == ["failed", "complete"]
+
+
+def test_completed_content_run_metadata_is_recoverable(tmp_path: Path) -> None:
+    store = ContentStore(tmp_path)
+    store.start("run-1", "2026-12-25T00:00:00+00:00", "stable-task", {"private": "local"})
+    store.finish(
+        "run-1",
+        status="complete",
+        provider="gemini",
+        model="verified-model",
+        input_tokens=120,
+        output_tokens=30,
+    )
+    recovered = store.run_for_task("stable-task")
+    assert recovered is not None
+    assert recovered["status"] == "complete"
+    assert recovered["reported_input_tokens"] == 120
+    assert recovered["reported_output_tokens"] == 30
+    assert "private" not in recovered
+
+
+def test_saved_only_pipeline_stops_without_fabricating_candidates(tmp_path: Path) -> None:
+    root = _project_root(tmp_path)
+    result = PipelineEngine(root).run(mode="evaluation", saved_only=True)
+    assert result.status == "insufficient_candidates"
+    assert result.generated == 0
+    assert result.provider_requests == 0
+    assert result.gallery_path.is_file()
+    session = PipelineStore(root).session(result.session_id)
+    assert session is not None
+    assert session["status"] == "insufficient_candidates"
+    assert session["state"]["generated"] == 0
+    assert "No usable candidates" in session["state"]["warnings"][0]
+
+
+def test_production_plan_fails_closed_without_accepted_asset(tmp_path: Path) -> None:
+    plan = PipelineEngine(_project_root(tmp_path)).plan(mode="production")
+    assert plan.blockers
+    assert any("owner-accepted" in item for item in plan.blockers)

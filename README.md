@@ -2,14 +2,7 @@
 
 ReelStudio is a local-first Python system planned to generate premium, original Instagram Reels.
 
-**Current work:** Phase 18 — Candidate Ranking, Intelligent Regeneration and Final Creative Selection — is authorized and in development. Phase 14's conditional development checkpoint is `f6918f2` on `main`. Phase 15
-has been refined into an offline identifiable-song recommender. Its private gallery has 15/15
-named-track primary recommendations across English, Roman Hindi and Hinglish, paired with actual
-local evaluation-only backgrounds. Final native Windows validation passed 342 tests in 67.33s;
-Ruff lint/format and Git privacy checks passed. The owner approved Phase 15 for development
-completion and authorized its commit/push. Phase 16 is completed and owner-approved for development;
-checkpoint `8f9c7f1` is pushed to `origin/main`. Phase 17 is completed for development and
-owner-approved. Phase 18 is not yet approved or checkpointed; Phase 19 has not started.
+**Current work:** Phase 19 is refined and technically validated, pending owner review. Phase 18 is checkpointed at `92b2fda`. Phase 19 connects saved or fresh candidate generation, creative direction, local backgrounds, named music recommendations, quality and originality assessment, ranking, bounded corrections, rendering, resumable sessions and private packages. Static, animated-photo and moving-footage modes were explicitly validated. Evaluation packages are not production-ready; Phase 20 has not started. See [End-to-end pipeline](docs/END_TO_END_PIPELINE.md).
 
 Phase 16 has an offline fingerprint/similarity engine, lifecycle-aware SQLite memory, CLI review
 commands and a private 20-case gallery combining synthetic fixtures with eight saved Phase 12
@@ -52,9 +45,7 @@ diversity, immutable correction revisions, bounded retries, and a private review
 are evaluation-only and production authorization remains separate. One clipped-text control was
 rerendered and passed linked bounds/safe-area and full-decode checks. One local-catalog humorous
 music mismatch was corrected without downloading audio. The pool has no production-authorized
-background replacement, so that correction is explicitly blocked. Phase 18 remains pending owner
-review; Phase 19 has not started. See
-[Candidate ranking and regeneration](docs/CANDIDATE_RANKING_AND_REGENERATION.md).
+background replacement, so that correction is explicitly blocked. Phase 18 is completed for development and checkpointed at `92b2fda`. Phase 19 is implemented and pending review; see [Candidate ranking and regeneration](docs/CANDIDATE_RANKING_AND_REGENERATION.md) and [End-to-end pipeline](docs/END_TO_END_PIPELINE.md).
 
 ## Requirements
 

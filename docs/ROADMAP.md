@@ -236,49 +236,25 @@ alter the seven-stage, 25-phase roadmap.
   from production; music popularity, Instagram availability and rights are unverified.
 
 ### Phase 18: Candidate ranking and regeneration
-- Status: Authorized and in progress; implementation remains unapproved and uncheckpointed.
-  Opening evidence is mandatory:
-  1. Improve meaningful differentiation between candidate quality scores.
-  2. Verify originality evidence and resolve inappropriate `review_required` propagation.
-  3. Integrate music-mismatch and duplicate-history findings correctly into candidate selection.
-  4. Ensure unresolved critical failures cannot be overridden by weighted quality scores.
-  5. Refine music ranking for humor and everyday-relatability content, deferred from Phase 15.
-  6. Integrate structured Phase 17 feedback into targeted candidate regeneration.
-  7. Prevent production-ineligible candidates from being selected for production.
-- Objective: Rank and refine candidates.
-- Deliverables: Evidence-weighted ranking policy, hard eligibility gates, pair-aware diverse
-  selection, immutable revision lineage, bounded corrective actions, local recovery, private
-  evaluation gallery and CLI workflow.
-- Dependencies: Phases 16–17.
-- Current local pilot: 18 records (nine rendered Phase 17 evaluation Reels plus nine saved Phase
-  10 candidates), with English 12, Hindi/Roman Hindi 3 and Hinglish 3. The rendered subset covers
-  static photo, animated photo and moving footage. Two evaluation-only winners were selected from
-  actual linked videos; both remain review-required and production-ineligible.
-- Phase 17 score root cause: the assessment collapsed check states into coarse per-dimension
-  pass/warning/review/fail values and then averaged those values. Candidates with similar outcome
-  categories therefore tied despite differing measurements. Phase 18 adds directly observed
-  contrast, font-size, safe-area/bounds and reading-density inputs where linked; it leaves truly
-  equivalent evidence tied. The latest nine rendered scores range 53.66–55.62 at 64% coverage.
-- Verified inherited fixtures: a named melancholic recommendation for humor now yields warning;
-  a real exact text comparison with distinct candidate IDs yields a critical originality failure.
-  The Phase 17 gallery records these results rather than the prior false passes.
-- Corrections demonstrated: one synthetic clipped-text video was rerendered through the existing
-  renderer and passed linked text-bounds, safe-area, technical-integrity and full-decode checks;
-  one local-catalog humor/music mismatch changed from warning to pass without rerender or audio;
-  background reselection remains blocked because the evaluation pool contains zero production-
-  authorized alternatives. These are internal controls, not production assets.
-- Acceptance: hard failures cannot be selected, missing evidence is visible, diverse valid pairs
-  are preferred without quotas, corrections are bounded and reassessed against exact revisions,
-  and production authorization remains separate from evaluation ranking. See
-  `CANDIDATE_RANKING_AND_REGENERATION.md`.
+- Status: Completed for development and checkpointed at `92b2fda2837e17484f18028dc64a4003d292f6a7` on `origin/main`.
+- Deliverables: Evidence-weighted ranking, hard eligibility gates, pair-aware selection, immutable revisions, bounded correction plans and private review.
+- Evidence: 18 candidates evaluated, including nine rendered Reels. Rendered scores were 53.66 to 55.62 at 64% evidence coverage; two evaluation candidates were selected. Music mismatch and exact duplicate-history handling were corrected. Two targeted component corrections were verified.
+- Validation: 414 native Windows tests passed in 72.03s; Ruff lint/format, diff and privacy checks passed. Additional expenditure $0.
+- Limits carried forward: the six-case correction benchmark remains outstanding; content/music scoring differentiation, originality/research/owner-preference evidence and production asset eligibility are incomplete. Evaluation winners are not production-ready. Phase 19 integration must retain these gates; comprehensive validation remains Phase 23 work.
+- See `CANDIDATE_RANKING_AND_REGENERATION.md`.
 
 ## Stage 6 — Complete System Integration
 
 ### Phase 19: End-to-end pipeline integration
-- Objective: Connect all generation stages.
-- Deliverables: Integrated pipeline.
-- Dependencies: Phases 2–18.
-- Acceptance: A complete local run produces candidates.
+- Status: Refined and technically validated; awaiting owner review. Uncommitted and unpushed. Phase 20 has not started.
+- Objective: Connect existing generation, direction, rendering, music, quality, originality, ranking and persistence stages.
+- Deliverables: Versioned resumable sessions, `reel pipeline plan/run/resume/gallery`, bounded candidate funnel, package manifests and private review gallery. Production mode fails closed without owner-accepted production-authorized backgrounds.
+- Live evaluation: Nine candidates across English, Roman Hindi and Hinglish; two were rejected, three shortlisted/rendered and two evaluation packages selected from three sequential Gemini free-tier requests (3,313 input and 1,225 output tokens). The original live run's wall time was 988.441s including recovery/interruption; this is not active execution time.
+- Offline evaluation: A fresh saved-only run assessed nine saved candidates, shortlisted three and selected two in 38.769s with zero provider requests. Two renders completed; the third was rejected by static-photo frame-consistency validation (mean absolute frame difference 1.2987; 14.89% of pixels changed above threshold 3) and was not packaged. Measured active stage time was 28.324s, including two renders at 16.358s and 7.364s, two post-render assessments at 1.440s and 1.432s, 0.129s shortlist and 1.046s packaging. Brief preparation totaled about 0.56s. The older live run has incomplete per-stage timing.
+- Background modes: Explicit local evaluation rendered static photo, animated photo and moving footage. All three 1080x1920 H.264, 8.2s MP4s passed FFprobe/full decode and post-render technical checks. Mode was explicitly requested; this does not establish autonomous selection across modes. All remain production-ineligible with authorization pending owner acceptance.
+- Corrections: A controlled layout-planning failure was corrected by lowering the renderer's actual maximum as well as target/minimum, then reassessed as passing (two render attempts; first was rejected before encoding, so no defective MP4 exists). A synthetic humor/music mismatch was locally replaced with a named catalog recommendation; both music checks passed without rerender. A production-background replacement was blocked with zero eligible alternatives. These are three targeted cases, not the Phase 18 six-case benchmark.
+- Validation: 426 native Windows tests passed; see the final Phase 19 progress entry for current project-wide lint/format/privacy results. Additional expenditure $0.
+- Limitations: Evaluation packages remain production-ineligible. The mode test used explicit modes. Music availability/rights, semantic/aesthetic quality, originality-history coverage and broad score calibration remain limited; see Phase 23 requirements and `END_TO_END_PIPELINE.md`.
 
 ### Phase 20: Output management and user controls
 - Objective: Manage and review final outputs.

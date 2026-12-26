@@ -139,9 +139,21 @@ Final Phase 14 link-mapping validation: 316 native Windows tests passed; Ruff li
 New production Reel text supports English, Hindi as Roman Hindi, and Hinglish. All output uses Latin-script letters (`script=Latin`); Hindi is recorded as `language=Hindi`, `presentation=Roman Hindi`. Hinglish must contain genuine Hindi and English lexical content. Reject Devanagari and Urdu-script output. Preserve source captions, reference text and historical evaluation records in their original scripts.
 Phase 14 current validation (2026-12-24): owner-curated Meta pass checked 9 candidates, found 8 accessible accounts, and received eight single-item samples. All eight were locally unrelated; six dates were within 30 days, and intended language coverage was not established. The 318-test native suite passed with FFmpeg/FFprobe; Ruff lint/format and `git diff --check` passed. No cost was added. Keep Phase 14 pending the owner’s conditional-completion decision; do not commit/push or begin Phase 15 before approval.
 
+## Phase 19 refinement handover (2026-12-26)
+
+Phase 19 is refined and technically validated for owner review; it is not committed/pushed and
+Phase 20 has not started. The 426-test native Windows regression and three explicit local
+background-mode renders passed. A controlled layout-planning correction now lowers the renderer's
+actual maximum size and fit floor, then reassesses the encoded output. A synthetic music mismatch
+was replaced from the local named-track catalog without rerender; an unavailable production
+background correction remains blocked. Keep the six-case benchmark, subjective creative review,
+background authorization, music rights/availability, user approval/rejection controls and web UI
+as open work. The saved-only session, corrected MP4 and mode artifacts/reports remain private and
+Git-ignored. See `docs/END_TO_END_PIPELINE.md` for results and limitations.
+
 ## Latest phase handover (2026-12-24)
 
-Phase 14 conditional development completion is checkpointed at `f6918f2` on `origin/main`. Phase 15 is completed and owner-approved; its checkpoint is `3089b07`. Phase 16 is completed and owner-approved for development; its checkpoint is `8f9c7f1`. Phase 17 Automated Quality Assessment is completed for development and owner-approved. Phase 18 is authorized and implemented for owner review, but not approved or checkpointed; Phase 19 has not started.
+Phase 14 conditional development completion is checkpointed at `f6918f2` on `origin/main`. Phase 15 is completed and owner-approved; its checkpoint is `3089b07`. Phase 16 is completed and owner-approved for development; its checkpoint is `8f9c7f1`. Phase 17 Automated Quality Assessment is completed for development and owner-approved. Phase 18 was later finalized at `92b2fda` on `origin/main`; current Phase 19 status is recorded in the superseding handover below.
 
 Phase 15 final verification (2026-12-24): 342 native Windows tests passed in 67.33 seconds with existing FFmpeg/FFprobe; Ruff lint, formatting, diff and privacy checks passed. The private gallery has 15 cases and 45 named options. Reported additional expenditure is $0.
 
@@ -187,10 +199,10 @@ technical validity and production eligibility separate. Do not begin Phase 18.
 
 Superseding Phase 17 completion handover (2026-12-24): Phase 17 is completed for development and owner-approved. Its private gallery contains nine new current-language renders (three English, three Roman Hindi, three Hinglish), with all static/animated/moving modes, exact hash-verified candidate/brief/composition/manifest/encoded associations and three mobile frames per Reel. Eight controlled encoded cases matched their intended targeted check outcomes (8/8). Each Reel scored 80.6 with 71% assessment coverage and has an originality decision of `review_required`; two synthetic music-mismatch/duplicate-history fixtures incorrectly remain `pass`. The assessment uses five distributed frame samples, FFprobe/FFmpeg integrity checks, renderer-measured text bounds/safe-area/contrast/background metrics, Phase 16 local originality history, and Phase 15 persisted named music metadata. Native Windows regression passed 387 tests in 72.72 seconds; Ruff lint/format, diff and Git privacy checks passed. Missing-glyph detection, continuous readability, semantic/aesthetic assessment and rights clearance remain limited.
 
-## Superseding Phase 18 handover (2026-12-25)
+## Historical Phase 18 handover (superseded by the current Phase 18/19 handover below)
 
 Phase 18 — Candidate Ranking, Intelligent Regeneration and Final Creative Selection — is
-implemented for owner review, not approved or checkpointed. Phase 19 has not started. Its local
+completed for development and checkpointed at `92b2fda`; Phase 19 later began under separate authorization. Its local
 evidence-weighted selector, hard gates, pair-aware diversity and immutable revision corrections
 are documented in `docs/CANDIDATE_RANKING_AND_REGENERATION.md`. The private gallery is
 `references/reports/ranking-regeneration/phase18-review/index.html`.
@@ -208,3 +220,8 @@ not established. Keep all evaluation content, media, databases, revisions and re
 Git-ignored. No API calls, downloads, new dependencies or expenditure were used. Final native test,
 lint, format and privacy results are recorded in `docs/PROGRESS.md`. Do not commit or push before
 owner approval; do not begin Phase 19.
+
+
+## Phase 18 and Phase 19 current handover (2026-12-25)
+
+Phase 18 is finalized for development at commit `92b2fda2837e17484f18028dc64a4003d292f6a7` on `origin/main`; its documented scoring, evidence, six-case correction-benchmark and production limitations remain. Phase 19 is implemented and pending owner review, uncommitted and unpushed. The fresh run used three sequential Gemini requests and produced nine candidates, two rejected, three rendered and two evaluation selections. A separate offline saved-candidate run used zero provider requests and produced two selections. See `docs/END_TO_END_PIPELINE.md` and the Phase 19 progress record. Final native validation passed 421 tests; Ruff, formatting, diff and Git privacy checks passed. Production still fails closed without owner-accepted authorized backgrounds; music availability/rights and broad aesthetic/originality evidence remain incomplete. Do not begin Phase 20.

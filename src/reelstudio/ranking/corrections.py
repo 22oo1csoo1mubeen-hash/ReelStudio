@@ -165,7 +165,8 @@ def adjust_brief_typography(brief: Any, action: CorrectiveAction) -> Any:
     spec = brief.typography
     current = float(spec.target_size_px)
     if action.correction_type in {"reduce_font_size", "shrink_to_fit"}:
-        target = max(float(spec.minimum_size_px), current * 0.90)
+        minimum = min(float(spec.minimum_size_px), max(44.0, current * 0.40))
+        target = max(minimum, current * 0.55)
     elif action.correction_type in {"increase_font_size", "improve_mobile_readability"}:
         target = min(float(spec.maximum_size_px), current * 1.08)
     elif action.correction_type == "reposition_text":
@@ -174,7 +175,20 @@ def adjust_brief_typography(brief: Any, action: CorrectiveAction) -> Any:
         raise ValueError("Unsupported typography correction type.")
     if target == current and action.correction_type != "reposition_text":
         raise ValueError("Typography correction is at its configured size limit.")
-    typography = replace(spec, target_size_px=int(round(target)))
+    typography = replace(
+        spec,
+        target_size_px=int(round(target)),
+        maximum_size_px=min(spec.maximum_size_px, int(round(target)))
+        if action.correction_type in {"reduce_font_size", "shrink_to_fit"}
+        else spec.maximum_size_px,
+        minimum_size_px=int(round(minimum))
+        if action.correction_type
+        in {
+            "reduce_font_size",
+            "shrink_to_fit",
+        }
+        else spec.minimum_size_px,
+    )
     return replace(
         brief, brief_id=f"{brief.brief_id}-rev-{uuid.uuid4().hex[:8]}", typography=typography
     )

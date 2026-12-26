@@ -94,6 +94,10 @@ class BackgroundDirection:
     selection_reason: str
     evaluation_only: bool
     production_eligible: bool
+    asset_sha256: str | None = None
+    review_status: str = "unknown"
+    authorization_status: str = "unknown"
+    usage_restrictions: tuple[str, ...] = ()
     fallback_used: bool = False
 
     def __post_init__(self) -> None:
@@ -293,8 +297,15 @@ def composition_request(
         trim_end_seconds=playback.trim_end_seconds,
         playback_speed=playback.playback_speed,
         source_provenance=(
-            f"{brief.background.provider}; {brief.background.license_name}; "
-            f"{brief.background.source_page}; evaluation_only={brief.background.evaluation_only}"
+            f"asset_id={brief.background.asset_id}; "
+            f"sha256={brief.background.asset_sha256 or 'unknown'}; "
+            f"provider={brief.background.provider}; creator={brief.background.creator}; "
+            f"license={brief.background.license_name}; "
+            f"license_url={brief.background.license_url}; "
+            f"source_url={brief.background.source_page}; "
+            f"review_status={brief.background.review_status}; "
+            f"authorization_status={brief.background.authorization_status}; "
+            f"evaluation_only={brief.background.evaluation_only}"
         ),
         preferred_font_families=(brief.typography.font_family,),
         preferred_font_size=brief.typography.target_size_px,

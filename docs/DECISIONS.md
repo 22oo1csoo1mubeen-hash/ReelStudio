@@ -627,3 +627,13 @@
   expenditure is $0.
 - Validation: Final native Windows test, Ruff, formatting, diff and Git privacy results are
   recorded in `docs/PROGRESS.md` after final verification.
+
+
+## ADR-046: Orchestrate existing engines with resumable, production-gated sessions
+
+- Status: Phase 19 refined implementation pending owner review (2026-12-26).
+- Decision: Use a local versioned session and idempotent operation events to coordinate existing content, direction, music, quality, originality, ranking, renderer and report interfaces. Do not introduce a parallel creative engine or cloud orchestration service.
+- Resource rule: Fresh generation is capped to one sequential call per supported language by default and preflighted against the existing Gemini ledger. Completed language batches and renders are reused on resume. No mock content is substituted for missing live inference.
+- Eligibility: Evaluation outputs remain explicitly evaluation-only. Production selection fails closed when owner-accepted local background authorization is absent; named song metadata is not proof of platform availability or rights.
+- Evidence: Fresh pilot produced nine candidates, three renders and two evaluation package selections from three Gemini requests. Offline run used no provider requests. Explicit static, animated-photo and moving-footage renders passed local decode checks. Controlled layout correction passed post-render assessment; synthetic music mismatch was locally replaced and reassessed without rerender; background replacement failed closed. Additional expenditure reported as $0.
+- Limitations: The correction cases are targeted fixtures, not the six-case benchmark. Evaluation assets remain production-ineligible; mode selection was explicit; score calibration and semantic/aesthetic evidence remain incomplete. Phase 20 has not started.

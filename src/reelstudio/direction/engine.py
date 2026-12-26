@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import re
@@ -171,15 +172,7 @@ class CreativeDirectionEngine:
         reading = max(2, min(12, int(candidate.get("reading_time_seconds", 4))))
         text = str(candidate["display_text"])
         char_count = len(text)
-        target_size = (
-            82 if char_count <= 36 else 74 if char_count <= 66 else 60 if char_count <= 102 else 50
-        )
-        if category == "shayari" and char_count <= 110:
-            target_size = 62
-        elif category == "motivation" and char_count <= 80:
-            target_size = 68
-        elif language == "Hindi":
-            target_size = round(target_size * 0.94)
+        target_size = _target_typography_size(language, category, char_count)
         family = (
             "Inter"
             if category in {"friendship", "humor", "motivation", "pov"}
@@ -626,6 +619,15 @@ def _direction_from_asset(asset: Any, mode: str, score: float) -> BackgroundDire
         except (OSError, ValueError) as exc:
             raise DirectionError(f"Cannot inspect local background {asset.asset_id}.") from exc
     evaluation_only = asset.review_status != "accepted"
+    asset_hash = getattr(asset, "sha256", None) or _file_sha256(path)
+    authorization_status = (
+        "production_authorized"
+        if bool(asset.production_eligible)
+        else "rejected"
+        if asset.review_status == "rejected"
+        else "not_authorized_pending_owner_acceptance"
+    )
+    restrictions = tuple(str(value) for value in getattr(asset, "warnings", ()) if value)
     reason = (
         f"Metadata-only score {score:.2f}; visual content and text-safe regions "
         "require human review."
@@ -648,7 +650,22 @@ def _direction_from_asset(asset: Any, mode: str, score: float) -> BackgroundDire
         selection_reason=reason,
         evaluation_only=evaluation_only,
         production_eligible=bool(asset.production_eligible),
+        asset_sha256=str(asset_hash) if asset_hash else None,
+        review_status=str(asset.review_status),
+        authorization_status=authorization_status,
+        usage_restrictions=restrictions,
     )
+
+
+def _file_sha256(path: Path) -> str | None:
+    try:
+        digest = hashlib.sha256()
+        with path.open("rb") as source:
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(block)
+        return digest.hexdigest()
+    except OSError:
+        return None
 
 
 def run_phase12_gallery(project_root: Path) -> Path:
@@ -862,3 +879,15 @@ def _write_html(output: Path, records: list[dict[str, Any]]) -> None:
         "<section class='grid'>" + "".join(cards) + "</section></main></body></html>",
         encoding="utf-8",
     )
+
+
+def _target_typography_size(language: str, category: str, char_count: int) -> int:
+    """Keep adaptive targets inside the brief's measured renderer bounds."""
+    target = 82 if char_count <= 36 else 74 if char_count <= 66 else 60 if char_count <= 102 else 50
+    if category == "shayari" and char_count <= 110:
+        target = 62
+    elif category == "motivation" and char_count <= 80:
+        target = 68
+    elif language == "Hindi":
+        target = round(target * 0.94)
+    return max(48, min(100, target))

@@ -293,6 +293,17 @@ class ContentStore:
                 for row in rows
             ]
 
+    def run_for_task(self, task_key: str) -> dict[str, Any] | None:
+        """Return non-sensitive run metadata needed to recover a completed task safely."""
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT run_id,status,provider,model,latency_seconds,reported_input_tokens,"
+                "reported_output_tokens,error_code FROM content_runs WHERE task_key=? "
+                "ORDER BY created_at DESC,rowid DESC LIMIT 1",
+                (task_key,),
+            ).fetchone()
+        return dict(row) if row else None
+
     def evaluation_candidates(
         self, *, offline: bool | None = None, prompt_version: str | None = None
     ) -> list[dict[str, Any]]:

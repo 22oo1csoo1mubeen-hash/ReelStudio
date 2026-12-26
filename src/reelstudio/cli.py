@@ -190,6 +190,9 @@ quality_app = typer.Typer(
 ranking_app = typer.Typer(
     no_args_is_help=True, help="Rank candidate pools and plan bounded, evidence-driven corrections"
 )
+pipeline_app = typer.Typer(
+    no_args_is_help=True, help="Run, resume and review the complete local Reel pipeline"
+)
 _RESEARCH_CATEGORY_OPTION = typer.Option(
     [], "--category", help="Category; repeat for multiple categories."
 )
@@ -217,6 +220,7 @@ app.add_typer(music_app, name="music")
 app.add_typer(originality_app, name="originality")
 app.add_typer(quality_app, name="quality")
 app.add_typer(ranking_app, name="rank")
+app.add_typer(pipeline_app, name="pipeline")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -3094,3 +3098,144 @@ def ranking_gallery(open_report: bool = typer.Option(True, "--open/--no-open")) 
     typer.echo(str(report))
     if open_report:
         webbrowser.open(report.as_uri())
+
+
+@pipeline_app.command("plan")
+def pipeline_plan(
+    mode: str = typer.Option("evaluation", "--mode"),
+    live: bool = typer.Option(False, "--live", help="Plan up to three free-tier inference calls."),
+) -> None:
+    """Show candidate targets, stage dependencies, and production blockers without execution."""
+    from reelstudio.pipeline.engine import PipelineEngine
+
+    try:
+        plan = PipelineEngine(find_project_root()).plan(mode=mode, live=live)
+    except (OSError, ValueError) as exc:
+        typer.echo(f"Pipeline planning failed: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(plan.to_dict(), ensure_ascii=True, indent=2))
+
+
+@pipeline_app.command("run")
+def pipeline_run(
+    mode: str = typer.Option("evaluation", "--mode", help="evaluation or production."),
+    live: bool = typer.Option(False, "--live", help="Use the verified Gemini free-tier provider."),
+    saved_only: bool = typer.Option(
+        False,
+        "--saved-only",
+        help="Run offline with already saved usable candidates; no mock output is substituted.",
+    ),
+    open_report: bool = typer.Option(True, "--open/--no-open"),
+) -> None:
+    """Run the complete bounded candidate-to-package workflow."""
+    from reelstudio.pipeline.engine import PipelineEngine, PipelineError
+
+    try:
+        result = PipelineEngine(find_project_root()).run(
+            mode=mode, live=live, saved_only=saved_only
+        )
+    except (OSError, ValueError, PipelineError) as exc:
+        typer.echo(f"Pipeline stopped: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result.to_dict(), ensure_ascii=True, indent=2))
+    if open_report:
+        webbrowser.open(result.gallery_path.as_uri())
+
+
+@pipeline_app.command("resume")
+def pipeline_resume(
+    session_id: str,
+    live: bool = typer.Option(False, "--live", help="Resume incomplete live generation if needed."),
+    saved_only: bool = typer.Option(False, "--saved-only"),
+    open_report: bool = typer.Option(True, "--open/--no-open"),
+) -> None:
+    """Resume a persisted pipeline session, reusing complete generations and renders."""
+    from reelstudio.pipeline.engine import PipelineEngine, PipelineError
+
+    store = PipelineEngine(find_project_root())
+    session = store.store.session(session_id)
+    if session is None:
+        typer.echo("Pipeline session was not found.", err=True)
+        raise typer.Exit(code=2)
+    try:
+        result = store.run(
+            mode=str(session["mode"]),
+            live=live,
+            saved_only=saved_only,
+            resume_session_id=session_id,
+        )
+    except (OSError, ValueError, PipelineError) as exc:
+        typer.echo(f"Pipeline resume stopped: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result.to_dict(), ensure_ascii=True, indent=2))
+    if open_report:
+        webbrowser.open(result.gallery_path.as_uri())
+
+
+@pipeline_app.command("gallery")
+def pipeline_gallery(
+    session_id: str | None = None,
+    open_report: bool = typer.Option(True, "--open/--no-open"),
+) -> None:
+    """Generate or open the private pipeline review page for a saved session."""
+    from reelstudio.pipeline.gallery import write_pipeline_gallery
+    from reelstudio.pipeline.store import PipelineStore
+
+    root = find_project_root()
+    session = (
+        PipelineStore(root).session(session_id) if session_id else PipelineStore(root).latest()
+    )
+    if session is None:
+        typer.echo("No pipeline session was found.", err=True)
+        raise typer.Exit(code=2)
+    report = write_pipeline_gallery(root, str(session["session_id"]))
+    typer.echo(str(report))
+    if open_report:
+        webbrowser.open(report.as_uri())
+
+
+@pipeline_app.command("status")
+def pipeline_status(session_id: str) -> None:
+    """Return structured session progress and per-candidate lifecycle for local clients."""
+    from reelstudio.pipeline.engine import PipelineEngine
+
+    status = PipelineEngine(find_project_root()).session_status(session_id)
+    if status is None:
+        typer.echo("Pipeline session was not found.", err=True)
+        raise typer.Exit(code=2)
+    typer.echo(json.dumps(status, ensure_ascii=True, indent=2))
+
+
+@pipeline_app.command("selected")
+def pipeline_selected(session_id: str) -> None:
+    """List selected local package manifests without changing lifecycle history."""
+    from reelstudio.pipeline.engine import PipelineEngine
+
+    manifests = PipelineEngine(find_project_root()).selected_packages(session_id)
+    typer.echo(json.dumps(manifests, ensure_ascii=True, indent=2))
+
+
+@pipeline_app.command("validate-modes")
+def pipeline_validate_modes(candidate_id: str) -> None:
+    """Render a saved candidate with explicit static, animated-photo and moving modes."""
+    from reelstudio.pipeline.engine import PipelineEngine, PipelineError
+
+    try:
+        result = PipelineEngine(find_project_root()).validate_background_modes(candidate_id)
+    except (OSError, ValueError, PipelineError) as exc:
+        typer.echo(f"Mode validation failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=True, indent=2))
+
+
+@pipeline_app.command("validate-corrections")
+def pipeline_validate_corrections(candidate_id: str) -> None:
+    """Run the local music-repair and production-background-blocker fixtures."""
+    from reelstudio.pipeline.engine import PipelineEngine, PipelineError
+
+    try:
+        result = PipelineEngine(find_project_root()).validate_nonrender_corrections(candidate_id)
+    except (OSError, ValueError, PipelineError) as exc:
+        typer.echo(f"Correction validation failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=True, indent=2))

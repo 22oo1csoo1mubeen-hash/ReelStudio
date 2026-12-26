@@ -198,6 +198,8 @@ def build_evidence(
             "validation_bytes": expected_bytes,
         },
         provenance={
+            "asset_id": background.get("asset_id"),
+            "asset_sha256": background.get("asset_sha256"),
             "provider": background.get("provider"),
             "source_page": background.get("source_page"),
             "creator": background.get("creator"),
@@ -205,6 +207,9 @@ def build_evidence(
             "license_url": background.get("license_url"),
             "production_eligible": background.get("production_eligible"),
             "evaluation_only": background.get("evaluation_only"),
+            "review_status": background.get("review_status"),
+            "authorization_status": background.get("authorization_status"),
+            "usage_restrictions": background.get("usage_restrictions", []),
         },
         source_paths={
             "brief": str(brief_path.resolve()),

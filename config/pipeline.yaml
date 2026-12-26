@@ -1,0 +1,11 @@
+schema_version: 1
+candidates_per_language: 3
+shortlist_count: 3
+render_limit: 3
+final_count: 2
+max_correction_attempts: 1
+max_rerenders_per_candidate: 1
+languages:
+  - English
+  - Hindi
+  - Hinglish

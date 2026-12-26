@@ -7,7 +7,12 @@ import pytest
 from PIL import Image
 
 from reelstudio.composition.spec import CompositionSpec, CompositionSpecError
-from reelstudio.direction.engine import CreativeDirectionEngine, _asset_relevance
+from reelstudio.direction.engine import (
+    CreativeDirectionEngine,
+    _asset_relevance,
+    _direction_from_asset,
+    _target_typography_size,
+)
 from reelstudio.direction.models import (
     BackgroundDirection,
     ContentDirection,
@@ -95,6 +100,47 @@ def _brief(mode: str = "static_photo") -> CreativeBrief:
         model_used=None,
         evaluation_mode=True,
     )
+
+
+def test_long_hindi_typography_target_stays_inside_minimum_bound() -> None:
+    assert _target_typography_size("Hindi", "heartbreak", 140) == 48
+    assert _target_typography_size("English", "heartbreak", 140) == 50
+    assert _target_typography_size("Hindi", "shayari", 100) == 62
+
+
+def test_background_provenance_includes_hash_without_granting_authorization(
+    tmp_path: Path,
+) -> None:
+    from hashlib import sha256
+
+    source = tmp_path / "fixture.jpg"
+    Image.new("RGB", (1080, 1920), "navy").save(source)
+    asset = SimpleNamespace(
+        asset_id="fixture-photo",
+        file_path=str(source),
+        media_kind="photo",
+        width=1080,
+        height=1920,
+        creative_concept="synthetic test",
+        title="synthetic test",
+        query="synthetic test",
+        emotional_tone="neutral",
+        tags=("synthetic",),
+        provider="fixture",
+        listing_url="https://example.invalid/source",
+        creator="Test creator",
+        license_name="Test license",
+        license_url="https://example.invalid/license",
+        duration_seconds=None,
+        review_status="downloaded",
+        production_eligible=False,
+        warnings=("test restriction",),
+    )
+    brief = _direction_from_asset(asset, "static_photo", 0.5)
+    assert brief.asset_sha256 == sha256(source.read_bytes()).hexdigest()
+    assert brief.authorization_status == "not_authorized_pending_owner_acceptance"
+    assert brief.production_eligible is False
+    assert brief.usage_restrictions == ("test restriction",)
 
 
 def test_brief_round_trip_preserves_exact_multilingual_text() -> None:
