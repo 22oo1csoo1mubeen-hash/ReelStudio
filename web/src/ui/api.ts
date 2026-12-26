@@ -1,4 +1,4 @@
-import type { State } from './types'
+import type { ScheduleView, State } from './types'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -23,3 +23,10 @@ export const reviewBackground = (candidate: string, revision: string, status: 'a
   request('/api/background-review', { method: 'POST', body: JSON.stringify({ candidate_id: candidate, revision_id: revision, status, rights_confirmed: rightsConfirmed }) })
 export const resumeRun = (sessionId: string, live = false) =>
   request(`/api/sessions/${sessionId}/resume`, { method: 'POST', body: JSON.stringify({ live }) })
+export const getSchedule = () => request<ScheduleView>('/api/schedule')
+export const saveSchedule = (value: Record<string, unknown>) =>
+  request<ScheduleView>('/api/schedule', { method: 'POST', body: JSON.stringify(value) })
+export const runScheduleNow = (requestId: string) =>
+  request<{ state: string; execution?: unknown }>('/api/schedule/run-now', { method: 'POST', body: JSON.stringify({ request_id: requestId }) })
+export const recoverSchedule = (executionId?: string) =>
+  request<{ state: string; execution?: unknown }>('/api/schedule/recover', { method: 'POST', body: JSON.stringify({ execution_id: executionId }) })

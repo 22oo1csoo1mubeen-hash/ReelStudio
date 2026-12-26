@@ -2,10 +2,11 @@
 
 ## Status
 
-Implemented, visually reviewed and owner-approved for development completion on 2026-12-26.
-Phase 20 commit/push is authorized. Phase 19 is completed, approved and checkpointed at `bff4652`
-on `origin/main`. Phase 21 scheduling is separately authorized for development and remains disabled
-until the owner explicitly activates a recurring task.
+Implemented, visually reviewed, owner-approved and checkpointed at `ea4cae4` on `origin/main` on
+2026-12-26. Phase 19 is completed, approved and checkpointed at `bff4652`. Phase 21 scheduling is
+completed and owner-approved for development; recurring scheduling is disabled until the owner
+explicitly activates a recurring task. See [Automatic scheduling](AUTOMATIC_SCHEDULING.md)
+for current status, controls and exact PowerShell commands.
 
 ## Local startup
 

@@ -1076,3 +1076,54 @@ Credentials, private references, local databases, reports, downloaded/generated 
 and `web/node_modules` remain ignored. Additional expenditure is **$0**. Phase 21 is authorized
 only after this checkpoint; recurring generation remains disabled unless the owner explicitly
 activates it.
+
+### Phase 21 scheduling implementation and native validation (2026-12-26)
+
+Phase 20 is checkpointed at `ea4cae4ae31f34d14f7d154df87cbc21c0a55d70` and synchronized with
+`origin/main`. The owner approved Phase 21 for development completion and authorized the checkpoint.
+The recurring task is disabled, no generation time is set, and no production or fresh inference
+task was activated.
+
+The scheduler reuses Phase 19 `PipelineEngine` and Phase 20's local service/API boundary. It stores
+validated settings and daily occurrence records in additive tables in ignored
+`data/intelligence.sqlite3`; claims are transactional and a durable cross-process lease prevents
+overlap among scheduled, CLI and UI pipeline work. A new occurrence gets a new session; a failed
+occurrence resumes its saved session after bounded cooldown. Live scheduled generation uses fresh
+content and existing provider budgets. Saved candidates require explicit offline evaluation test
+mode. Production preflight blocks before provider calls when required authorization is absent.
+
+Native Windows evidence:
+
+- A one-time offline evaluation occurrence completed with nine saved candidates assessed, two
+  rendered and two selected in 38.94 seconds. The ledger reports zero provider requests. Its
+  Task Scheduler action was manually started while on battery and Windows reported
+  `LastTaskResult=0`.
+- The first one-time timer did not fire while the laptop was on battery. The task was Ready, and
+  inspection showed Windows' default `DisallowStartIfOnBatteries=True`; the current battery state
+  confirmed the condition. A separate status-only task with explicit allow-on-battery settings
+  automatically fired at 2026-12-26 22:19:41 Asia/Kolkata, with `LastTaskResult=0` and zero missed
+  runs. No provider request or render occurred in that status smoke. Both temporary tasks were
+  removed. The recurring generation task remains AC-only, `WakeToRun=False`, and uses
+  `StartWhenAvailable`; its daily timed trigger was not tested while connected to AC.
+- Current native Task Scheduler status after cleanup: available, disabled, unregistered and no
+  next run. The execution ledger retains the test-only evaluation result.
+- Edge/Playwright opened the actual Settings modal and captured the Automation panel at 1600 px
+  and 390 px. Both viewports had zero horizontal overflow and no page errors. This exposed and
+  fixed a `null`-preferences frontend crash; schedule API responses now provide an empty object.
+  Saved package cards now identify scheduled, manual or offline-test origin separately from
+  evaluation/production status; an API test verified scheduled-session attribution from SQLite.
+
+Final native Windows regression passed **447 tests in 78.19 seconds** with the existing WinGet
+FFmpeg/FFprobe; zero failed and zero skipped. Ruff passed across `src` and `tests`, and all **158**
+Python source/test files passed formatting. Frontend Biome lint, TypeScript checks and Vite build
+passed; two existing non-fatal Lucide `use client` directive warnings remain. `git diff --check`
+passed with ordinary line-ending notices. The private review and screenshots are under
+`references/reports/scheduling/phase21-review/` and remain Git-ignored. Additional expenditure is
+  **$0**.
+
+Limitations: normal fresh live scheduling has not been exercised and made no provider call. The
+daily generation task waits for AC power and an interactive signed-in user; it does not wake a
+powered-off or sleeping laptop. Its automatic timer still needs an owner-approved AC-connected
+validation. Browser generation freshness, broad creative quality and production readiness remain
+Phase 23 work; resource optimization is authorized as Phase 22. Do not activate recurring
+generation or begin Phase 23 without explicit owner direction.

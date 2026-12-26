@@ -651,3 +651,14 @@
 - Visual refinement: Use installed Book Antiqua for editorial headings and Segoe UI for interface text; apply regional ambient glow and smooth transitions rather than fetch web fonts. Keep a short centered brand reload state and gentle background/spark/status motion. Honor reduced-motion settings.
 
 - Final owner review: Details/provenance and song-alternatives panels are viewport overlays that do not reflow either Reel player. The smallest interface text was increased modestly. Desktop and mobile checks confirmed stable player geometry.
+
+## ADR-048: Schedule through the existing local pipeline and durable ledger
+
+- Status: Phase 21 completed for development and owner-approved; recurring task remains disabled (2026-12-26).
+- Decision: Use one user-scoped Windows Task Scheduler task that invokes `reel schedule run` from the project root. Keep configuration and unique local-date execution identities in additive tables in the existing ignored SQLite database. Reuse `PipelineEngine` and its resumable sessions rather than creating a scheduler-specific content pipeline.
+- Concurrency: Claim occurrences in a SQLite transaction and use a separate persistent pipeline-operation lease shared by UI, CLI and scheduled invocations. This prevents duplicate occurrences and concurrent pipeline work across processes.
+- Recovery and budgets: Start-when-available catches only the latest relevant occurrence; an interrupted execution reuses its saved session after its lease expires. Retries are capped at two after the initial attempt, with a configured 5–60 minute cooldown. Existing provider ledgers and production preflight remain authoritative.
+- Activation: Save configuration disabled by default. Persist enabled state only after Windows confirms registration and enabled status; require explicit UI or CLI confirmation. The owner has not selected a time or activated recurring generation.
+- Test boundary: The one-time Task Scheduler check uses saved evaluation candidates with no provider calls. It does not claim live creative quality or production readiness. Full native execution evidence and the AC-only timer limitation are recorded in `docs/PROGRESS.md`.
+- Cost and privacy: No new dependency, hosted service or paid provider; credentials remain outside task arguments. Additional expenditure is $0.
+- Limitations: An interactive user must be signed in and the laptop powered on and connected to AC for daily generation. No wake-from-sleep or system power setting is changed. The status-only trigger was timed and observed; the AC-only daily generation trigger was not tested while connected to AC. The current settings expose two stable zones (Asia/Kolkata and UTC); broad Windows/IANA timezone mapping is not implemented. Normal fresh UI generation and Phase 23's broader end-to-end quality gates remain open.

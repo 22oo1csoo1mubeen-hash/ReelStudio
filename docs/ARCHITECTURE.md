@@ -11,10 +11,14 @@ Instagram availability and rights evidence remain unknown; see
 for development; see its phase documentation. Phase 17 Automated Quality Assessment is completed
 for development and owner-approved. Phase 18 is completed for development and checkpointed at
 `92b2fda`. Phase 19 integration is completed for development and checkpointed at `bff4652`; see
-`END_TO_END_PIPELINE.md`. Phase 20's local UI and API is owner-approved for development completion
-and authorized for its GitHub checkpoint. Phase 21 scheduling is authorized for implementation;
-its design must reuse the Phase 19 pipeline and Phase 20 service boundary. See
-`LOCAL_WEB_APPLICATION.md` and the forthcoming dedicated scheduling guide.
+`END_TO_END_PIPELINE.md`. Phase 20's local UI and API is owner-approved and checkpointed at
+`ea4cae4` on `origin/main`. Phase 21 scheduling is owner-approved for development completion and
+authorized for its checkpoint; Phase 22 reliability and resource optimization is authorized after
+that checkpoint.
+`reelstudio.scheduling` reuses the Phase 19 pipeline, stores configuration and execution records in
+the existing ignored SQLite database, and invokes the same pipeline from Windows Task Scheduler,
+CLI and UI. A persistent cross-process lease protects manual UI and scheduled runs from overlap.
+Recurring scheduling remains off. See `LOCAL_WEB_APPLICATION.md` and `AUTOMATIC_SCHEDULING.md`.
 
 Phase 16 adds `reelstudio.originality` as a consumer of saved content records, Phase 12 briefs,
 local background provenance and optional Phase 15 track metadata. It persists typed fingerprints,

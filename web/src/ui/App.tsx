@@ -4,8 +4,8 @@ import {
   ArrowDownToLine, ArrowRight, Check, ChevronDown, CircleHelp, Clock3, Copy, Film,
   Heart, LoaderCircle, Music2, Play, Settings2, Sparkles, X,
 } from 'lucide-react'
-import { getState, regenerateMusic, resumeRun, reviewBackground, savePreferences, startRun, submitReview } from './api'
-import type { Package, Session, State } from './types'
+import { getSchedule, getState, recoverSchedule, regenerateMusic, resumeRun, reviewBackground, runScheduleNow, savePreferences, saveSchedule as persistSchedule, startRun, submitReview } from './api'
+import type { Package, ScheduleConfig, ScheduleView, Session, State } from './types'
 
 const STAGES = [
   ['preflight', 'Preparing the run'], ['knowledge_research', 'Creative knowledge'], ['generation', 'Content generation'],
@@ -24,6 +24,10 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true)
   const [settings, setSettings] = useState(false)
+  const [scheduleConfig, setScheduleConfig] = useState<ScheduleConfig>({ enabled: false, daily_time: null, timezone: 'Asia/Kolkata', quantity: 2, mode: 'evaluation', saved_candidate_test: false, preferences: {}, missed_policy: 'recover_latest', retry_limit: 2, retry_cooldown_minutes: 15 })
+  const [scheduleView, setScheduleView] = useState<ScheduleView | null>(null)
+  const [scheduleBusy, setScheduleBusy] = useState(false)
+  const [scheduleRequestId, setScheduleRequestId] = useState<string | null>(null)
   const [mode, setMode] = useState<'automatic' | 'custom'>('automatic')
   const [quantity, setQuantity] = useState(2)
   const [preferences, setPreferences] = useState<Record<string, string>>({})
@@ -77,6 +81,20 @@ export default function App() {
     const timer = window.setTimeout(() => setNotice(''), 4200)
     return () => window.clearTimeout(timer)
   }, [notice])
+  useEffect(() => {
+    if (!scheduleBusy || !scheduleRequestId) return
+    const timer = window.setInterval(() => {
+      void getSchedule().then((value) => {
+        setScheduleView(value)
+        const execution = value.executions.find((item) => item.occurrence_key === `manual:${scheduleRequestId}`)
+        if (execution && execution.state !== 'running') {
+          setScheduleBusy(false)
+          setScheduleRequestId(null)
+        }
+      }).catch(() => undefined)
+    }, 2500)
+    return () => window.clearInterval(timer)
+  }, [scheduleBusy, scheduleRequestId])
 
   const sessions = data?.sessions || []
   const active = sessions.find((session) => session.session_id === data?.active_session_id)
@@ -134,6 +152,61 @@ export default function App() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Settings were not saved.') }
   }
 
+  async function openSettings() {
+    setSettings(true)
+    try {
+      const value = await getSchedule()
+      setScheduleView(value)
+      setScheduleConfig(value.config)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Schedule status is unavailable.')
+    }
+  }
+
+  async function saveAutomation() {
+    if (scheduleConfig.enabled && !window.confirm('Enable the Windows daily ReelStudio task? This registers a recurring local task. Fresh mode uses existing provider budgets; no task will be activated unless registration succeeds.')) return
+    setScheduleBusy(true)
+    try {
+      const value = await persistSchedule({ ...scheduleConfig, activation_confirmed: scheduleConfig.enabled })
+      setScheduleView(value)
+      setScheduleConfig(value.config)
+      setNotice(value.enabled && value.registered ? 'Daily generation is registered with Windows Task Scheduler.' : 'Automatic generation is disabled; saved settings are retained.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Automation settings could not be saved.')
+    } finally { setScheduleBusy(false) }
+  }
+
+  async function runAutomationNow() {
+    if (!window.confirm('Run a fresh generation now? This uses the configured free-tier provider budget and will not reuse saved evaluation candidates.')) return
+    const requestId = crypto.randomUUID()
+    setScheduleRequestId(requestId)
+    setScheduleBusy(true)
+    try {
+      await runScheduleNow(requestId)
+      setNotice('Fresh generation started. Progress and result will appear in the saved execution history.')
+      setScheduleView((prior) => prior ? { ...prior, state: 'running' } : prior)
+      await refresh()
+    } catch (cause) {
+      setScheduleBusy(false)
+      setScheduleRequestId(null)
+      setError(cause instanceof Error ? cause.message : 'Fresh generation could not start.')
+    }
+  }
+
+  async function retryAutomation() {
+    if (!window.confirm('Resume the existing scheduled execution? Completed work is reused and provider budgets remain enforced.')) return
+    setScheduleBusy(true)
+    try {
+      await recoverSchedule(scheduleView?.latest_execution?.execution_id)
+        setScheduleView(await getSchedule())
+      setNotice('Recovery started for the existing execution.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Scheduled recovery could not start.')
+      } finally {
+        setScheduleBusy(false)
+    }
+  }
+
   async function copySong(option: Package['music'][number]) {
     const line = [option.track_title, option.artist_name].filter(Boolean).join(' — ')
     if (!line) { setNotice('No named song is saved for this package.'); return }
@@ -182,7 +255,7 @@ export default function App() {
       <div className="top-actions">
         <span className={`readiness ${data?.ready ? 'is-ready' : 'is-down'}`}><i />{loading ? 'Connecting' : data?.ready ? 'Local engine ready' : 'Service unavailable'}</span>
         <span className="top-divider" />
-        <button type="button" className="quiet-button" onClick={() => setSettings(true)}><Settings2 size={18} /> Settings</button>
+        <button type="button" className="quiet-button" onClick={() => void openSettings()}><Settings2 size={18} /> Settings</button>
       </div>
     </header>
 
@@ -207,7 +280,7 @@ export default function App() {
       </div>}
       <button type="button" className="primary-button generate-button" disabled={busy || Boolean(active) || !data?.ready} onClick={() => void generate()}>{busy || active ? <LoaderCircle className="spin" size={18} /> : <Play size={17} fill="currentColor" />}{active ? 'Generation in progress' : busy ? 'Starting…' : 'Generate reels'}</button>
     </section>
-    <div className="run-options"><label className="live-toggle"><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /><span>Allow live generation for this run</span></label><span>Off by default · live provider calls follow existing budgets</span><button type="button" className="text-button" onClick={() => setSettings(true)}>Save defaults</button></div>
+    <div className="run-options"><label className="live-toggle"><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /><span>Allow live generation for this run</span></label><span>Off by default · live provider calls follow existing budgets</span><button type="button" className="text-button" onClick={() => void openSettings()}>Save defaults</button></div>
 
     {error && <div className="notice error-notice" role="alert"><CircleHelp size={18} />{error}<button type="button" onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
     {notice && <div className="notice success-notice" role="status"><Check size={17} />{notice}<button type="button" onClick={() => setNotice('')} aria-label="Dismiss notice"><X size={16} /></button></div>}
@@ -225,13 +298,51 @@ export default function App() {
       {history.length ? <div className="history-grid">{history.map((item) => <HistoryCard key={`${item.candidate_id}:${item.revision_id}`} item={item} expanded={expanded === item.candidate_id} onOpen={() => setExpanded(expanded === item.candidate_id ? null : item.candidate_id)} />)}</div> : <p className="history-empty">No earlier saved packages match this filter.</p>}
       {historyLimit < 100 && (data?.sessions.length || 0) >= historyLimit && <button type="button" className="secondary-button load-more" onClick={() => setHistoryLimit(100)}>Load more saved sessions</button>}
     </section>
-    <footer className="page-footer"><span>ReelStudio runs on this device.</span><span>Scheduling is planned for Phase {data?.schedule.phase || 21}.</span><span>Silent preview · recommended music is not embedded.</span></footer>
+    <footer className="page-footer"><span>ReelStudio runs on this device.</span><span>Daily automation is available in Studio settings.</span><span>Silent preview · recommended music is not embedded.</span></footer>
 
     {rejecting && <div className="modal-backdrop" role="presentation"><section className="modal-card reject-modal" role="dialog" aria-modal="true" aria-labelledby="reject-title"><button type="button" className="modal-close" onClick={() => setRejecting('')} aria-label="Close"><X /></button><p className="eyebrow">Local review</p><h3 id="reject-title">Reject this reel?</h3><p>This records your creative review and keeps the saved output and its history.</p><label>Reason (optional)<textarea value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="What should change?" /></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setRejecting('')}>Keep reviewing</button><button type="button" className="danger-button" onClick={() => { const item = todayPackages.find((x) => x.candidate_id === rejecting); if (item) void review(item, 'rejected', reason) }}>Record rejection</button></div></section></div>}
-    {settings && <div className="modal-backdrop" role="presentation"><section className="modal-card settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title"><button type="button" className="modal-close" onClick={() => setSettings(false)} aria-label="Close"><X /></button><p className="eyebrow">Saved on this device</p><h3 id="settings-title">Studio settings</h3><p>Only connected options are shown. These defaults can be changed for an individual run above.</p><div className="settings-grid"><label>Default reels<select value={quantity} onChange={(e) => setQuantity(Number(e.target.value))}><option value={2}>2 reels</option><option value={1}>1 reel</option></select></label><label>Default mode<select value={mode} onChange={(e) => setMode(e.target.value as 'automatic' | 'custom')}><option value="automatic">Automatic</option><option value="custom">Custom</option></select></label><label>Preferred language<select value={preferences.language || ''} onChange={(e) => setPreferences({ ...preferences, language: e.target.value })}><option value="">Automatic</option><option>English</option><option>Hindi</option><option>Hinglish</option></select></label><label>Default category<select value={preferences.category || ''} onChange={(e) => setPreferences({ ...preferences, category: e.target.value })}><option value="">Automatic</option>{CATEGORIES.map((x) => <option key={x}>{x}</option>)}</select></label></div><div className="settings-note"><span className="readiness is-ready"><i />{data?.status}</span><p>{data?.live_provider}. The UI does not expose credential values. No scheduled runs are configured.</p></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setSettings(false)}>Cancel</button><button type="button" className="primary-button" onClick={() => void saveSettings()}>Save preferences</button></div></section></div>}
+    {settings && <div className="modal-backdrop" role="presentation"><section className="modal-card settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title"><button type="button" className="modal-close" onClick={() => setSettings(false)} aria-label="Close"><X /></button><p className="eyebrow">Saved on this device</p><h3 id="settings-title">Studio settings</h3><p>Only connected options are shown. These defaults can be changed for an individual run above.</p><div className="settings-grid"><label>Default reels<select value={quantity} onChange={(e) => setQuantity(Number(e.target.value))}><option value={2}>2 reels</option><option value={1}>1 reel</option></select></label><label>Default mode<select value={mode} onChange={(e) => setMode(e.target.value as 'automatic' | 'custom')}><option value="automatic">Automatic</option><option value="custom">Custom</option></select></label><label>Preferred language<select value={preferences.language || ''} onChange={(e) => setPreferences({ ...preferences, language: e.target.value })}><option value="">Automatic</option><option>English</option><option>Hindi</option><option>Hinglish</option></select></label><label>Default category<select value={preferences.category || ''} onChange={(e) => setPreferences({ ...preferences, category: e.target.value })}><option value="">Automatic</option>{CATEGORIES.map((x) => <option key={x}>{x}</option>)}</select></label></div><AutomationPanel config={scheduleConfig} view={scheduleView} busy={scheduleBusy} onChange={(patch) => setScheduleConfig((prior) => ({ ...prior, ...patch }))} onSave={() => void saveAutomation()} onRunNow={() => void runAutomationNow()} onRetry={() => void retryAutomation()} /><div className="settings-note"><span className="readiness is-ready"><i />{data?.status}</span><p>{data?.live_provider}. The UI does not expose credential values. Automation controls below show actual Windows task registration and execution status.</p></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setSettings(false)}>Cancel</button><button type="button" className="primary-button" onClick={() => void saveSettings()}>Save preferences</button></div></section></div>}
     {backgroundReview && <div className="modal-backdrop" role="presentation"><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="background-title"><button type="button" className="modal-close" onClick={() => setBackgroundReview(null)} aria-label="Close"><X /></button><p className="eyebrow">Asset-level review</p><h3 id="background-title">Background provenance</h3><p>This decision records review for this source asset in the local library. Visual approval alone is not rights clearance, and it cannot convert an existing evaluation package into a production output.</p><div className="provenance-box"><strong>{backgroundReview.background.asset_id || 'Asset identity unavailable'}</strong><span>Provider: {backgroundReview.background.provider || 'Not recorded'}</span><span>Creator: {backgroundReview.background.creator || 'Not recorded'}</span><span>License: {backgroundReview.background.license || 'Not recorded'}</span>{backgroundReview.background.source_url && <a href={backgroundReview.background.source_url} target="_blank" rel="noreferrer">Open source listing ↗</a>}{backgroundReview.background.license_url && <a href={backgroundReview.background.license_url} target="_blank" rel="noreferrer">Review license terms ↗</a>}</div><label className="rights-check"><input type="checkbox" checked={rightsConfirmed} onChange={(e) => setRightsConfirmed(e.target.checked)} /><span>I reviewed the listed license and applicable third-party rights, and authorize this asset for potential production use where the backend eligibility checks pass.</span></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => void decideBackground('rejected')}>Reject asset</button><button type="button" className="primary-button" disabled={!rightsConfirmed} onClick={() => void decideBackground('accepted')}>Accept reviewed asset</button></div></section></div>}
     </main>
   </>
+}
+
+function AutomationPanel({ config, view, busy, onChange, onSave, onRunNow, onRetry }: {
+  config: ScheduleConfig
+  view: ScheduleView | null
+  busy: boolean
+  onChange: (patch: Partial<ScheduleConfig>) => void
+  onSave: () => void
+  onRunNow: () => void
+  onRetry: () => void
+}) {
+  const latest = view?.latest_execution
+  const labels: Record<string, string> = {
+    unavailable: 'Scheduling unavailable', disabled: 'Disabled', registration_failed: 'Registration failed',
+    waiting: 'Enabled · waiting for next run', running: 'Running', interrupted: 'Interrupted',
+      failed: 'Failed', missed: 'Missed run · skipped by policy',
+      blocked_by_limits_or_eligibility: 'Blocked by limits or eligibility',
+  }
+  const retryable = latest && ['failed', 'interrupted'].includes(latest.state)
+  return <section className="automation-panel" aria-labelledby="automation-heading">
+    <div className="automation-heading"><div><p className="eyebrow">Phase 21 · local Task Scheduler</p><h4 id="automation-heading">Daily automation</h4></div><span className={`automation-state ${view?.enabled && view.registered ? 'is-enabled' : ''}`}><i />{labels[view?.state || 'disabled'] || view?.state || 'Checking status'}</span></div>
+    {view?.scheduler_error && <p className="automation-warning">{view.scheduler_error}</p>}
+    <label className="automation-toggle"><input type="checkbox" checked={config.enabled} onChange={(event) => onChange({ enabled: event.target.checked })} /><span>Enable automatic generation</span></label>
+    <div className="automation-grid">
+      <label>Daily time<input type="time" value={config.daily_time || ''} onChange={(event) => onChange({ daily_time: event.target.value || null })} /></label>
+      <label>Time zone<select value={config.timezone} onChange={(event) => onChange({ timezone: event.target.value })}><option value="Asia/Kolkata">Asia/Kolkata</option><option value="UTC">UTC</option></select></label>
+      <label>Daily Reels<select value={config.quantity} onChange={(event) => onChange({ quantity: Number(event.target.value) })}><option value={2}>2 Reels</option><option value={1}>1 Reel</option></select></label>
+      <label>Generation mode<select value={config.mode} onChange={(event) => onChange({ mode: event.target.value as ScheduleConfig['mode'], saved_candidate_test: false })}><option value="evaluation">Evaluation · fresh generation</option><option value="production">Production · eligibility gated</option></select></label>
+      <label>Preferred language<select value={config.preferences.language || ''} onChange={(event) => onChange({ preferences: { ...config.preferences, language: event.target.value } })}><option value="">Automatic</option><option>English</option><option>Hindi</option><option>Hinglish</option></select></label>
+      <label>Preferred category<select value={config.preferences.category || ''} onChange={(event) => onChange({ preferences: { ...config.preferences, category: event.target.value } })}><option value="">Automatic</option>{CATEGORIES.map((category) => <option key={category}>{category}</option>)}</select></label>
+      <label>Missed run<select value={config.missed_policy} onChange={(event) => onChange({ missed_policy: event.target.value as ScheduleConfig['missed_policy'] })}><option value="recover_latest">Recover latest, within 24 hours</option><option value="skip">Skip after five minutes</option></select></label>
+      <label>Retry cooldown<select value={config.retry_cooldown_minutes} onChange={(event) => onChange({ retry_cooldown_minutes: Number(event.target.value) })}><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>60 minutes</option></select></label>
+    </div>
+    <label className="automation-test"><input type="checkbox" checked={config.saved_candidate_test} onChange={(event) => onChange({ saved_candidate_test: event.target.checked, mode: 'evaluation' })} /><span>Offline test mode · reuse saved candidates, evaluation-only</span></label>
+      <p className="automation-explainer">Disabled until you save and confirm registration. Fresh runs use the current provider budgets; saved evaluation candidates are never a fallback. The browser may be closed. Daily generation waits for AC power; Windows can catch up after power returns, and the task will not wake the laptop.</p>
+    <div className="automation-facts"><span>Next Windows run: <b>{view?.next_run ? new Date(view.next_run).toLocaleString() : 'Not registered'}</b></span><span>Last result: <b>{latest ? `${latest.state} · ${latest.selected_count}/${latest.requested_quantity} selected` : 'No execution recorded'}</b></span>{latest?.error_message && <span className="automation-error">{latest.error_message}</span>}</div>
+    <div className="automation-actions"><button type="button" className="secondary-button" disabled={busy} onClick={onRunNow}><Play size={14} />Run now</button>{retryable && <button type="button" className="secondary-button" disabled={busy} onClick={onRetry}>Resume / retry</button>}<button type="button" className="primary-button" disabled={busy || !view?.available} onClick={onSave}>{busy ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}{config.enabled ? 'Save and register' : 'Save automation settings'}</button></div>
+  </section>
 }
 
 function ProgressPanel({ session, onResume }: { session: Session; onResume: () => void }) {
@@ -253,7 +364,7 @@ function ReelCard({ item, onReview, onReject, onCopy, onMusic, menu, setMenu, on
   const reviewLabel = review ? (review.decision === 'approved' ? 'Creative approved' : 'Rejected') : 'Review required'
   return <article className="reel-card">
     <div className="player-wrap"><video src={item.video_url} poster={item.preview_url} controls playsInline preload="metadata" aria-label={`Reel preview: ${item.text}`} /><span className="player-label">9:16 · silent preview</span></div>
-    <div className="reel-content"><div className="reel-title-row"><div><p className="eyebrow">{item.language || 'Language not recorded'} <span>·</span> {item.category || 'Uncategorized'}</p><h3>{item.text || 'Untitled reel'}</h3></div><span className="tiny-heart"><Heart size={16} /></span></div>
+    <div className="reel-content"><div className="reel-title-row"><div><p className="eyebrow">{item.generation_trigger === 'scheduled' ? `Scheduled · ${item.generation_date || 'date unavailable'}` : item.generation_trigger === 'test' ? 'Offline evaluation test' : 'Manual run'} <span>·</span> {item.language || 'Language not recorded'} <span>·</span> {item.category || 'Uncategorized'}</p><h3>{item.text || 'Untitled reel'}</h3></div><span className="tiny-heart"><Heart size={16} /></span></div>
       {option?.track_title ? <div className="song-row"><Music2 size={17} /><span><strong>{option.track_title}</strong><small>{option.artist_name || 'Artist not recorded'}</small></span><button type="button" className="icon-button" onClick={() => void onCopy(option)} aria-label="Copy song and artist"><Copy size={16} /></button></div> : <div className="song-row muted"><Music2 size={17} /><span><strong>No named song recommendation</strong><small>Check package details</small></span></div>}
       {item.music.length > 1 && <button type="button" className="alternatives-trigger" aria-expanded={alternativesOpen} onClick={() => setAlternativesOpen(true)}>View {item.music.length - 1} alternatives <ArrowRight size={14} /></button>}
       <div className="badges"><span className={`review-badge ${review?.decision === 'approved' ? 'approved' : review?.decision === 'rejected' ? 'rejected' : ''}`}><i />{reviewLabel}</span><span className="eligibility-badge"><CircleHelp size={14} />{item.production_eligible ? 'Production eligible' : 'Evaluation only'}</span></div>
@@ -274,7 +385,7 @@ function RunSummary({ session }: { session: Session }) {
 
 function HistoryCard({ item, onOpen, expanded }: { item: Package; onOpen: () => void; expanded: boolean }) {
   const review = item.review?.revision_id === item.revision_id ? item.review : undefined
-  return <article className="history-card"><button type="button" className="history-preview" onClick={onOpen} aria-label={`Open ${item.text}`}><img loading="lazy" src={item.preview_url} alt="Representative frame from saved Reel" /><span className="preview-play"><Play fill="currentColor" size={16} /></span></button><div className="history-info"><p className="eyebrow">{item.language || 'Unknown language'} · {item.category || 'Uncategorized'}</p><h3>{item.text || 'Untitled reel'}</h3><div className="history-meta"><span><Film size={14} />{item.mode === 'production' ? 'Production mode' : 'Evaluation only'}</span><span><Clock3 size={14} />{item.created_at ? new Date(item.created_at).toLocaleDateString() : 'Date not recorded'}</span></div><span className="history-review">{review?.decision === 'approved' ? 'Creative approved' : review?.decision === 'rejected' ? 'Rejected' : item.production_eligible ? 'Production eligible' : 'Pending review · evaluation only'}</span><button type="button" className="text-button history-open" onClick={onOpen}>{expanded ? 'Close Reel preview' : 'Open Reel preview'} <ArrowRight size={14} /></button>{expanded && <video className="history-video" controls playsInline preload="none" src={item.video_url} aria-label={`Saved Reel: ${item.text}`} />}</div></article>
+  return <article className="history-card"><button type="button" className="history-preview" onClick={onOpen} aria-label={`Open ${item.text}`}><img loading="lazy" src={item.preview_url} alt="Representative frame from saved Reel" /><span className="preview-play"><Play fill="currentColor" size={16} /></span></button><div className="history-info"><p className="eyebrow">{item.generation_trigger === 'scheduled' ? `Scheduled · ${item.generation_date || 'date unavailable'}` : item.generation_trigger === 'test' ? 'Offline evaluation test' : 'Manual run'} · {item.language || 'Unknown language'} · {item.category || 'Uncategorized'}</p><h3>{item.text || 'Untitled reel'}</h3><div className="history-meta"><span><Film size={14} />{item.mode === 'production' ? 'Production mode' : 'Evaluation only'}</span><span><Clock3 size={14} />{item.created_at ? new Date(item.created_at).toLocaleDateString() : 'Date not recorded'}</span></div><span className="history-review">{review?.decision === 'approved' ? 'Creative approved' : review?.decision === 'rejected' ? 'Rejected' : item.production_eligible ? 'Production eligible' : 'Pending review · evaluation only'}</span><button type="button" className="text-button history-open" onClick={onOpen}>{expanded ? 'Close Reel preview' : 'Open Reel preview'} <ArrowRight size={14} /></button>{expanded && <video className="history-video" controls playsInline preload="none" src={item.video_url} aria-label={`Saved Reel: ${item.text}`} />}</div></article>
 }
 
 function EmptyState({ loading }: { loading: boolean }) {

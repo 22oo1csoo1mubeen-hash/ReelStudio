@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from reelstudio.pipeline.engine import PipelineEngine
 from reelstudio.pipeline.store import PipelineStore
+from reelstudio.scheduling.service import ScheduleService
 
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 _PREFERENCE_VALUES = {
@@ -55,6 +56,7 @@ class WebApplication:
         self.pipeline = PipelineEngine(self.root)
         self.store = PipelineStore(self.root)
         self.db_path = self.store.path
+        self.schedule = ScheduleService(self.root)
         self.lock = threading.RLock()
         self.active_session: str | None = None
         self._init_tables()
@@ -84,6 +86,26 @@ class WebApplication:
                 """
             )
 
+    def start_schedule_now(self, request_id: str) -> dict[str, Any]:
+        if not request_id or len(request_id) > 80:
+            raise ValueError("Run-now request identity is invalid.")
+        threading.Thread(
+            target=self.schedule.run_now,
+            args=(request_id,),
+            name="reelstudio-schedule-manual",
+            daemon=True,
+        ).start()
+        return {"state": "starting", "request_id": request_id}
+
+    def start_schedule_recovery(self, execution_id: str | None) -> dict[str, Any]:
+        threading.Thread(
+            target=self.schedule.recover,
+            args=(execution_id,),
+            name="reelstudio-schedule-recovery",
+            daemon=True,
+        ).start()
+        return {"state": "recovery_starting", "execution_id": execution_id}
+
     def state(self, history_limit: int = 20) -> dict[str, Any]:
         sessions = self.store.recent_sessions(history_limit)
         session_views = [
@@ -106,6 +128,19 @@ class WebApplication:
             None,
         )
         packages: list[dict[str, Any]] = []
+        execution_by_session = {
+            str(item["session_id"]): item
+            for item in self.schedule.store.recent(100)
+            if item.get("session_id")
+        }
+        for view in session_views:
+            if view is None:
+                continue
+            execution = execution_by_session.get(view["session_id"])
+            trigger = str(execution["trigger_source"]) if execution else "manual"
+            for item in view["packages"]:
+                item["generation_trigger"] = trigger
+                item["generation_date"] = execution.get("local_date") if execution else None
         seen_revisions: set[tuple[str, str]] = set()
         for view in session_views:
             if view is None:
@@ -127,7 +162,7 @@ class WebApplication:
             "sessions": [view for view in session_views if view],
             "packages": packages,
             "preferences": self.preferences(),
-            "schedule": {"enabled": False, "phase": 21},
+            "schedule": {"config": self.schedule.store.config().to_dict(), "phase": 21},
         }
 
     def session_view(
@@ -871,6 +906,9 @@ class _Handler(BaseHTTPRequestHandler):
                     return
                 self._json(200, self.app.state(history_limit=limit))
                 return
+            if path == "/api/schedule":
+                self._json(200, self.app.schedule.status())
+                return
             if path.startswith("/api/sessions/"):
                 session_id = path.removeprefix("/api/sessions/")
                 session = (
@@ -918,6 +956,22 @@ class _Handler(BaseHTTPRequestHandler):
                     value.get("rights_confirmed", False),
                 )
                 self._json(200, result)
+            elif path == "/api/schedule":
+                self._json(
+                    200,
+                    self.app.schedule.configure(
+                        value, activation_confirmed=value.get("activation_confirmed") is True
+                    ),
+                )
+            elif path == "/api/schedule/run-now":
+                result = self.app.start_schedule_now(str(value.get("request_id", "")))
+                self._json(202, result)
+            elif path == "/api/schedule/recover":
+                execution_id = value.get("execution_id")
+                self._json(
+                    202,
+                    self.app.start_schedule_recovery(str(execution_id) if execution_id else None),
+                )
             elif path.startswith("/api/sessions/") and path.endswith("/resume"):
                 session_id = path.removeprefix("/api/sessions/").removesuffix("/resume").strip("/")
                 live = value.get("live", False)

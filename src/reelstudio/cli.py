@@ -6,6 +6,7 @@ import shutil
 import sqlite3
 import sys
 import time
+import uuid
 import webbrowser
 from dataclasses import asdict
 from pathlib import Path
@@ -193,6 +194,7 @@ ranking_app = typer.Typer(
 pipeline_app = typer.Typer(
     no_args_is_help=True, help="Run, resume and review the complete local Reel pipeline"
 )
+schedule_app = typer.Typer(help="Inspect and control local Windows daily Reel scheduling.")
 _RESEARCH_CATEGORY_OPTION = typer.Option(
     [], "--category", help="Category; repeat for multiple categories."
 )
@@ -221,6 +223,7 @@ app.add_typer(originality_app, name="originality")
 app.add_typer(quality_app, name="quality")
 app.add_typer(ranking_app, name="rank")
 app.add_typer(pipeline_app, name="pipeline")
+app.add_typer(schedule_app, name="schedule")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -3255,3 +3258,199 @@ def local_web_ui(
     except (OSError, ValueError) as exc:
         typer.echo(f"Local UI could not start: {exc}", err=True)
         raise typer.Exit(code=1) from exc
+
+
+@schedule_app.command("status")
+def schedule_status() -> None:
+    """Show real Task Scheduler registration and persisted execution status."""
+    from reelstudio.scheduling.service import ScheduleService
+
+    try:
+        value = ScheduleService(find_project_root()).status()
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        typer.echo(f"Schedule status failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(value, ensure_ascii=True, indent=2))
+
+
+@schedule_app.command("enable")
+def schedule_enable(
+    at: str = typer.Option(..., "--at", help="Daily 24-hour local time, HH:MM."),
+    timezone: str = typer.Option("Asia/Kolkata", "--timezone"),
+    quantity: int = typer.Option(2, min=1, max=2),
+    mode: str = typer.Option("evaluation", help="evaluation or production."),
+    missed_policy: str = typer.Option("recover_latest", help="recover_latest or skip."),
+    offline_test: bool = typer.Option(
+        False, "--offline-test", help="Explicitly use saved evaluation candidates."
+    ),
+    confirm: bool = typer.Option(
+        False, "--confirm", help="Required to register recurring generation."
+    ),
+) -> None:
+    """Register the named user-scoped Windows daily task after explicit confirmation."""
+    from dataclasses import replace
+
+    from reelstudio.scheduling.service import ScheduleService
+
+    service = ScheduleService(find_project_root())
+    config = replace(
+        service.store.config(),
+        enabled=True,
+        daily_time=at,
+        timezone=timezone,
+        quantity=quantity,
+        mode=mode,
+        missed_policy=missed_policy,
+        saved_candidate_test=offline_test,
+    )
+    try:
+        result = service.configure(config.to_dict(), activation_confirmed=confirm)
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        typer.echo(f"Schedule was not enabled: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=True, indent=2))
+
+
+@schedule_app.command("disable")
+def schedule_disable() -> None:
+    """Disable only ReelStudio's own daily task without deleting its execution history."""
+    from dataclasses import replace
+
+    from reelstudio.scheduling.service import ScheduleService
+
+    service = ScheduleService(find_project_root())
+    try:
+        result = service.configure(
+            replace(service.store.config(), enabled=False).to_dict(), activation_confirmed=False
+        )
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        typer.echo(f"Schedule could not be disabled: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=True, indent=2))
+
+
+@schedule_app.command("remove-task")
+def schedule_remove_task(
+    confirm: bool = typer.Option(
+        False, "--confirm", help="Required; removes only ReelStudio-DailyGeneration."
+    ),
+) -> None:
+    """Remove only ReelStudio's named daily task; keep local execution history."""
+    from reelstudio.scheduling.service import ScheduleService
+
+    if not confirm:
+        typer.echo("Pass --confirm to remove the exact ReelStudio daily task.", err=True)
+        raise typer.Exit(code=2)
+    service = ScheduleService(find_project_root())
+    try:
+        service.tasks.remove()
+        from dataclasses import replace
+
+        service.store.save_config(replace(service.store.config(), enabled=False))
+        result = service.status()
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        typer.echo(f"ReelStudio task was not removed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=True, indent=2))
+
+
+@schedule_app.command("run")
+def schedule_run(
+    trigger: str = typer.Option("scheduled", help="scheduled, manual or test."),
+    test_mode: bool = typer.Option(False, "--test-mode"),
+    occurrence_key: str = typer.Option("", help="Unique key required for the one-time test task."),
+) -> None:
+    """Run one headless scheduled, manual or explicitly saved-only test operation."""
+    from reelstudio.scheduling.service import ScheduleService
+
+    service = ScheduleService(find_project_root())
+    try:
+        if trigger == "scheduled":
+            result = service.scheduled_run()
+        elif trigger == "manual":
+            result = service.run_now(occurrence_key or str(uuid.uuid4()))
+        elif trigger == "test":
+            result = service.test_run(occurrence_key, test_mode=test_mode)
+        else:
+            raise ValueError("Trigger must be scheduled, manual or test.")
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        typer.echo(f"Scheduled pipeline operation stopped: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=True, indent=2))
+    if result.get("state") in {"failed", "blocked"}:
+        raise typer.Exit(code=1)
+
+
+@schedule_app.command("recover")
+def schedule_recover(execution_id: str = typer.Argument(None)) -> None:
+    """Retry or resume the latest eligible failed scheduled session."""
+    from reelstudio.scheduling.service import ScheduleService
+
+    try:
+        result = ScheduleService(find_project_root()).recover(execution_id)
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        typer.echo(f"Scheduled recovery stopped: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=True, indent=2))
+
+
+@schedule_app.command("test-task")
+def schedule_test_task(
+    delay_minutes: int = typer.Option(
+        2, min=1, max=10, help="One-time delay for the offline task test."
+    ),
+    status_only: bool = typer.Option(
+        False,
+        "--status-only",
+        help="Schedule a zero-generation Task Scheduler trigger smoke test.",
+    ),
+) -> None:
+    """Register an offline saved-candidate test or zero-generation trigger smoke test."""
+    from reelstudio.scheduling.windows import TEST_TASK_PREFIX, WindowsTaskScheduler
+
+    root = find_project_root()
+    task_name = TEST_TASK_PREFIX + uuid.uuid4().hex[:12]
+    occurrence = "test_" + uuid.uuid4().hex
+    arguments = (
+        "schedule status"
+        if status_only
+        else f"schedule run --trigger test --test-mode --occurrence-key {occurrence}"
+    )
+    try:
+        WindowsTaskScheduler().register_test(root, task_name, arguments, delay_minutes)
+    except (OSError, RuntimeError, ValueError) as exc:
+        typer.echo(f"One-time offline test task was not registered: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        json.dumps(
+            {
+                "registered": True,
+                "task_name": task_name,
+                "scheduled_in_minutes": delay_minutes,
+                "mode": "scheduler_status_smoke" if status_only else "evaluation",
+                "saved_candidates_only": not status_only,
+                "provider_requests": 0,
+                "cleanup_command": f'reel schedule remove-test-task "{task_name}" --confirm',
+            },
+            indent=2,
+        )
+    )
+
+
+@schedule_app.command("remove-test-task")
+def schedule_remove_test_task(
+    task_name: str,
+    confirm: bool = typer.Option(False, "--confirm"),
+) -> None:
+    """Remove only an exact ReelStudio Phase 21 one-time test task."""
+    from reelstudio.scheduling.windows import WindowsTaskScheduler
+
+    if not confirm:
+        typer.echo("Pass --confirm to remove this named ReelStudio test task.", err=True)
+        raise typer.Exit(code=2)
+    try:
+        WindowsTaskScheduler().remove_test(task_name)
+    except (OSError, RuntimeError, ValueError) as exc:
+        typer.echo(f"Test task was not removed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps({"removed": True, "task_name": task_name}, indent=2))

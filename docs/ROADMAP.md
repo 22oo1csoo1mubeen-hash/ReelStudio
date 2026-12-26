@@ -257,20 +257,20 @@ alter the seven-stage, 25-phase roadmap.
 - Limitations: Evaluation packages remain production-ineligible. The mode test used explicit modes. Music availability/rights, semantic/aesthetic quality, originality-history coverage and broad score calibration remain limited; see Phase 23 requirements and `END_TO_END_PIPELINE.md`.
 
 ### Phase 20: Output management and user controls
-- Status: Implemented, visually reviewed and owner-approved for development completion; Phase 20 checkpoint authorized.
+- Status: Completed, visually reviewed, owner-approved and checkpointed at `ea4cae4ae31f34d14f7d154df87cbc21c0a55d70` on `origin/main`.
 - Objective: Provide a polished, local single-page interface for generation, session recovery, Reel review, supported regeneration, output history and gated export.
 - Deliverables: React/TypeScript/Vite frontend; loopback-only standard-library Python HTTP API; real pipeline sessions, preferences, owner review events, revision lineage, media playback and server-enforced production export gates. See `LOCAL_WEB_APPLICATION.md`.
 - Validation: Two real 1080x1920 MP4s loaded in Edge; saved-only generation completed with zero provider requests; supported music-only regeneration reused the silent MP4. Synthetic browser checks exercised approval, rejection and preference persistence. The refined UI uses installed editorial/system fonts, region-specific pink glow, continuous ambient motion, smooth controls and a centered reload overlay; reduced-motion behavior and mobile layouts were checked. Final regression results are in `docs/PROGRESS.md`.
-- Limits: Only music recommendation regeneration is executable in the UI; other component actions explain their blocker. Cancellation and scheduling are not implemented. Evaluation backgrounds remain production-ineligible; named song availability and rights remain unverified. The saved-only default can show existing evaluation candidates; fresh UI generation has not yet been independently verified and remains a comprehensive validation requirement.
+- Limits: Only music recommendation regeneration is executable in the UI; other component actions explain their blocker. Cancellation is not implemented. Evaluation backgrounds remain production-ineligible; named song availability and rights remain unverified. The saved-only default can show existing evaluation candidates; fresh UI generation has not yet been independently verified and remains a comprehensive validation requirement.
 - Dependencies: Phase 19.
 - Acceptance: Outputs are traceable and safely managed.
 
 ### Phase 21: Automatic daily scheduling
-- Status: Authorized for implementation after the Phase 20 checkpoint; recurring generation must remain disabled pending explicit owner activation.
+- Status: Completed, technically validated and owner-approved for development on 2026-12-26. Phase 21 is authorized for checkpoint. The recurring task is disabled and no daily time is configured; only the owner can activate it.
 - Objective: Schedule local daily generation.
-- Deliverables: Windows Task Scheduler configuration.
+- Deliverables: Persistent local schedule configuration and occurrence ledger, user-scoped Windows Task Scheduler commands, headless CLI, UI controls, offline test mode, bounded missed-run and retry policy, and a shared SQLite pipeline lock. See `AUTOMATIC_SCHEDULING.md`.
 - Dependencies: Reliable Phase 19 pipeline.
-- Acceptance: Scheduled runs are documented and verified.
+- Acceptance: A native Task Scheduler status-only timer fired successfully, and a one-time offline pipeline execution completed. The daily-generation timer remains untested while connected to AC; the task deliberately waits for AC power and owner activation before registration.
 
 ### Phase 22: Reliability and resource optimization
 - Objective: Improve recovery and resource use.

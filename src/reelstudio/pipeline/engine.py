@@ -479,6 +479,29 @@ class PipelineEngine:
         resume_session_id: str | None = None,
         preferences: dict[str, str] | None = None,
     ) -> PipelineResult:
+        from reelstudio.scheduling.store import PipelineOperationLock, ScheduleConflict
+
+        try:
+            with PipelineOperationLock(self.root).hold():
+                return self._run_locked(
+                    mode=mode,
+                    live=live,
+                    saved_only=saved_only,
+                    resume_session_id=resume_session_id,
+                    preferences=preferences,
+                )
+        except ScheduleConflict as exc:
+            raise PipelineError(str(exc)) from exc
+
+    def _run_locked(
+        self,
+        *,
+        mode: str = "evaluation",
+        live: bool = False,
+        saved_only: bool = False,
+        resume_session_id: str | None = None,
+        preferences: dict[str, str] | None = None,
+    ) -> PipelineResult:
         self.started = time.perf_counter()
         if mode not in {"evaluation", "production"}:
             raise ValueError("Mode must be evaluation or production.")

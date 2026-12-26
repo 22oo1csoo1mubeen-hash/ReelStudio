@@ -9,6 +9,7 @@ from functools import partial
 from pathlib import Path
 
 from reelstudio.pipeline.store import PipelineStore
+from reelstudio.scheduling.store import ScheduleStore
 from reelstudio.webapp import WebApplication, _Handler, _Server
 
 
@@ -75,6 +76,7 @@ def test_web_state_reviews_and_preferences_are_persisted(tmp_path: Path) -> None
     state = app.state()
     assert state["ready"] is True
     assert state["packages"][0]["text"] == "A synthetic test candidate."
+    assert state["packages"][0]["generation_trigger"] == "manual"
     assert "_folder" not in state["packages"][0]
     app.review(candidate_id, revision_id, "approved", "Creative pass")
     assert app.state()["packages"][0]["review"]["decision"] == "approved"
@@ -132,6 +134,102 @@ def test_web_video_range_evaluation_download_and_production_block(tmp_path: Path
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_schedule_api_requires_activation_and_reports_actual_registration(tmp_path: Path) -> None:
+    app, _, _ = _app(tmp_path)
+
+    class Tasks:
+        def __init__(self) -> None:
+            self.registered = False
+
+        def status(self):
+            return {
+                "registered": self.registered,
+                "enabled": self.registered,
+                "state": "ready" if self.registered else "not_registered",
+            }
+
+        def register_daily(self, _config, _root):
+            self.registered = True
+            return {"registered": True, "enabled": True}
+
+        def disable(self):
+            self.registered = False
+            return self.status()
+
+    app.schedule.tasks = Tasks()
+    server, base, thread = _serve(app)
+    try:
+        with urllib.request.urlopen(f"{base}/api/schedule") as response:
+            initial = json.loads(response.read())
+        assert initial["enabled"] is False
+        assert initial["registered"] is False
+        payload = {
+            "enabled": True,
+            "daily_time": "08:30",
+            "timezone": "Asia/Kolkata",
+            "quantity": 2,
+            "mode": "evaluation",
+            "saved_candidate_test": False,
+            "preferences": {},
+            "missed_policy": "recover_latest",
+            "retry_limit": 2,
+            "retry_cooldown_minutes": 15,
+            "activation_confirmed": False,
+        }
+        request = urllib.request.Request(
+            f"{base}/api/schedule",
+            data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(request)
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+            assert "Explicit confirmation" in json.loads(exc.read())["error"]
+        else:
+            raise AssertionError("A recurring schedule must require explicit activation.")
+        assert app.schedule.store.config().enabled is False
+        payload["activation_confirmed"] = True
+        request = urllib.request.Request(
+            f"{base}/api/schedule",
+            data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request) as response:
+            enabled = json.loads(response.read())
+        assert enabled["enabled"] is True
+        assert enabled["registered"] is True
+        assert enabled["state"] == "waiting"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_packages_show_scheduled_origin_from_persistent_execution(tmp_path: Path) -> None:
+    app, _, _ = _app(tmp_path)
+    session_id = app.state()["sessions"][0]["session_id"]
+    store = ScheduleStore(tmp_path)
+    execution, claimed = store.claim(
+        execution_id="scheduled-execution",
+        occurrence_key="daily:2026-12-26",
+        local_date="2026-12-26",
+        intended_at="2026-12-26T08:30:00+05:30",
+        trigger_source="scheduled",
+        quantity=2,
+        config_json="{}",
+        owner="test-owner",
+        retry_limit=2,
+    )
+    assert claimed
+    store.set_session(execution["execution_id"], session_id)
+    package = app.state()["packages"][0]
+    assert package["generation_trigger"] == "scheduled"
+    assert package["generation_date"] == "2026-12-26"
 
 
 def test_web_mutations_reject_foreign_origin(tmp_path: Path) -> None:

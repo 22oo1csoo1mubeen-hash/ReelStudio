@@ -1,5 +1,16 @@
 # ReelStudio Development Instructions
 
+## Current Phase 20/21 handover (2026-12-26)
+
+Phase 20 is owner-approved and checkpointed at `ea4cae4ae31f34d14f7d154df87cbc21c0a55d70` on
+`origin/main`. Phase 21 is owner-approved for development completion and authorized for its GitHub
+checkpoint. Recurring scheduling is disabled and no execution
+time is configured. Normal scheduled runs use fresh content generation and the existing pipeline;
+only the explicit offline test flag permits saved-candidate reuse. The one-time Task Scheduler test
+uses evaluation artifacts and zero provider requests. See `docs/AUTOMATIC_SCHEDULING.md` for
+commands, current Windows test evidence and limitations. Phase 22 is authorized after the Phase 21
+checkpoint; do not start Phase 23.
+
 ## Superseding Phase 20/21 handover (2026-12-26)
 
 Phase 19 is completed for development, approved and pushed to `origin/main` at `bff4652`.
