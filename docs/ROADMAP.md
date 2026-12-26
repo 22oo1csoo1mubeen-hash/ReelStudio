@@ -246,7 +246,7 @@ alter the seven-stage, 25-phase roadmap.
 ## Stage 6 — Complete System Integration
 
 ### Phase 19: End-to-end pipeline integration
-- Status: Refined and technically validated; awaiting owner review. Uncommitted and unpushed. Phase 20 has not started.
+- Status: Completed for development, owner-approved and checkpointed at `bff4652` on `origin/main`.
 - Objective: Connect existing generation, direction, rendering, music, quality, originality, ranking and persistence stages.
 - Deliverables: Versioned resumable sessions, `reel pipeline plan/run/resume/gallery`, bounded candidate funnel, package manifests and private review gallery. Production mode fails closed without owner-accepted production-authorized backgrounds.
 - Live evaluation: Nine candidates across English, Roman Hindi and Hinglish; two were rejected, three shortlisted/rendered and two evaluation packages selected from three sequential Gemini free-tier requests (3,313 input and 1,225 output tokens). The original live run's wall time was 988.441s including recovery/interruption; this is not active execution time.
@@ -257,12 +257,16 @@ alter the seven-stage, 25-phase roadmap.
 - Limitations: Evaluation packages remain production-ineligible. The mode test used explicit modes. Music availability/rights, semantic/aesthetic quality, originality-history coverage and broad score calibration remain limited; see Phase 23 requirements and `END_TO_END_PIPELINE.md`.
 
 ### Phase 20: Output management and user controls
-- Objective: Manage and review final outputs.
-- Deliverables: Output index and CLI controls.
+- Status: Implemented, visually reviewed and owner-approved for development completion; Phase 20 checkpoint authorized.
+- Objective: Provide a polished, local single-page interface for generation, session recovery, Reel review, supported regeneration, output history and gated export.
+- Deliverables: React/TypeScript/Vite frontend; loopback-only standard-library Python HTTP API; real pipeline sessions, preferences, owner review events, revision lineage, media playback and server-enforced production export gates. See `LOCAL_WEB_APPLICATION.md`.
+- Validation: Two real 1080x1920 MP4s loaded in Edge; saved-only generation completed with zero provider requests; supported music-only regeneration reused the silent MP4. Synthetic browser checks exercised approval, rejection and preference persistence. The refined UI uses installed editorial/system fonts, region-specific pink glow, continuous ambient motion, smooth controls and a centered reload overlay; reduced-motion behavior and mobile layouts were checked. Final regression results are in `docs/PROGRESS.md`.
+- Limits: Only music recommendation regeneration is executable in the UI; other component actions explain their blocker. Cancellation and scheduling are not implemented. Evaluation backgrounds remain production-ineligible; named song availability and rights remain unverified. The saved-only default can show existing evaluation candidates; fresh UI generation has not yet been independently verified and remains a comprehensive validation requirement.
 - Dependencies: Phase 19.
 - Acceptance: Outputs are traceable and safely managed.
 
 ### Phase 21: Automatic daily scheduling
+- Status: Authorized for implementation after the Phase 20 checkpoint; recurring generation must remain disabled pending explicit owner activation.
 - Objective: Schedule local daily generation.
 - Deliverables: Windows Task Scheduler configuration.
 - Dependencies: Reliable Phase 19 pipeline.

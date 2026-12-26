@@ -953,3 +953,126 @@ passed `ruff format --check src tests`; `git diff --check` passed with standard 
 ignored artifacts. HEAD and `origin/main` both remain `92b2fda2837e17484f18028dc64a4003d292f6a7`.
 Phase 19 edits remain unstaged and uncommitted. The pre-existing untracked `UI_assets/image.png`
 was left untouched and is outside the Phase 19 change set.
+
+## Phase 19 owner approval and Phase 20 implementation (2026-12-26)
+
+The owner approved Phase 19 for development completion and authorized its checkpoint before
+Phase 20. Commit `bff4652a421d1b92664c9f919d5d981b2109ef57` (`feat: integrate end-to-end reel
+generation pipeline`) is on `origin/main`; local HEAD and `origin/main` were verified equal. Its
+recorded evidence remains the 426-test native run, three live Gemini requests (3,313 input and
+1,225 output tokens), nine candidates, three renders/two evaluation selections, three explicitly
+validated background modes, controlled typography and music corrections, a blocked unauthorized
+background replacement, and the documented static-photo frame-consistency and production gates.
+No additional expenditure was reported.
+
+Phase 20 implements one responsive React/TypeScript/Vite page served with its API from a
+loopback-only Python standard-library HTTP server. It reads the existing pipeline session store
+and output manifests, persists supported preferences/reviews/idempotency/revision lineage in
+additive tables in the ignored intelligence database, and enforces media path and production
+export gates server-side. Generation defaults to saved-only and a malformed non-boolean `live`
+field cannot enable inference. The UI uses actual stage records, native 9:16 MP4 playback, saved
+history, music copy/alternatives, creative review, background provenance, output export and the
+implemented local music-only revision path. Other regeneration actions return a blocker; no
+fictitious success is recorded. Details and deferred behavior are in
+`docs/LOCAL_WEB_APPLICATION.md`.
+
+Browser verification resumed saved-only session `31370947-a171-434e-9de1-21141cc6af16` after its
+initial sandboxed encoder access failure. The same persistent session completed with nine
+generated, three rendered and two selected evaluation outputs; it used zero provider requests.
+The initial failure was the Codex sandbox's denied access to the existing WinGet FFmpeg binary,
+not provider or render input failure. Launching the server with the installed tool accessible
+allowed the saved session to resume. Edge loaded the two actual MP4s as 1080x1920, 8.2-second
+videos. Browser measurements at 1920, 1440, 1366 and 390 pixels reported no horizontal overflow.
+No browser request left the loopback server. A supported music-only regeneration created a
+traceable local revision and reused the silent MP4. Synthetic browser approve/reject and settings
+save/reload actions passed against a disposable database; no owner review decision was recorded
+on a real candidate.
+
+The complete native Windows regression passed **433 tests in 72.37 seconds** with installed
+FFmpeg/FFprobe. Focused web/pipeline tests passed **17 tests in 2.42 seconds**. Ruff lint passed
+and all **152** Python source/test files passed formatting checks. Frontend `npm run typecheck`,
+`npm run lint` (Biome 2.6.12), and `npm run build` passed. The production bundle emitted two
+non-fatal Lucide module-level `use client` directive warnings. `git diff --check` passed with
+ordinary LF-to-CRLF notices. `.env.local`, the intelligence database, private review screenshots,
+pytest temp data, `web/node_modules` and `web/dist` are Git-ignored; no tracked ignored files were
+found. `UI_assets/image.png` remains unmodified and untracked. Reported additional expenditure is
+**$0**.
+
+At the time of this initial record, Phase 20 awaited owner review. The owner later approved the
+interface and authorized its commit/push. The private browser screenshots are in
+`references/reports/webapp/phase20-review/`; open the app at `http://127.0.0.1:8765/`. Phase 21
+scheduling is now separately authorized. Known limits include blocked
+content/background/layout/complete regeneration paths, no safe immediate cancellation, no
+scheduling or publication integration, and existing creative-quality, production-background and
+music-rights gates.
+
+### Phase 20 visual refinement from owner feedback (2026-12-26)
+
+Refined the existing SPA after the owner said its typography felt dull and requested stronger
+regional pink light, smooth transitions, a branded reload state and continuous page motion. Replaced
+unavailable named font preferences with locally installed Book Antiqua serif headings and Segoe UI
+interface text. Concentrated stronger pink/lavender glow around the hero title, generation controls
+and main Reel cards, while leaving broad surfaces light. Added coordinated hover/press/entry
+transitions, a softly drifting ambient gradient, a floating spark mark, pulsing readiness and active
+pipeline indicators, and a centered ReelStudio overlay on first load/reload that remains until the
+local state request completes and then fades. Existing reduced-motion handling reduces animation
+and transition durations.
+
+Edge verified the logo overlay on first load and refresh. Computed styles showed the installed-font
+stacks and active ambient/spark/readiness animations; `prefers-reduced-motion: reduce` reduced the
+ambient animation to 0.01 ms. Desktop and mobile browser widths (1920, 1440, 1366 and 390 pixels)
+had no horizontal overflow. No external browser requests were made. Latest private screenshots are
+in `references/reports/webapp/phase20-review/` (`reload-transition.png`, `reload-on-refresh.png`,
+and `main-refined-*`). `npm run lint`, `npm run typecheck` and `npm run build` pass. The two
+non-fatal Lucide directive warnings are unchanged. These are frontend-only changes; the full native
+Windows Python regression most recently passed 433 tests in 72.37 seconds in the preceding
+Phase 20 verification. No provider calls or additional expenditure were made. Phase 20 remains
+pending owner approval, uncommitted and unpushed.
+
+### Phase 20 Reel provenance layout correction (2026-12-26)
+
+Moved “Details and provenance” out of the card content flow into a fixed, viewport-level dialog
+rendered through a React portal. The former inline disclosure increased the shared Reel grid row
+height when opened, causing both stretched player wrappers to resize and shift. The dialog now
+overlays the page while the two cards and players retain their original coordinates and dimensions.
+Native Edge checks opened and closed the dialog from each Reel at 1440 px and 390 px widths. In all
+four cases, both player bounding boxes remained unchanged, the dialog fit within the viewport, and
+the page had no horizontal overflow. The private screenshot is
+`references/reports/webapp/phase20-review/details-modal-position-stable.png`. Frontend Biome lint,
+TypeScript/Vite production build and `git diff --check` passed. The build retains the existing two
+non-fatal Lucide `use client` directive warnings. No backend code, live API calls or paid services
+were involved; additional expenditure remains $0. The owner subsequently approved Phase 20 and
+authorized its checkpoint before Phase 21 work.
+
+### Phase 20 song-alternatives and type-size refinement (2026-12-26)
+
+Replaced the inline expanding song-alternatives disclosure with a viewport-level dialog rendered
+through a React portal, matching the fixed-position provenance panel. The alternatives list no
+longer contributes to the Reel grid row height. Increased the smallest interface text sizes by one
+pixel (9→10, 10→11, 11→12 px) and used clearer spacing and track/artist hierarchy in the dialog.
+Native Edge checks opened both the provenance panel and song alternatives from both Reel cards at
+1440 px and 390 px viewport widths. In all eight checks, both player bounding boxes remained
+unchanged, each dialog fit within the viewport, and horizontal overflow stayed false. The private
+song-alternatives screenshot is
+`references/reports/webapp/phase20-review/song-alternatives-position-stable.png`. Biome lint,
+TypeScript/Vite build and `git diff --check` passed; the same two non-fatal Lucide directive build
+warnings remain. No backend/provider calls or extra costs were involved. The owner approved Phase
+20 and authorized its checkpoint before Phase 21 work.
+
+### Phase 20 final approval and checkpoint validation (2026-12-26)
+
+The owner approved the current Phase 20 visual design and authorized its commit and push before
+Phase 21 implementation. Final native Windows regression passed **433 tests in 71.55 seconds**
+with the installed WinGet FFmpeg/FFprobe. The first attempted test invocation hit an inaccessible
+repository-local pytest temp directory; the successful run used a fresh `%TEMP%` base and the
+existing WinGet `bin` directory via a process-only `REELSTUDIO_FFMPEG_BIN`/`PATH` setting. Ruff
+lint passed and all **187 Python files** passed formatting checks. Frontend Biome lint, TypeScript
+build/typecheck and Vite production build passed; Vite retains two non-fatal Lucide `use client`
+directive warnings. Browser checks on both provenance and alternatives overlays at 1440 px and
+390 px confirmed both player boxes unchanged, dialogs within the viewport and no horizontal
+overflow. `git diff --check` passed with ordinary line-ending notices. The Phase 20 commit stages
+only app, test and documentation files; the separate untracked `UI_assets/image.png` is excluded.
+Credentials, private references, local databases, reports, downloaded/generated media, `web/dist`
+and `web/node_modules` remain ignored. Additional expenditure is **$0**. Phase 21 is authorized
+only after this checkpoint; recurring generation remains disabled unless the owner explicitly
+activates it.

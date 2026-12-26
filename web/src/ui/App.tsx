@@ -1,0 +1,283 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  ArrowDownToLine, ArrowRight, Check, ChevronDown, CircleHelp, Clock3, Copy, Film,
+  Heart, LoaderCircle, Music2, Play, Settings2, Sparkles, X,
+} from 'lucide-react'
+import { getState, regenerateMusic, resumeRun, reviewBackground, savePreferences, startRun, submitReview } from './api'
+import type { Package, Session, State } from './types'
+
+const STAGES = [
+  ['preflight', 'Preparing the run'], ['knowledge_research', 'Creative knowledge'], ['generation', 'Content generation'],
+  ['validation_originality', 'Candidate validation'], ['brief_background_music', 'Direction and music'],
+  ['shortlist', 'Candidate ranking'], ['render_assess', 'Rendering and quality checks'],
+  ['rank_select', 'Final selection'], ['package', 'Preparing Reel packages'], ['report', 'Saving session report'],
+]
+const CATEGORIES = ['humor', 'friendship', 'life', 'nostalgia', 'motivation', 'heartbreak', 'romance', 'shayari']
+const FORMATS = ['one_liner', 'short_expression', 'POV', 'shayari', 'dialogue']
+const TONES = ['warm', 'playful', 'reflective', 'romantic', 'melancholic', 'hopeful', 'bold']
+const MODES = ['static_photo', 'animated_photo', 'moving_footage']
+
+export default function App() {
+  const [data, setData] = useState<State | null>(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [settings, setSettings] = useState(false)
+  const [mode, setMode] = useState<'automatic' | 'custom'>('automatic')
+  const [quantity, setQuantity] = useState(2)
+  const [preferences, setPreferences] = useState<Record<string, string>>({})
+  const [live, setLive] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [rejecting, setRejecting] = useState('')
+  const [reason, setReason] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [dateFilter, setDateFilter] = useState('all')
+  const [historyLimit, setHistoryLimit] = useState(20)
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const [menu, setMenu] = useState<string | null>(null)
+  const [backgroundReview, setBackgroundReview] = useState<Package | null>(null)
+  const [rightsConfirmed, setRightsConfirmed] = useState(false)
+  const [bootSplash, setBootSplash] = useState(true)
+  const [bootSplashExit, setBootSplashExit] = useState(false)
+
+  const refresh = useCallback(async () => {
+    try {
+      const next = await getState(historyLimit)
+      setData(next)
+      setError('')
+      if (next.preferences) {
+        const saved = next.preferences
+        setQuantity(Number(saved.quantity || 2))
+        setMode(saved.mode === 'custom' ? 'custom' : 'automatic')
+        setPreferences(Object.fromEntries(Object.entries(saved).filter(([key, value]) => key !== 'quantity' && key !== 'mode' && typeof value === 'string')) as Record<string, string>)
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not connect to the local ReelStudio service.')
+    } finally { setLoading(false) }
+  }, [historyLimit])
+
+  useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => {
+    if (loading) return
+    const fade = window.setTimeout(() => setBootSplashExit(true), 760)
+    const remove = window.setTimeout(() => setBootSplash(false), 1180)
+    return () => {
+      window.clearTimeout(fade)
+      window.clearTimeout(remove)
+    }
+  }, [loading])
+  useEffect(() => {
+    if (!data?.active_session_id) return
+    const timer = window.setInterval(() => { void refresh() }, 1500)
+    return () => window.clearInterval(timer)
+  }, [data?.active_session_id, refresh])
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 4200)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
+  const sessions = data?.sessions || []
+  const active = sessions.find((session) => session.session_id === data?.active_session_id)
+  const resumable = sessions.find((session) => session.status === 'interrupted' || session.status === 'failed')
+  const progressSession = active || resumable
+  const latest = sessions.find((session) => session.packages.length > 0) || sessions[0]
+  const sessionPackages = latest?.packages || []
+  const todayPackages = useMemo(() => {
+    const latestByCandidate = new Map<string, Package>()
+    for (const item of sessionPackages) latestByCandidate.set(item.candidate_id, item)
+    return [...latestByCandidate.values()]
+  }, [sessionPackages])
+  const history = useMemo(() => (data?.packages || []).filter((item) => {
+    if (todayPackages.some((today) => today.candidate_id === item.candidate_id && today.revision_id === item.revision_id)) return false
+    if (filter === 'evaluation' && item.mode !== 'evaluation') return false
+    if (filter === 'approved' && !(item.review?.revision_id === item.revision_id && item.review.decision === 'approved')) return false
+    if (filter === 'rejected' && !(item.review?.revision_id === item.revision_id && item.review.decision === 'rejected')) return false
+    if (dateFilter !== 'all') {
+      const when = item.created_at ? Date.parse(item.created_at) : Number.NaN
+      const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000
+      if (dateFilter === 'recent' && (!Number.isFinite(when) || when < cutoff)) return false
+      if (dateFilter === 'older' && Number.isFinite(when) && when >= cutoff) return false
+    }
+    return true
+  }), [data?.packages, dateFilter, filter, todayPackages])
+
+  async function generate() {
+    if (busy || active || !data?.ready) return
+    setBusy(true)
+    try {
+      const requestId = crypto.randomUUID().replaceAll('-', '')
+      const started = await startRun({ request_id: requestId, quantity, live, preferences: mode === 'custom' ? preferences : {} })
+      setNotice(started.duplicate ? 'This request already has a saved session.' : 'Run started. Progress is read from the saved session.')
+      await refresh()
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Run could not start.') }
+    finally { setBusy(false) }
+  }
+
+  async function review(item: Package, decision: 'approved' | 'rejected', text = '') {
+    try {
+      await submitReview({ candidate_id: item.candidate_id, revision_id: item.revision_id, decision, reason: text })
+      setNotice(decision === 'approved' ? 'Creative review recorded. Background rights and production eligibility are unchanged.' : 'Rejection recorded in local review history.')
+      setRejecting('')
+      setReason('')
+      await refresh()
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Review was not saved.') }
+  }
+
+  async function saveSettings() {
+    try {
+      const saved = await savePreferences({ quantity, mode, ...preferences })
+      setData((prior) => prior ? { ...prior, preferences: saved.preferences } : prior)
+      setSettings(false)
+      setNotice('Your supported local defaults were saved.')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Settings were not saved.') }
+  }
+
+  async function copySong(option: Package['music'][number]) {
+    const line = [option.track_title, option.artist_name].filter(Boolean).join(' — ')
+    if (!line) { setNotice('No named song is saved for this package.'); return }
+    try { await navigator.clipboard.writeText(line); setNotice('Song and artist copied for manual Instagram search.') }
+    catch { setNotice(line) }
+  }
+
+  async function musicAgain(item: Package) {
+    try {
+      await regenerateMusic(item.candidate_id, item.revision_id)
+      setNotice('A local music-only revision was saved. The silent MP4 was reused; music is not embedded.')
+      setMenu(null)
+      await refresh()
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Music recommendation could not be revised.') }
+  }
+
+  async function decideBackground(status: 'accepted' | 'rejected') {
+    if (!backgroundReview) return
+    try {
+      await reviewBackground(backgroundReview.candidate_id, backgroundReview.revision_id, status, rightsConfirmed)
+      setNotice(status === 'accepted' ? 'Asset review saved. Existing evaluation package remains blocked from production.' : 'Asset rejection saved in the local background library.')
+      setBackgroundReview(null)
+      setRightsConfirmed(false)
+      await refresh()
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Background review was not saved.') }
+  }
+
+  async function blockedRegeneration(component: string, item: Package) {
+    try {
+      const response = await fetch(`/api/regenerate/${component}/${item.candidate_id}/${encodeURIComponent(item.revision_id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      const payload = await response.json() as { error?: string }
+      setNotice(payload.error || 'No regeneration was performed.')
+    } catch { setError('Regeneration request failed; the saved revision remains unchanged.') }
+    setMenu(null)
+  }
+
+  return <>
+    {bootSplash && <div className={`reloading-screen${bootSplashExit ? ' is-leaving' : ''}`} role="status" aria-live="polite">
+      <div className="reload-lockup"><span className="brand-mark"><Play size={21} fill="currentColor" /></span><span>ReelStudio</span></div>
+      <span className="reload-caption">Your studio is waking up</span>
+      <span className="reload-progress" aria-hidden="true"><i /></span>
+    </div>}
+    <main className="page-shell">
+    <header className="topbar">
+      <a className="brand" href="#top" aria-label="ReelStudio home"><span className="brand-mark"><Play size={18} fill="currentColor" /></span><span>ReelStudio</span></a>
+      <div className="top-actions">
+        <span className={`readiness ${data?.ready ? 'is-ready' : 'is-down'}`}><i />{loading ? 'Connecting' : data?.ready ? 'Local engine ready' : 'Service unavailable'}</span>
+        <span className="top-divider" />
+        <button type="button" className="quiet-button" onClick={() => setSettings(true)}><Settings2 size={18} /> Settings</button>
+      </div>
+    </header>
+
+    <section className="intro" id="top">
+      <div><p className="eyebrow">A little room for a good idea</p><h1>Your studio.</h1><p className="intro-note">{new Intl.DateTimeFormat(undefined, { dateStyle: 'full' }).format(new Date())}</p></div>
+      <span className="intro-spark" aria-hidden="true"><Sparkles size={26} /></span>
+    </section>
+
+    <section className="control-panel" aria-label="Generation controls">
+      <div className="mode-switch">
+        {(['automatic', 'custom'] as const).map((item) => <button type="button" key={item} aria-pressed={mode === item} className={mode === item ? 'mode-option selected' : 'mode-option'} onClick={() => setMode(item)}><span className="radio-dot" />{item === 'automatic' ? 'Automatic' : 'Custom'}</button>)}
+      </div>
+      <span className="control-separator" />
+      <label className="inline-label">Reels<select value={quantity} onChange={(event) => setQuantity(Number(event.target.value))}><option value={2}>2 reels</option><option value={1}>1 reel</option></select></label>
+      <span className="control-separator preference-separator" />
+      {mode === 'automatic' ? <button type="button" className="preference-link" onClick={() => setMode('custom')}>Preferences <span>{preferences.category || 'Automatic'}</span><ChevronDown size={15} /></button> : <div className="custom-prefs">
+        <label><span>Language</span><select value={preferences.language || ''} onChange={(e) => setPreferences({ ...preferences, language: e.target.value })}><option value="">Automatic</option><option>English</option><option>Hindi</option><option>Hinglish</option></select></label>
+        <label><span>Category</span><select value={preferences.category || ''} onChange={(e) => setPreferences({ ...preferences, category: e.target.value })}><option value="">Automatic</option>{CATEGORIES.map((x) => <option key={x}>{x}</option>)}</select></label>
+        <label><span>Format</span><select value={preferences.format || ''} onChange={(e) => setPreferences({ ...preferences, format: e.target.value })}><option value="">Automatic</option>{FORMATS.map((x) => <option key={x}>{x}</option>)}</select></label>
+        <label><span>Tone</span><select value={preferences.tone || ''} onChange={(e) => setPreferences({ ...preferences, tone: e.target.value })}><option value="">Automatic</option>{TONES.map((x) => <option key={x}>{x}</option>)}</select></label>
+        <label><span>Background</span><select value={preferences.background_mode || ''} onChange={(e) => setPreferences({ ...preferences, background_mode: e.target.value })}><option value="">Automatic</option>{MODES.map((x) => <option key={x}>{x}</option>)}</select></label>
+      </div>}
+      <button type="button" className="primary-button generate-button" disabled={busy || Boolean(active) || !data?.ready} onClick={() => void generate()}>{busy || active ? <LoaderCircle className="spin" size={18} /> : <Play size={17} fill="currentColor" />}{active ? 'Generation in progress' : busy ? 'Starting…' : 'Generate reels'}</button>
+    </section>
+    <div className="run-options"><label className="live-toggle"><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /><span>Allow live generation for this run</span></label><span>Off by default · live provider calls follow existing budgets</span><button type="button" className="text-button" onClick={() => setSettings(true)}>Save defaults</button></div>
+
+    {error && <div className="notice error-notice" role="alert"><CircleHelp size={18} />{error}<button type="button" onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
+    {notice && <div className="notice success-notice" role="status"><Check size={17} />{notice}<button type="button" onClick={() => setNotice('')} aria-label="Dismiss notice"><X size={16} /></button></div>}
+
+    {progressSession && <ProgressPanel session={progressSession} onResume={async () => { try { await resumeRun(progressSession.session_id, live); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Resume failed.') } }} />}
+
+    <section className="today-section">
+      <div className="section-heading"><div><p className="eyebrow">Made here, waiting for you</p><h2>Today’s reels</h2></div><div className="heading-status"><span className="review-count">{todayPackages.length} {todayPackages.length === 1 ? 'reel' : 'reels'} in latest saved session</span><span className="heading-divider" /><span className="eval-tag"><CircleHelp size={15} /> Evaluation only until eligible</span></div></div>
+      {todayPackages.length ? <div className="reel-grid">{todayPackages.slice(0, 2).map((item) => <ReelCard key={`${item.candidate_id}:${item.revision_id}`} item={item} onReview={review} onReject={() => { setRejecting(item.candidate_id); setReason('') }} onCopy={copySong} onMusic={() => void musicAgain(item)} menu={menu} setMenu={setMenu} onBlocked={(component) => void blockedRegeneration(component, item)} expanded={expanded === item.candidate_id} onExpand={() => setExpanded(expanded === item.candidate_id ? null : item.candidate_id)} onBackgroundReview={() => { setBackgroundReview(item); setRightsConfirmed(false) }} />)}</div> : <EmptyState loading={loading} />}
+      {latest && <RunSummary session={latest} />}
+    </section>
+
+    <section className="history-section">
+      <div className="section-heading history-heading"><div><p className="eyebrow">Saved sessions, kept locally</p><h2>Previous reels</h2></div><div className="history-filters"><label className="filter-label">Status<select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">All saved</option><option value="evaluation">Evaluation</option><option value="approved">Creatively approved</option><option value="rejected">Rejected</option></select></label><label className="filter-label">Date<select value={dateFilter} onChange={(e) => setDateFilter(e.target.value)}><option value="all">Any date</option><option value="recent">Last 30 days</option><option value="older">Older</option></select></label></div></div>
+      {history.length ? <div className="history-grid">{history.map((item) => <HistoryCard key={`${item.candidate_id}:${item.revision_id}`} item={item} expanded={expanded === item.candidate_id} onOpen={() => setExpanded(expanded === item.candidate_id ? null : item.candidate_id)} />)}</div> : <p className="history-empty">No earlier saved packages match this filter.</p>}
+      {historyLimit < 100 && (data?.sessions.length || 0) >= historyLimit && <button type="button" className="secondary-button load-more" onClick={() => setHistoryLimit(100)}>Load more saved sessions</button>}
+    </section>
+    <footer className="page-footer"><span>ReelStudio runs on this device.</span><span>Scheduling is planned for Phase {data?.schedule.phase || 21}.</span><span>Silent preview · recommended music is not embedded.</span></footer>
+
+    {rejecting && <div className="modal-backdrop" role="presentation"><section className="modal-card reject-modal" role="dialog" aria-modal="true" aria-labelledby="reject-title"><button type="button" className="modal-close" onClick={() => setRejecting('')} aria-label="Close"><X /></button><p className="eyebrow">Local review</p><h3 id="reject-title">Reject this reel?</h3><p>This records your creative review and keeps the saved output and its history.</p><label>Reason (optional)<textarea value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="What should change?" /></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setRejecting('')}>Keep reviewing</button><button type="button" className="danger-button" onClick={() => { const item = todayPackages.find((x) => x.candidate_id === rejecting); if (item) void review(item, 'rejected', reason) }}>Record rejection</button></div></section></div>}
+    {settings && <div className="modal-backdrop" role="presentation"><section className="modal-card settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title"><button type="button" className="modal-close" onClick={() => setSettings(false)} aria-label="Close"><X /></button><p className="eyebrow">Saved on this device</p><h3 id="settings-title">Studio settings</h3><p>Only connected options are shown. These defaults can be changed for an individual run above.</p><div className="settings-grid"><label>Default reels<select value={quantity} onChange={(e) => setQuantity(Number(e.target.value))}><option value={2}>2 reels</option><option value={1}>1 reel</option></select></label><label>Default mode<select value={mode} onChange={(e) => setMode(e.target.value as 'automatic' | 'custom')}><option value="automatic">Automatic</option><option value="custom">Custom</option></select></label><label>Preferred language<select value={preferences.language || ''} onChange={(e) => setPreferences({ ...preferences, language: e.target.value })}><option value="">Automatic</option><option>English</option><option>Hindi</option><option>Hinglish</option></select></label><label>Default category<select value={preferences.category || ''} onChange={(e) => setPreferences({ ...preferences, category: e.target.value })}><option value="">Automatic</option>{CATEGORIES.map((x) => <option key={x}>{x}</option>)}</select></label></div><div className="settings-note"><span className="readiness is-ready"><i />{data?.status}</span><p>{data?.live_provider}. The UI does not expose credential values. No scheduled runs are configured.</p></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setSettings(false)}>Cancel</button><button type="button" className="primary-button" onClick={() => void saveSettings()}>Save preferences</button></div></section></div>}
+    {backgroundReview && <div className="modal-backdrop" role="presentation"><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="background-title"><button type="button" className="modal-close" onClick={() => setBackgroundReview(null)} aria-label="Close"><X /></button><p className="eyebrow">Asset-level review</p><h3 id="background-title">Background provenance</h3><p>This decision records review for this source asset in the local library. Visual approval alone is not rights clearance, and it cannot convert an existing evaluation package into a production output.</p><div className="provenance-box"><strong>{backgroundReview.background.asset_id || 'Asset identity unavailable'}</strong><span>Provider: {backgroundReview.background.provider || 'Not recorded'}</span><span>Creator: {backgroundReview.background.creator || 'Not recorded'}</span><span>License: {backgroundReview.background.license || 'Not recorded'}</span>{backgroundReview.background.source_url && <a href={backgroundReview.background.source_url} target="_blank" rel="noreferrer">Open source listing ↗</a>}{backgroundReview.background.license_url && <a href={backgroundReview.background.license_url} target="_blank" rel="noreferrer">Review license terms ↗</a>}</div><label className="rights-check"><input type="checkbox" checked={rightsConfirmed} onChange={(e) => setRightsConfirmed(e.target.checked)} /><span>I reviewed the listed license and applicable third-party rights, and authorize this asset for potential production use where the backend eligibility checks pass.</span></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => void decideBackground('rejected')}>Reject asset</button><button type="button" className="primary-button" disabled={!rightsConfirmed} onClick={() => void decideBackground('accepted')}>Accept reviewed asset</button></div></section></div>}
+    </main>
+  </>
+}
+
+function ProgressPanel({ session, onResume }: { session: Session; onResume: () => void }) {
+  const state = session.state
+  const done = session.completed_stages.length
+  const elapsed = Number(state.elapsed_seconds || state.active_stage_seconds || 0)
+  return <section className="progress-panel" aria-live="polite"><div className="progress-top"><div><p className="eyebrow">Session {session.session_id.slice(0, 8)}</p><h3>{session.status === 'running' ? `Working on ${labelStage(session.stage).toLowerCase()}` : session.status === 'failed' || session.status === 'interrupted' ? 'Run interrupted' : 'Run status'}</h3></div><span className={session.status === 'running' ? 'state-pill running' : 'state-pill'}>{session.status}</span></div><div className="stage-track">{STAGES.map(([id, title]) => { const complete = session.completed_stages.includes(id); const current = id === session.stage && session.status === 'running'; return <div className={`stage-item ${complete ? 'complete' : ''} ${current ? 'current' : ''}`} key={id}><i />{title}</div> })}</div><div className="progress-foot"><span>{done} of {STAGES.length} stages recorded</span><span>{Number(state.generated || 0)} candidates · {Number(state.rendered || 0)} rendered · {Math.floor(elapsed / 60)}m {Math.floor(elapsed % 60)}s elapsed</span>{(session.status === 'failed' || session.status === 'interrupted') && <button type="button" className="text-button" onClick={onResume}>Resume saved session</button>}{session.status === 'running' && <span>Cancellation is unavailable while current pipeline stages are running; saved work can be resumed.</span>}</div>{Array.isArray(state.warnings) && state.warnings.length > 0 && <p className="progress-warning">{(state.warnings as string[]).join(' · ')}</p>}</section>
+}
+
+function ReelCard({ item, onReview, onReject, onCopy, onMusic, menu, setMenu, onBlocked, expanded, onExpand, onBackgroundReview }: {
+  item: Package; onReview: (item: Package, decision: 'approved' | 'rejected', reason?: string) => void; onReject: () => void;
+  onCopy: (option: Package['music'][number]) => void; onMusic: () => void; menu: string | null;
+  setMenu: (value: string | null) => void; onBlocked: (component: string) => void; expanded: boolean; onExpand: () => void;
+  onBackgroundReview: () => void
+}) {
+  const option = item.music[0]
+  const [alternativesOpen, setAlternativesOpen] = useState(false)
+  const review = item.review?.revision_id === item.revision_id ? item.review : undefined
+  const reviewLabel = review ? (review.decision === 'approved' ? 'Creative approved' : 'Rejected') : 'Review required'
+  return <article className="reel-card">
+    <div className="player-wrap"><video src={item.video_url} poster={item.preview_url} controls playsInline preload="metadata" aria-label={`Reel preview: ${item.text}`} /><span className="player-label">9:16 · silent preview</span></div>
+    <div className="reel-content"><div className="reel-title-row"><div><p className="eyebrow">{item.language || 'Language not recorded'} <span>·</span> {item.category || 'Uncategorized'}</p><h3>{item.text || 'Untitled reel'}</h3></div><span className="tiny-heart"><Heart size={16} /></span></div>
+      {option?.track_title ? <div className="song-row"><Music2 size={17} /><span><strong>{option.track_title}</strong><small>{option.artist_name || 'Artist not recorded'}</small></span><button type="button" className="icon-button" onClick={() => void onCopy(option)} aria-label="Copy song and artist"><Copy size={16} /></button></div> : <div className="song-row muted"><Music2 size={17} /><span><strong>No named song recommendation</strong><small>Check package details</small></span></div>}
+      {item.music.length > 1 && <button type="button" className="alternatives-trigger" aria-expanded={alternativesOpen} onClick={() => setAlternativesOpen(true)}>View {item.music.length - 1} alternatives <ArrowRight size={14} /></button>}
+      <div className="badges"><span className={`review-badge ${review?.decision === 'approved' ? 'approved' : review?.decision === 'rejected' ? 'rejected' : ''}`}><i />{reviewLabel}</span><span className="eligibility-badge"><CircleHelp size={14} />{item.production_eligible ? 'Production eligible' : 'Evaluation only'}</span></div>
+      <div className="action-row"><button type="button" className="primary-button approve-button" disabled={review?.decision === 'approved'} onClick={() => onReview(item, 'approved')}><Check size={16} />{review?.decision === 'approved' ? 'Approved' : 'Approve creative'}</button><div className="regen-wrap"><button type="button" className="secondary-button regen-button" aria-expanded={menu === item.candidate_id} onClick={() => setMenu(menu === item.candidate_id ? null : item.candidate_id)}><Sparkles size={15} />Regenerate<ChevronDown size={14} /></button>{menu === item.candidate_id && <div className="regen-menu"><button type="button" onClick={() => onBlocked('content')}>Content <small>Needs new inference</small></button><button type="button" onClick={() => onBlocked('background')}>Background <small>No accepted replacement</small></button><button type="button" onClick={() => onBlocked('typography')}>Typography or layout <small>Needs a new render</small></button><button type="button" onClick={() => void onMusic()}>Music recommendation <small>Local catalog · no re-render</small></button><button type="button" onClick={() => onBlocked('complete')}>Complete reel <small>Components remain gated</small></button></div>}</div></div>
+      <div className="action-row lower-actions"><button type="button" className="secondary-button reject-button" onClick={onReject}><X size={16} />Reject</button>{item.production_eligible ? <a className="download-button allowed" href={item.export_url}><ArrowDownToLine size={16} />Download final</a> : <a className="download-button" href={item.evaluation_export_url}><ArrowDownToLine size={16} />Download evaluation</a>}</div>
+      <button type="button" className="details-toggle" aria-expanded={expanded} onClick={onExpand}>{expanded ? 'Hide details' : 'Details and provenance'}<ChevronDown size={15} /></button>
+    </div>
+    {expanded && createPortal(<div className="details-backdrop"><section className="details-dialog" role="dialog" aria-modal="true" aria-labelledby={`details-title-${item.candidate_id}`}><button type="button" className="modal-close" onClick={onExpand} aria-label="Close details"><X /></button><p className="eyebrow">Saved Reel · provenance</p><h3 id={`details-title-${item.candidate_id}`}>Details and provenance</h3><div className="reel-details"><div><strong>Background</strong><span>{item.background.asset_id || 'Asset ID unavailable'} · {item.background.provider || 'Provider unavailable'}</span><span>Creator: {item.background.creator || 'Not recorded'}</span><span>Authorization: {item.background.authorization_status || 'Not established'}</span><span>License: {item.background.license || 'Not recorded'}</span>{item.background.source_url && <a href={item.background.source_url} target="_blank" rel="noreferrer">Original source ↗</a>}{item.background.license_url && <a href={item.background.license_url} target="_blank" rel="noreferrer">License reference ↗</a>}<button type="button" className="text-button" onClick={onBackgroundReview}>Review this asset</button></div><div><strong>Assessment and selection</strong><span>Selection: {item.selection_status || 'Not recorded'}</span><span>Production eligible: {item.production_eligible ? 'Yes' : 'No'}</span><span>Warnings: {item.warnings.length ? item.warnings.join(' · ') : 'None recorded'}</span><span>Publication: no publication confirmation recorded</span><span>Music is recommended metadata only; no audio is embedded.</span></div></div></section></div>, document.body)}
+    {alternativesOpen && createPortal(<div className="details-backdrop"><section className="details-dialog alternatives-dialog" role="dialog" aria-modal="true" aria-labelledby={`alternatives-title-${item.candidate_id}`}><button type="button" className="modal-close" onClick={() => setAlternativesOpen(false)} aria-label="Close song alternatives"><X /></button><p className="eyebrow">Music suggestions</p><h3 id={`alternatives-title-${item.candidate_id}`}>More song alternatives</h3><p className="alternatives-intro">Choose a suggestion to copy its title and artist.</p><div className="alternatives-list">{item.music.slice(1).map((alt) => <button type="button" key={`${alt.track_title}-${alt.artist_name || ''}`} onClick={() => { void onCopy(alt); setAlternativesOpen(false) }}><span><strong>{alt.track_title || 'Untitled track'}</strong><small>{alt.artist_name || 'Artist not recorded'}</small></span><Copy size={16} aria-hidden="true" /></button>)}</div></section></div>, document.body)}
+  </article>
+}
+
+function RunSummary({ session }: { session: Session }) {
+  const state = session.state
+  const usage = (state.provider_usage || {}) as Record<string, unknown>
+  return <details className="run-summary"><summary><span>{Number(state.generated || 0)} candidates</span><b>/</b><span>{Number(state.rendered || 0)} rendered</span><b>/</b><span>{Number(state.selected || 0)} selected</span><b>/</b><span>Additional cost: not tracked per session</span><span className="summary-more">Run details <ArrowRight size={14} /></span></summary><div className="summary-body"><span>Rejected: {Number(state.rejected || 0)}</span><span>Production eligible: {session.packages.filter((item) => item.production_eligible).length}</span><span>Elapsed: {Number(state.elapsed_seconds || state.active_stage_seconds || 0).toFixed(1)}s</span><span>Provider requests: {Number(usage.requests ?? state.provider_requests ?? 0)}</span><span>Reported tokens: {Number(usage.reported_input_tokens || 0).toLocaleString()} input / {Number(usage.reported_output_tokens || 0).toLocaleString()} output</span></div></details>
+}
+
+function HistoryCard({ item, onOpen, expanded }: { item: Package; onOpen: () => void; expanded: boolean }) {
+  const review = item.review?.revision_id === item.revision_id ? item.review : undefined
+  return <article className="history-card"><button type="button" className="history-preview" onClick={onOpen} aria-label={`Open ${item.text}`}><img loading="lazy" src={item.preview_url} alt="Representative frame from saved Reel" /><span className="preview-play"><Play fill="currentColor" size={16} /></span></button><div className="history-info"><p className="eyebrow">{item.language || 'Unknown language'} · {item.category || 'Uncategorized'}</p><h3>{item.text || 'Untitled reel'}</h3><div className="history-meta"><span><Film size={14} />{item.mode === 'production' ? 'Production mode' : 'Evaluation only'}</span><span><Clock3 size={14} />{item.created_at ? new Date(item.created_at).toLocaleDateString() : 'Date not recorded'}</span></div><span className="history-review">{review?.decision === 'approved' ? 'Creative approved' : review?.decision === 'rejected' ? 'Rejected' : item.production_eligible ? 'Production eligible' : 'Pending review · evaluation only'}</span><button type="button" className="text-button history-open" onClick={onOpen}>{expanded ? 'Close Reel preview' : 'Open Reel preview'} <ArrowRight size={14} /></button>{expanded && <video className="history-video" controls playsInline preload="none" src={item.video_url} aria-label={`Saved Reel: ${item.text}`} />}</div></article>
+}
+
+function EmptyState({ loading }: { loading: boolean }) {
+  return <div className="empty-state"><div className="empty-icon"><Film size={25} /></div><h3>{loading ? 'Connecting to your local studio…' : 'Your next reel starts here.'}</h3><p>{loading ? 'Checking saved sessions and output packages.' : 'Saved packages will appear after a real pipeline run. Nothing is prefilled here.'}</p></div>
+}
+function labelStage(stage: string) { return STAGES.find(([id]) => id === stage)?.[1] || stage.replaceAll('_', ' ') }

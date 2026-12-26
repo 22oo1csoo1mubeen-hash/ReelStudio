@@ -10,7 +10,9 @@ from reelstudio.direction.models import TypographyDirection
 from reelstudio.pipeline.engine import (
     PipelineEngine,
     _is_layout_planning_failure,
+    _matches_preferences,
     _new_critical_failures,
+    _validate_run_preferences,
 )
 from reelstudio.pipeline.models import PipelineConfig
 from reelstudio.pipeline.store import PipelineStore
@@ -37,6 +39,23 @@ def test_pipeline_config_enforces_small_bounded_run() -> None:
     assert config.languages == ("English", "Hindi", "Hinglish")
     with pytest.raises(ValueError, match="1..6"):
         PipelineConfig(candidates_per_language=7)
+
+
+def test_custom_run_preferences_validate_and_filter_saved_candidates() -> None:
+    preferences = _validate_run_preferences(
+        {"language": "Hinglish", "category": "friendship", "tone": "warm"}
+    )
+    candidate = {
+        "language": "Hinglish",
+        "primary_category": "friendship",
+        "format": "one_liner",
+        "emotional_tone": "warm",
+    }
+    assert _matches_preferences(candidate, preferences)
+    assert not _matches_preferences({**candidate, "language": "English"}, preferences)
+    assert _validate_run_preferences({"category": "Automatic"}) == {}
+    with pytest.raises(ValueError, match="Custom language"):
+        _validate_run_preferences({"language": "Urdu"})
 
 
 def test_resume_preflight_budgets_only_unfinished_language_tasks(tmp_path: Path) -> None:

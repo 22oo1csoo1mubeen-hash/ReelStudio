@@ -3239,3 +3239,19 @@ def pipeline_validate_corrections(candidate_id: str) -> None:
         typer.echo(f"Correction validation failed: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(json.dumps(result, ensure_ascii=True, indent=2))
+
+
+@app.command("ui")
+def local_web_ui(
+    port: int = typer.Option(8765, min=1024, max=65535, help="Local loopback port."),
+    open_browser: bool = typer.Option(True, "--open/--no-open"),
+) -> None:
+    """Build and open the local single-page ReelStudio application."""
+    from reelstudio.webapp import serve
+
+    root = find_project_root()
+    try:
+        serve(root, port=port, open_browser=open_browser)
+    except (OSError, ValueError) as exc:
+        typer.echo(f"Local UI could not start: {exc}", err=True)
+        raise typer.Exit(code=1) from exc

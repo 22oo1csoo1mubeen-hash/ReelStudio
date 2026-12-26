@@ -2,7 +2,7 @@
 
 ReelStudio is a local-first Python system planned to generate premium, original Instagram Reels.
 
-**Current work:** Phase 19 is refined and technically validated, pending owner review. Phase 18 is checkpointed at `92b2fda`. Phase 19 connects saved or fresh candidate generation, creative direction, local backgrounds, named music recommendations, quality and originality assessment, ranking, bounded corrections, rendering, resumable sessions and private packages. Static, animated-photo and moving-footage modes were explicitly validated. Evaluation packages are not production-ready; Phase 20 has not started. See [End-to-end pipeline](docs/END_TO_END_PIPELINE.md).
+**Current work:** Phase 19 is completed for development and checkpointed at `bff4652` on `origin/main`. Phase 20's owner-approved local single-page application and output management are ready for the authorized checkpoint. Phase 21 Windows scheduling is authorized for development, with recurring generation disabled until explicit owner activation. The app connects to persistent pipeline sessions and packages and keeps evaluation-only outputs behind production export gates. See [Local web application](docs/LOCAL_WEB_APPLICATION.md) and [End-to-end pipeline](docs/END_TO_END_PIPELINE.md).
 
 Phase 16 has an offline fingerprint/similarity engine, lifecycle-aware SQLite memory, CLI review
 commands and a private 20-case gallery combining synthetic fixtures with eight saved Phase 12
@@ -45,7 +45,7 @@ diversity, immutable correction revisions, bounded retries, and a private review
 are evaluation-only and production authorization remains separate. One clipped-text control was
 rerendered and passed linked bounds/safe-area and full-decode checks. One local-catalog humorous
 music mismatch was corrected without downloading audio. The pool has no production-authorized
-background replacement, so that correction is explicitly blocked. Phase 18 is completed for development and checkpointed at `92b2fda`. Phase 19 is implemented and pending review; see [Candidate ranking and regeneration](docs/CANDIDATE_RANKING_AND_REGENERATION.md) and [End-to-end pipeline](docs/END_TO_END_PIPELINE.md).
+background replacement, so that correction is explicitly blocked. Phase 18 is completed for development and checkpointed at `92b2fda`. Phase 19 is completed and checkpointed at `bff4652`; see [Candidate ranking and regeneration](docs/CANDIDATE_RANKING_AND_REGENERATION.md) and [End-to-end pipeline](docs/END_TO_END_PIPELINE.md).
 
 ## Requirements
 
@@ -102,6 +102,22 @@ reel music recommend <candidate-id>
 reel music brief <creative-brief.json>
 reel music gallery
 ```
+
+## Local web application
+
+Build once and launch from the repository root:
+
+```powershell
+Set-Location C:\ReelStudio\web
+npm ci
+npm run build
+Set-Location C:\ReelStudio
+.\.venv\Scripts\reel.exe ui
+```
+
+The application opens at `http://127.0.0.1:8765/`. Press `Ctrl+C` in the server terminal to stop
+it. Add `--no-open` to keep the browser closed, or `--port 8766` to use another port. See
+[Local web application](docs/LOCAL_WEB_APPLICATION.md) for supported controls and limitations.
 
 ## Verification
 

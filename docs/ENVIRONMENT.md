@@ -90,6 +90,10 @@ Tesseract, AI SDKs and local model weights were not installed for Phase 4.
 - Reuses FFmpeg 9.1/FFprobe 9.1 and CPU `libx264`; no new Python dependency or downloaded model is required.
 - `REELSTUDIO_FFMPEG_BIN` can point to the existing WinGet FFmpeg `bin` directory for a process that cannot discover
   the installation through PATH. The CLI does not modify system PATH.
+- Phase 20 local UI startup is documented in `LOCAL_WEB_APPLICATION.md`. From native PowerShell, `reel ui` binds to
+  `127.0.0.1:8765` and opens the built local app; `Ctrl+C` stops it. Use `--no-open` or `--port 8766` as needed. If
+  rendering cannot resolve the existing tool installation, set `REELSTUDIO_FFMPEG_BIN` for that PowerShell process to
+  the installed FFmpeg `bin` directory. Do not reinstall FFmpeg or modify system PATH.
 - Real integration tests use original synthetic test patterns and validate MP4, MOV, MKV and WebM inputs. Phase 6 actual
   evaluation footage and its performance/visual review passed; its sources and report remain local-only.
 - The private benchmark uses synthetic portrait/landscape sources at output resolution and an Edge-rendered Phase 4

@@ -631,9 +631,23 @@
 
 ## ADR-046: Orchestrate existing engines with resumable, production-gated sessions
 
-- Status: Phase 19 refined implementation pending owner review (2026-12-26).
+- Status: Phase 19 completed for development, owner-approved and checkpointed at `bff4652` (2026-12-26).
 - Decision: Use a local versioned session and idempotent operation events to coordinate existing content, direction, music, quality, originality, ranking, renderer and report interfaces. Do not introduce a parallel creative engine or cloud orchestration service.
 - Resource rule: Fresh generation is capped to one sequential call per supported language by default and preflighted against the existing Gemini ledger. Completed language batches and renders are reused on resume. No mock content is substituted for missing live inference.
 - Eligibility: Evaluation outputs remain explicitly evaluation-only. Production selection fails closed when owner-accepted local background authorization is absent; named song metadata is not proof of platform availability or rights.
 - Evidence: Fresh pilot produced nine candidates, three renders and two evaluation package selections from three Gemini requests. Offline run used no provider requests. Explicit static, animated-photo and moving-footage renders passed local decode checks. Controlled layout correction passed post-render assessment; synthetic music mismatch was locally replaced and reassessed without rerender; background replacement failed closed. Additional expenditure reported as $0.
-- Limitations: The correction cases are targeted fixtures, not the six-case benchmark. Evaluation assets remain production-ineligible; mode selection was explicit; score calibration and semantic/aesthetic evidence remain incomplete. Phase 20 has not started.
+- Limitations: The correction cases are targeted fixtures, not the six-case benchmark. Evaluation assets remain production-ineligible; mode selection was explicit; score calibration and semantic/aesthetic evidence remain incomplete. Phase 20 owns the user interface and output-management layer.
+
+
+## ADR-047: Keep the Phase 20 application local and reuse the pipeline API boundary
+
+- Status: Owner-approved for development completion and authorized checkpoint (2026-12-26).
+- Decision: Serve a built React/TypeScript single-page application and its validated API from the existing Python process, bound to `127.0.0.1`. Use the standard-library threaded HTTP server and existing SQLite pipeline store; do not add a second service framework, cloud database, provider-facing browser code or authentication system.
+- Persistence: Keep preferences, creative review events, idempotent request keys and revision lineage in additive tables in the ignored intelligence database. Existing pipeline session state and package manifests remain authoritative for generation and outputs.
+- Safety: Default to saved-only generation. Require an actual JSON boolean to opt into live inference. Preserve evaluation/production separation and enforce production export eligibility in the server. An owner creative decision cannot authorize media rights.
+- Scope: The UI exposes the locally supported music-only regeneration path. Other regeneration requests return a clear conflict instead of pretending to regenerate. Cancellation and scheduling remain unavailable.
+- Validation: Browser checks confirmed actual 1080x1920 media playback, responsive layouts, local-only network traffic, synthetic approval/rejection persistence and supported music-only revision lineage. Additional regression results are recorded in `docs/PROGRESS.md`.
+- Tradeoff: Use project CSS and local system fonts to avoid extra packages or external font requests. The API and UI remain local-first; no production hosting or publishing path is added.
+- Visual refinement: Use installed Book Antiqua for editorial headings and Segoe UI for interface text; apply regional ambient glow and smooth transitions rather than fetch web fonts. Keep a short centered brand reload state and gentle background/spark/status motion. Honor reduced-motion settings.
+
+- Final owner review: Details/provenance and song-alternatives panels are viewport overlays that do not reflow either Reel player. The smallest interface text was increased modestly. Desktop and mobile checks confirmed stable player geometry.

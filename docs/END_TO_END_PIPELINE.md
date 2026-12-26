@@ -2,7 +2,9 @@
 
 ## Status
 
-Implemented and pending owner review as of 2026-12-25. Phase 18 is finalized at `92b2fda2837e17484f18028dc64a4003d292f6a7`. Phase 19 is not committed or pushed. Phase 20 has not started.
+Completed for development and owner-approved on 2026-12-26; checkpointed at `bff4652` on
+`origin/main`. Phase 20 is implemented and pending owner visual/functional review. See
+`LOCAL_WEB_APPLICATION.md`.
 
 ## Architecture and dependencies
 
@@ -154,5 +156,6 @@ comprehensive originality/quality calibration. The private gallery is
 `references/reports/pipeline/phase19-review/index.html`. Final native Windows regression passed
 426 tests in 70.15s; `ruff check src tests` passed; all 150 source/test files passed the formatting
 check; and `git diff --check` passed. Private artifacts and credentials are ignored, and no tracked
-ignored artifacts were found. Phase 19 remains uncommitted and unpushed pending owner review; Phase
-20 has not started.
+ignored artifacts were found. This historical verification is superseded by the Phase 19 approval
+and checkpoint recorded in `docs/PROGRESS.md`; Phase 20's current status is in
+`docs/LOCAL_WEB_APPLICATION.md`.

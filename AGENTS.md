@@ -1,5 +1,32 @@
 # ReelStudio Development Instructions
 
+## Superseding Phase 20/21 handover (2026-12-26)
+
+Phase 19 is completed for development, approved and pushed to `origin/main` at `bff4652`.
+Phase 20's local React/TypeScript/Vite single-page UI and loopback Python API are implemented,
+visually reviewed and owner-approved for development completion. The app uses installed Book Antiqua/Segoe UI
+system fonts, stronger region-specific pink/lavender glows, responsive button/card transitions, a
+centered branded reload overlay and restrained continuously moving ambient accents. Reduced-motion
+preferences disable the movement. The owner authorized committing and pushing Phase 20 before
+implementing Phase 21. Phase 21 scheduling is authorized for development; recurring generation
+must remain disabled until the owner explicitly activates it. Read `docs/LOCAL_WEB_APPLICATION.md`
+for exact commands, supported controls, security boundaries and limitations.
+
+The server uses the existing pipeline and ignored SQLite database. Browser review confirmed a
+saved-only run resumed into three rendered and two selected evaluation packages with zero provider
+requests, actual 1080x1920 MP4 playback, responsive desktop/mobile layouts, saved-only music
+regeneration with silent MP4 reuse, and synthetic approval/rejection and preference persistence
+in a disposable database. No real owner decision was recorded by the synthetic checks. The server
+must be launched with access to the already installed FFmpeg/FFprobe when rendering is needed;
+the first sandboxed launch could not access the WinGet binary, while direct/native access succeeded.
+Do not claim production readiness: only music regeneration is implemented, other regeneration
+actions remain blocked, cancellation and publication are absent, evaluation media remains
+production-gated, named-song rights/availability remain unverified, and UI generation has not yet
+demonstrated fresh content independently from saved evaluation candidates. Phase 21 is required to
+use fresh live generation for normal scheduled runs, while an explicitly selected offline test mode
+may reuse saved evaluation candidates. Exact validation and Git privacy evidence is in
+`docs/PROGRESS.md`.
+
 Read this file and the applicable project documentation before changing code. The project documentation is the source of truth for prior decisions; inspect Git status and recent history first. Do not recreate the project, replace working implementations, discard architecture, overwrite unrelated work, or claim a phase is complete merely because code exists.
 
 ## Project vision
@@ -139,7 +166,7 @@ Final Phase 14 link-mapping validation: 316 native Windows tests passed; Ruff li
 New production Reel text supports English, Hindi as Roman Hindi, and Hinglish. All output uses Latin-script letters (`script=Latin`); Hindi is recorded as `language=Hindi`, `presentation=Roman Hindi`. Hinglish must contain genuine Hindi and English lexical content. Reject Devanagari and Urdu-script output. Preserve source captions, reference text and historical evaluation records in their original scripts.
 Phase 14 current validation (2026-12-24): owner-curated Meta pass checked 9 candidates, found 8 accessible accounts, and received eight single-item samples. All eight were locally unrelated; six dates were within 30 days, and intended language coverage was not established. The 318-test native suite passed with FFmpeg/FFprobe; Ruff lint/format and `git diff --check` passed. No cost was added. Keep Phase 14 pending the owner’s conditional-completion decision; do not commit/push or begin Phase 15 before approval.
 
-## Phase 19 refinement handover (2026-12-26)
+## Historical Phase 19 refinement handover (superseded by Phase 20 handover above)
 
 Phase 19 is refined and technically validated for owner review; it is not committed/pushed and
 Phase 20 has not started. The 426-test native Windows regression and three explicit local

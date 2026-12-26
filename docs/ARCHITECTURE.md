@@ -10,8 +10,11 @@ Instagram availability and rights evidence remain unknown; see
 `MUSIC_RECOMMENDATION_ENGINE.md`. Phase 16 originality and diversity is completed and owner-approved
 for development; see its phase documentation. Phase 17 Automated Quality Assessment is completed
 for development and owner-approved. Phase 18 is completed for development and checkpointed at
-`92b2fda`. Phase 19 integration is refined and technically validated, pending owner review; see
-`END_TO_END_PIPELINE.md`. Phase 20 has not started.
+`92b2fda`. Phase 19 integration is completed for development and checkpointed at `bff4652`; see
+`END_TO_END_PIPELINE.md`. Phase 20's local UI and API is owner-approved for development completion
+and authorized for its GitHub checkpoint. Phase 21 scheduling is authorized for implementation;
+its design must reuse the Phase 19 pipeline and Phase 20 service boundary. See
+`LOCAL_WEB_APPLICATION.md` and the forthcoming dedicated scheduling guide.
 
 Phase 16 adds `reelstudio.originality` as a consumer of saved content records, Phase 12 briefs,
 local background provenance and optional Phase 15 track metadata. It persists typed fingerprints,

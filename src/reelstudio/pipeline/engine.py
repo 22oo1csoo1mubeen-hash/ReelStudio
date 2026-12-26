@@ -477,10 +477,12 @@ class PipelineEngine:
         live: bool = False,
         saved_only: bool = False,
         resume_session_id: str | None = None,
+        preferences: dict[str, str] | None = None,
     ) -> PipelineResult:
         self.started = time.perf_counter()
         if mode not in {"evaluation", "production"}:
             raise ValueError("Mode must be evaluation or production.")
+        preferences = _validate_run_preferences(preferences or {})
         if mode == "production":
             blockers = self._production_blockers()
             if blockers:
@@ -537,7 +539,12 @@ class PipelineEngine:
                 )
 
             prepared, rejected_pre = self._prepare_candidates(
-                session_id, accepted, mode=mode, output=output, research=knowledge
+                session_id,
+                accepted,
+                mode=mode,
+                output=output,
+                research=knowledge,
+                preferences=preferences,
             )
             rejected += rejected_pre
             if not prepared:
@@ -856,6 +863,7 @@ class PipelineEngine:
         mode: str,
         output: Path,
         research: dict[str, Any],
+        preferences: dict[str, str] | None = None,
     ) -> tuple[list[CandidateRecord], int]:
         director = CreativeDirectionEngine(self.root)
         music_store = MusicStore(self.root)
@@ -867,9 +875,12 @@ class PipelineEngine:
         prior_batch = []
         prepared = []
         rejected = 0
+        preferences = preferences or {}
+        filtered_records = [item for item in records if _matches_preferences(item, preferences)]
+        rejected += len(records) - len(filtered_records)
         brief_dir = output / "briefs"
         brief_dir.mkdir(exist_ok=True)
-        for item in records:
+        for item in filtered_records:
             candidate_started = time.perf_counter()
             if item.get("record_status") != "usable":
                 rejected += 1
@@ -890,7 +901,11 @@ class PipelineEngine:
                 if existing_brief and brief_path.is_file():
                     brief = CreativeBrief.from_json(brief_path.read_text(encoding="utf-8"))
                 else:
-                    brief = director.create_brief(cid, evaluation_mode=mode == "evaluation")
+                    brief = director.create_brief(
+                        cid,
+                        mode=preferences.get("background_mode"),
+                        evaluation_mode=mode == "evaluation",
+                    )
             except Exception as exc:
                 self.store.record(
                     session_id,
@@ -1602,6 +1617,46 @@ def _load_config(path: Path) -> PipelineConfig:
         final_count=int(raw.get("final_count", 2)),
         max_correction_attempts=int(raw.get("max_correction_attempts", 1)),
         max_rerenders_per_candidate=int(raw.get("max_rerenders_per_candidate", 1)),
+    )
+
+
+def _validate_run_preferences(values: dict[str, str]) -> dict[str, str]:
+    allowed = {"language", "category", "format", "tone", "background_mode"}
+    if set(values) - allowed:
+        raise ValueError("Run preferences contain unsupported fields.")
+    normalized = {}
+    for key, value in values.items():
+        if not isinstance(value, str) or len(value) > 80:
+            raise ValueError("Run preference values must be short text values.")
+        cleaned = value.strip()
+        if not cleaned or cleaned.casefold() == "automatic":
+            continue
+        normalized[key] = cleaned
+    if "language" in normalized and normalized["language"] not in {
+        "English",
+        "Hindi",
+        "Hinglish",
+    }:
+        raise ValueError("Custom language must be English, Hindi, or Hinglish.")
+    if "background_mode" in normalized and normalized["background_mode"] not in {
+        "static_photo",
+        "animated_photo",
+        "moving_footage",
+    }:
+        raise ValueError("Custom background mode is unsupported.")
+    return normalized
+
+
+def _matches_preferences(candidate: dict[str, Any], preferences: dict[str, str]) -> bool:
+    checks = {
+        "language": candidate.get("language"),
+        "category": candidate.get("primary_category"),
+        "format": candidate.get("format"),
+        "tone": candidate.get("emotional_tone"),
+    }
+    return all(
+        key not in preferences or str(checks[key] or "").casefold() == preferences[key].casefold()
+        for key in checks
     )
 
 
