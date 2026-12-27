@@ -721,3 +721,26 @@
 - Evidence: Four independent fresh UI/API sessions generated 36 candidates. The latest selected one Hindi and one Hinglish Reel with three named catalog options each; both local originality checks compared 12 records with zero similarity signals. Treatment and source/output hashes match the package manifest. The AC-only one-time scheduler test completed naturally in offline mode with zero provider requests and was removed; recurring automation remains disabled.
 - Validation: Native regression and frontend checks are listed in `PHASE23_VALIDATION.md`. The latest packages were playable through the MP4 range endpoint, evaluation export returned 206, and production export correctly returned 403.
 - Limits: The originality system is heuristic; automatic selection is not owner acceptance; transformations do not create rights; current song availability/rights remain unknown; production backgrounds remain unavailable; the six-case correction benchmark uses controlled fixtures and does not replace owner review; no multi-day pilot is claimed. Phase 24 is authorized after this checkpoint.
+
+
+### ADR-050 Phase 24 local, revision-bound owner feedback (2026-12-27)
+
+- Status: Approved for development completion and checkpointed on `origin/main` (2026-12-27).
+- Decision: Store feedback in the existing ignored intelligence SQLite database and require exact
+  candidate, revision, and session association. Keep every edit versioned; imports are idempotent;
+  reset removes prior records from learning while preserving history. Synthetic tests use separate
+  temporary databases and are not included in owner summaries.
+- Preference rule: Use simple confidence `n/(n+3)`, two-example minimum for most learned traits and
+  three for learned font-family choice. Keep explicit instructions, hard gates, recent-history and
+  diversity penalties authoritative. Bound owner ranking, metadata background, font-family, and
+  music catalogue adjustments. Component feedback affects only its corresponding traits; a
+  regeneration request does not count as rejection.
+- Privacy: No feedback text, notes, identifiers, or private reference material is sent to AI or
+  research providers. The Phase 23 owner export must match exact revisions still present locally.
+- Validation boundary: Synthetic tests show persistence and specified deterministic influence only.
+  The local Phase 24 store has no genuine owner rating; creative improvement is not established.
+  Production asset authorization, song rights/availability, generation budget controls, publication
+  and recurring scheduling are unchanged.
+- Final validation: The native suite collected 500 tests and bounded groups covered all test modules;
+  frontend Biome, TypeScript, Vite build, Ruff lint/format, privacy and diff checks passed. No extra
+  expenditure was incurred. See `PHASE24_FEEDBACK_PERSONALIZATION.md` and the private review report.

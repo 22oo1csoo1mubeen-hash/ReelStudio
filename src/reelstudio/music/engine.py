@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -434,6 +434,7 @@ class MusicRecommendationEngine:
         recent_track_ids: tuple[str, ...] = (),
         recent_artist_names: tuple[str, ...] = (),
         historical_music_traits: dict[str, object] | None = None,
+        feedback_preferences: dict[str, float] | None = None,
     ) -> MusicRecommendation:
         prefs = preferences or OwnerMusicPreferences()
         traits = historical_music_traits or {}
@@ -476,11 +477,50 @@ class MusicRecommendationEngine:
         matching_tracks = _rank_tracks(
             context, tracks, prefs, recent_track_ids, recent_artist_names
         )
+        learned = feedback_preferences or {}
+        if learned:
+            matching_tracks = [
+                (
+                    max(
+                        -1.0,
+                        min(
+                            1.0,
+                            score
+                            + learned.get(
+                                f"{track.title.casefold()}|{track.artist.casefold()}",
+                                learned.get(
+                                    track.title.casefold(),
+                                    learned.get(f"artist:{track.artist.casefold()}", 0.0),
+                                ),
+                            ),
+                        ),
+                    ),
+                    track,
+                )
+                for score, track in matching_tracks
+            ]
+            matching_tracks.sort(key=lambda item: (-item[0], item[1].title.casefold()))
         if matching_tracks:
             selected = _diverse_tracks(matching_tracks, limit=3)
             options = tuple(
                 _track_option(context, track, score, rank)
                 for rank, (score, track) in enumerate(selected, start=1)
+            )
+            options = tuple(
+                replace(
+                    option,
+                    rationale=(
+                        option.rationale + " Owner feedback provides a small, "
+                        "evidence-supported ranking adjustment."
+                    ),
+                )
+                if option.track_title
+                and (
+                    option.track_title.casefold() in learned
+                    or f"artist:{(option.artist_name or '').casefold()}" in learned
+                )
+                else option
+                for option in options
             )
             provider_status = "offline verified metadata catalog; current popularity unavailable"
             limitations = (

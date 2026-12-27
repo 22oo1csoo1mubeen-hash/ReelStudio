@@ -107,6 +107,8 @@ class CreativeDirectionEngine:
         overrides: dict[str, object] | None = None,
         exclude_asset_ids: set[str] | None = None,
         exclude_asset_hashes: set[str] | None = None,
+        learned_background_preferences: tuple[str, ...] = (),
+        learned_font_families: tuple[str, ...] = (),
     ) -> CreativeBrief:
         """Resolve one previously accepted Phase 10 candidate into a safe local brief."""
         candidate = self.content.get_candidate(candidate_id)
@@ -133,6 +135,7 @@ class CreativeDirectionEngine:
             asset_id,
             exclude_asset_ids=exclude_asset_ids,
             exclude_asset_hashes=exclude_asset_hashes,
+            learned_background_preferences=learned_background_preferences,
         )
         if selected_asset is None:
             raise DirectionError(
@@ -185,6 +188,16 @@ class CreativeDirectionEngine:
             if category == "romance" and char_count <= 48
             else "Cormorant Garamond"
         )
+        learned_family = next(
+            (
+                item
+                for item in learned_font_families
+                if item in {"Inter", "Caveat", "Cormorant Garamond", "Georgia", "Book Antiqua"}
+            ),
+            None,
+        )
+        if learned_family:
+            family = learned_family
         font_style = (
             "sans" if family == "Inter" else "handwritten" if family == "Caveat" else "serif"
         )
@@ -233,11 +246,15 @@ class CreativeDirectionEngine:
             presentation=str(candidate.get("presentation", "")),
         )
         recorded_overrides = dict(overrides or {})
+        if learned_family:
+            recorded_overrides["learned_font_family"] = learned_family
         if mode is not None:
             recorded_overrides["background_mode"] = mode
         if asset_id is not None:
             recorded_overrides["background_asset_id"] = asset_id
         decision_method = "local deterministic creative-direction rules"
+        if learned_family:
+            decision_method += " with a supported owner typography preference"
         if mode is not None or asset_id is not None:
             decision_method += " with explicit gallery mode/asset input"
         visual_grade, visual_effects = _visual_treatment(category, tone)
@@ -308,6 +325,7 @@ class CreativeDirectionEngine:
         *,
         exclude_asset_ids: set[str] | None = None,
         exclude_asset_hashes: set[str] | None = None,
+        learned_background_preferences: tuple[str, ...] = (),
     ) -> tuple[str, BackgroundDirection | None, float, str]:
         blocked_ids = exclude_asset_ids or set()
         blocked_hashes = {value.casefold() for value in exclude_asset_hashes or set()}
@@ -346,7 +364,20 @@ class CreativeDirectionEngine:
                     continue
                 score, subject_match = _asset_relevance(candidate, asset)
                 if asset_id or (subject_match and score >= 0.38):
-                    matches.append((score, _direction_from_asset(asset, wanted, score)))
+                    cue_bonus, cue_label = _background_preference_bonus(
+                        asset, learned_background_preferences
+                    )
+                    adjusted = min(1.0, score + cue_bonus)
+                    direction = _direction_from_asset(asset, wanted, adjusted)
+                    if cue_label:
+                        direction = replace(
+                            direction,
+                            selection_reason=(
+                                direction.selection_reason
+                                + f" Soft owner-feedback cue: {cue_label}."
+                            ),
+                        )
+                    matches.append((adjusted, direction))
             if matches:
                 score, result = max(matches, key=lambda item: item[0])
                 if mode_index:
@@ -424,6 +455,31 @@ _MODE_BY_CATEGORY: dict[str, list[str]] = {
     "shayari": ["static_photo", "animated_photo", "moving_footage"],
     "pov": ["animated_photo", "moving_footage", "static_photo"],
 }
+
+
+def _background_preference_bonus(
+    asset: Any, preferences: tuple[str, ...]
+) -> tuple[float, str | None]:
+    if not preferences:
+        return 0.0, None
+    metadata = " ".join(
+        str(value)
+        for value in (
+            getattr(asset, "title", ""),
+            getattr(asset, "creative_concept", ""),
+            getattr(asset, "category", ""),
+            getattr(asset, "emotional_tone", ""),
+            *getattr(asset, "tags", ()),
+        )
+        if value
+    ).casefold()
+    tokens = set(_TRAIT_LABEL.sub(" ", metadata).split())
+    for preference in preferences:
+        cue_tokens = set(_TRAIT_LABEL.sub(" ", preference.casefold()).split())
+        cue_tokens -= {"scene", "background", "video", "photo", "the", "and", "with"}
+        if len(cue_tokens) >= 2 and len(cue_tokens.intersection(tokens)) >= 2:
+            return 0.035, preference
+    return 0.0, None
 
 
 def _asset_relevance(candidate: dict[str, Any], asset: Any) -> tuple[float, bool]:

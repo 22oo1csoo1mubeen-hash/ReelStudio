@@ -115,5 +115,10 @@ export type State = {
   sessions: Session[]
   packages: Package[]
   preferences: Record<string, unknown>
+  personalization?: {
+    owner_feedback_count: number
+    status: string
+    learned_preferences: Array<{ dimension: string; trait: string; support: number; mean_rating: number; confidence: number; direction: string }>
+  }
   schedule: { config: ScheduleConfig; phase: number }
 }

@@ -1,5 +1,28 @@
 # ReelStudio Development Instructions
 
+## Superseding Phase 23/24 handover (2026-12-27)
+
+Phase 23 was conditionally completed for development and is checkpointed at
+`d677f0adf9f89910c1c7981c897d7f5d8a9339b6` on `origin/main`. The six-case local correction
+benchmark and one-time AC/offline scheduler validation are complete; recurring scheduling remains
+disabled. Its native regression passed 490 tests and Python/frontend checks passed. Phase 24 is
+approved for development completion and checkpointed on `origin/main`. Exact-revision feedback, Phase 23
+ratings import, reversible preference memory, conservative soft influence, existing-card/Settings
+controls, startup script, owner guide, final readiness checklist, issue register, and 14-day manual
+trial plan are in place. No genuine Phase 24 owner ratings are present; synthetic evidence uses
+isolated test databases. No provider calls, downloads, or audio retrieval are part of Phase 24.
+All 25 planned phases are complete for development, with phase-specific limitations preserved.
+Production media/song rights, full component regeneration, current research quality, real feedback
+effectiveness, and a real 14-day run remain open. Do not activate recurring scheduling or publish
+content. See `docs/PHASE24_FEEDBACK_PERSONALIZATION.md` and `docs/FINAL_READINESS_CHECKLIST.md`.
+Current Phase 24 validation collected 500 native tests and covered them in bounded groups; the
+feedback/webapp/video group passed 36 tests using installed FFmpeg/FFprobe. Ruff lint/format,
+frontend Biome/typecheck/build, and `git diff --check` passed. Private report and screenshots are
+under `references/reports/phase24-review/` and remain Git-ignored.
+
+The later handover above supersedes stale status text in historical phase notes below. Preserve
+`UI_assets/` without inspection or modification.
+
 ## Current Phase 23 handover (2026-12-27)
 
 Phase 22 is completed, approved and pushed to `origin/main` at

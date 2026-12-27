@@ -332,3 +332,19 @@ Phase 23 is conditionally approved for development completion and its checkpoint
 Production export remains blocked; no owner rating, asset authorization or multi-day observation is
 claimed. Phase 24 is authorized after the Phase 23 checkpoint and must remain uncommitted until owner
 review.
+
+## Final conditional development completion and checkpoint
+
+The owner conditionally approved Phase 23 for development completion. The final six-case controlled
+correction benchmark above and the one-time AC-only offline schedule test are complete. The latter
+fired naturally, recorded nine saved evaluation candidates, three renders and two selections with
+zero provider requests, and its temporary task was removed. Recurring scheduling remains disabled.
+Historical sentences in earlier sections that say the six-case benchmark or AC-connected offline
+check is outstanding are superseded by this final evidence and the issue register.
+
+Phase 23 was committed and pushed to `origin/main` as
+`d677f0adf9f89910c1c7981c897d7f5d8a9339b6`. Its native regression passed 490 tests in bounded
+groups; Ruff, Biome, TypeScript, Vite production build, `git diff --check`, Git privacy checks, and
+the latest selected MP4 FFprobe/full-decode checks passed. No Phase 24 changes were included in that
+commit. Production rights, actual owner ratings, component correction limitations, and the manual
+14-day operating trial remain unresolved; development completion is not production readiness.

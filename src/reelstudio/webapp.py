@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from reelstudio.feedback import FeedbackMemory
+from reelstudio.feedback.memory import traits_from_package
 from reelstudio.pipeline.engine import PipelineEngine
 from reelstudio.pipeline.store import PipelineStore
 from reelstudio.scheduling.service import ScheduleService
@@ -57,6 +59,7 @@ class WebApplication:
         self.store = PipelineStore(self.root)
         self.db_path = self.store.path
         self.schedule = ScheduleService(self.root)
+        self.feedback = FeedbackMemory(self.db_path)
         self.lock = threading.RLock()
         self.active_session: str | None = None
         self._init_tables()
@@ -165,6 +168,7 @@ class WebApplication:
             "sessions": [view for view in session_views if view],
             "packages": packages,
             "preferences": self.preferences(),
+            "personalization": self.feedback.summary(),
             "schedule": {"config": self.schedule.store.config().to_dict(), "phase": 21},
         }
 
@@ -463,7 +467,16 @@ class WebApplication:
         return result.get("defaults", {"quantity": 2, "mode": "automatic"})
 
     def save_preferences(self, value: dict[str, Any]) -> dict[str, Any]:
-        allowed = {"quantity", "mode", "language", "category", "format", "tone", "background_mode"}
+        allowed = {
+            "quantity",
+            "mode",
+            "language",
+            "category",
+            "format",
+            "tone",
+            "background_mode",
+            "personalization_enabled",
+        }
         if set(value) - allowed:
             raise ValueError("Unsupported preference field.")
         quantity = value.get("quantity", 2)
@@ -474,12 +487,22 @@ class WebApplication:
         from reelstudio.pipeline.engine import _validate_run_preferences
 
         run_preferences = _validate_run_preferences(
-            {key: val for key, val in value.items() if key not in {"quantity", "mode"}}
+            {
+                key: val
+                for key, val in value.items()
+                if key not in {"quantity", "mode", "personalization_enabled"}
+            }
         )
         for key, choices in _PREFERENCE_VALUES.items():
             if key in run_preferences and run_preferences[key] not in choices:
                 raise ValueError(f"Unsupported {key} preference.")
+        personalization_enabled = value.get("personalization_enabled", self.feedback.enabled())
+        if not isinstance(personalization_enabled, bool):
+            raise ValueError("Personalization setting must be boolean.")
         saved = {"quantity": quantity, "mode": value.get("mode", "automatic"), **run_preferences}
+        if "personalization_enabled" in value:
+            saved["personalization_enabled"] = personalization_enabled
+            self.feedback.set_enabled(personalization_enabled)
         with sqlite3.connect(self.db_path) as db:
             db.execute(
                 "INSERT OR REPLACE INTO web_preferences VALUES('defaults',?)", (json.dumps(saved),)
@@ -516,6 +539,39 @@ class WebApplication:
             decision,
             {"candidate_id": candidate_id, "revision_id": revision_id, "reason": reason.strip()},
         )
+        self.feedback.record(
+            candidate_id=candidate_id,
+            revision_id=revision_id,
+            session_id=str(manifest.get("session_id", "")),
+            traits=traits_from_package(manifest),
+            decision=decision,
+            reason_codes=(reason,)
+            if reason
+            in {
+                "generic_content",
+                "unnatural_writing",
+                "repeated_concept",
+                "unsuitable_background",
+                "poor_visual_treatment",
+                "typography_problem",
+                "unsuitable_song",
+                "other",
+            }
+            else (),
+            notes=""
+            if reason
+            in {
+                "generic_content",
+                "unnatural_writing",
+                "repeated_concept",
+                "unsuitable_background",
+                "poor_visual_treatment",
+                "typography_problem",
+                "unsuitable_song",
+                "other",
+            }
+            else reason,
+        )
         from reelstudio.originality import CreativeMemory
 
         memory = CreativeMemory(self.root)
@@ -526,6 +582,54 @@ class WebApplication:
                 f"Owner review: {decision}.",
             )
         return {"candidate_id": candidate_id, "revision_id": revision_id, "decision": decision}
+
+    def record_feedback(self, value: dict[str, Any]) -> dict[str, Any]:
+        candidate_id = str(value.get("candidate_id", ""))
+        revision_id = str(value.get("revision_id", ""))
+        found = self.find_package(candidate_id, revision_id)
+        if found is None:
+            raise ValueError("Feedback must match an exact saved candidate revision.")
+        manifest, _ = found
+        result = self.feedback.record(
+            candidate_id=candidate_id,
+            revision_id=revision_id,
+            session_id=str(manifest.get("session_id", "")),
+            traits=traits_from_package(manifest),
+            ratings=value.get("ratings", {}),
+            decision=value.get("decision"),
+            favorite=value.get("favorite", False),
+            reason_codes=value.get("reason_codes", []),
+            notes=value.get("notes", ""),
+            created_at=value.get("created_at"),
+        )
+        return {**result, "personalization": self.feedback.summary()}
+
+    def import_feedback(self, value: dict[str, Any]) -> dict[str, Any]:
+        return self.feedback.import_gallery(value.get("ratings"), self.find_package)
+
+    def reset_feedback_learning(self) -> dict[str, int]:
+        return {"preserved_feedback_events": self.feedback.reset_learning()}
+
+    def withdraw_feedback(self, value: dict[str, Any]) -> dict[str, int]:
+        candidate_id = str(value.get("candidate_id", ""))
+        revision_id = str(value.get("revision_id", ""))
+        if self.find_package(candidate_id, revision_id) is None:
+            raise ValueError("Feedback withdrawal must match an exact saved revision.")
+        return {
+            "withdrawn_from_learning": self.feedback.withdraw_revision(candidate_id, revision_id)
+        }
+
+    def request_component_regeneration(self, value: dict[str, Any]) -> dict[str, str]:
+        candidate_id = str(value.get("candidate_id", ""))
+        revision_id = str(value.get("revision_id", ""))
+        if self.find_package(candidate_id, revision_id) is None:
+            raise ValueError("Regeneration request must match an exact saved revision.")
+        return self.feedback.record_component_request(
+            candidate_id=candidate_id,
+            revision_id=revision_id,
+            component=str(value.get("component", "")),
+            reason=str(value.get("reason", "")),
+        )
 
     def review_background(
         self, candidate_id: str, revision_id: str, status: str, rights_confirmed: bool
@@ -1027,6 +1131,21 @@ class _Handler(BaseHTTPRequestHandler):
                     str(value.get("decision", "")),
                     str(value.get("reason", "")),
                 )
+                self._json(201, result)
+            elif path == "/api/feedback":
+                result = self.app.record_feedback(value)
+                self._json(201, result)
+            elif path == "/api/feedback/import":
+                result = self.app.import_feedback(value)
+                self._json(200, result)
+            elif path == "/api/feedback/reset":
+                result = self.app.reset_feedback_learning()
+                self._json(200, result)
+            elif path == "/api/feedback/withdraw":
+                result = self.app.withdraw_feedback(value)
+                self._json(200, result)
+            elif path == "/api/feedback/regeneration-request":
+                result = self.app.request_component_regeneration(value)
                 self._json(201, result)
             elif path == "/api/background-review":
                 result = self.app.review_background(

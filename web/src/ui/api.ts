@@ -17,6 +17,20 @@ export const startRun = (value: Record<string, unknown>) =>
   request<{ session_id: string; duplicate: boolean }>('/api/runs', { method: 'POST', body: JSON.stringify(value) })
 export const submitReview = (value: Record<string, unknown>) =>
   request('/api/reviews', { method: 'POST', body: JSON.stringify(value) })
+export const submitFeedback = (value: Record<string, unknown>) =>
+  request('/api/feedback', { method: 'POST', body: JSON.stringify(value) })
+export const importFeedback = (ratings: unknown) =>
+  request<{ imported: number; duplicates: number }>('/api/feedback/import', {
+    method: 'POST', body: JSON.stringify({ ratings }),
+  })
+export const resetFeedbackLearning = () =>
+  request<{ preserved_feedback_events: number }>('/api/feedback/reset', { method: 'POST', body: '{}' })
+export const withdrawFeedback = (candidateId: string, revisionId: string) =>
+  request<{ withdrawn_from_learning: number }>('/api/feedback/withdraw', {
+    method: 'POST', body: JSON.stringify({ candidate_id: candidateId, revision_id: revisionId }),
+  })
+export const recordRegenerationRequest = (value: Record<string, unknown>) =>
+  request('/api/feedback/regeneration-request', { method: 'POST', body: JSON.stringify(value) })
 export const regenerateMusic = (candidate: string, revision: string) =>
   request(`/api/regenerate/music/${candidate}/${encodeURIComponent(revision)}`, { method: 'POST', body: '{}' })
 export const reviewBackground = (candidate: string, revision: string, status: 'accepted' | 'rejected', rightsConfirmed: boolean) =>

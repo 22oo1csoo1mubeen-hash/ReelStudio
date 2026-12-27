@@ -464,7 +464,17 @@ class RankingEngine:
             raw = _find_number(item.owner_preference, ("alignment_score", "score"))
             if raw is None:
                 return None, 0.0, {}, "No explicit owner preference evidence was supplied."
-            return raw, 0.6, {"source": item.owner_preference.get("source", "owner-provided")}, None
+            confidence = _find_number(item.owner_preference, ("confidence",))
+            return (
+                raw,
+                confidence if confidence is not None else 0.6,
+                {
+                    "source": item.owner_preference.get("source", "owner-provided"),
+                    "evidence_count": item.owner_preference.get("evidence_count", 0),
+                    "explanation": item.owner_preference.get("explanation", ""),
+                },
+                None,
+            )
         raw = _find_number(item.research_support, ("verified_score", "score"))
         if raw is None:
             return (

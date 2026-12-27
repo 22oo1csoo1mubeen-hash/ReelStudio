@@ -1,7 +1,7 @@
 # Phase 23 prioritized issue register
 
-**Audit date:** 2026-12-27. **State:** Phase 23 conditionally approved for development completion;
-checkpoint authorized. Production readiness is not claimed.
+**Audit date:** 2026-12-27. **State:** Phase 23 conditionally completed for development and
+checkpointed at `d677f0a`. Production readiness is not claimed.
 This register records issues found in code and project evidence. Passing tests do not establish
 creative approval, rights or production readiness. `UI_assets/` is owner workspace content and was
 not inspected, changed or staged.
@@ -24,7 +24,16 @@ not inspected, changed or staged.
 | P23-14 | 21 | P2 reliability / scheduling | Offline/headless runs work. The one-time AC-only timer has not been tested on AC; fresh scheduled generation has not been demonstrated. Recurring scheduling is disabled. | Laptop was discharging during previous opportunity. | When AC-connected, test the temporary offline task, then a separately bounded fresh task if budget permits. | Native timer fires without browser, unique daily occurrence, persistent session/output, budget and eligibility gates; remove temporary task. Never enable recurring task. | AC-connected one-time offline test fixed and verified: Windows task fired naturally, native result was success, occurrence completed (9 saved candidates, 3 rendered, 2 selected, 0 provider requests), duplicate protection remains covered by tests, exact temporary task removed. Recurring automation is disabled. |
 | P23-15 | 22 | P2 reliability | One historical orphan has unknown provider correlation; diagnostics cannot prove whether an external request occurred for that session. Cleanup only covers recognized old files below fixed roots; 256 MiB is only a floor. | Session/provider ledger has no correlation ID; policy intentionally avoids deleting uncertain data. | Preserve history/reservations; no automatic retry. Consider workload-sized storage estimate only if supported by stable measured data. | Keep uncertain outcome labeled; test active lease, lock, cleanup and low disk cases; do not mutate old records. | Open limitation: historical unmatched orphan remains unchanged; no uncertain usage reservation or record was deleted. |
 | P23-16 | 0–3 | P2 knowledge/data boundary | Core foundation, reference analyses and Knowledge Base are approved; private evidence must stay local and generalized. Some profiles are sparse or language/category coverage is uneven. | Source collection has finite size and evidence distribution is skewed. | Retrieve only supported aggregate patterns and retain provenance/uncertainty; never expose exact reference text/media/identity. | Query-specific support, minimum evidence, privacy tests, and no external transmission of private content. | Ongoing safeguard: private reference evidence remains local; no reference media or source text was sent in the latest fresh run. |
-| P23-17 | 24 | Future enhancement | Feedback-driven personalization and continuous improvement are Phase 24 work. | Deliberately deferred. | Do not implement now. Preserve reviewed/accepted/rejected signals for the later phase without treating synthetic tests as owner feedback. | Phase 24 authorization and real owner evidence. | Deferred to Phase 24; no feedback learning or synthetic owner ratings were recorded. |
+| P23-17 | 24 | Future enhancement | Feedback-driven personalization and continuous improvement were Phase 24 work. | Deliberately deferred from Phase 23. | Implement revision-bound local learning with explicit privacy, confidence and production gates; evaluate only from genuine owner feedback. | Phase 24 implementation validation; real owner evidence remains necessary for efficacy claims. | Implemented, validated and owner-approved for development in Phase 24. No genuine owner rating is yet recorded; effectiveness remains unverified. |
+
+## Final checkpoint status (supersedes the historical header)
+
+Phase 23 is conditionally completed for development and checkpointed at
+`d677f0adf9f89910c1c7981c897d7f5d8a9339b6` on `origin/main`. The six-case benchmark and one-time
+AC/offline scheduled validation are complete. The recurring task is disabled. P23-17 is now the
+authorized Phase 24 implementation; synthetic validation is isolated and must not be reported as
+genuine owner feedback. Open production, creative-quality, provider, and multi-day issues remain
+open as listed above.
 
 ## Opening audit conclusion (historical)
 

@@ -19,6 +19,7 @@ from reelstudio.creativity.models import ContentRequest
 from reelstudio.creativity.store import ContentStore
 from reelstudio.direction import CreativeDirectionEngine
 from reelstudio.direction.models import CreativeBrief, DirectionError, composition_request
+from reelstudio.feedback import FeedbackMemory
 from reelstudio.intelligence.config import load_intelligence_client
 from reelstudio.knowledge.base import knowledge_status, query_knowledge
 from reelstudio.media.background_library import BackgroundLibrary
@@ -570,7 +571,11 @@ class PipelineEngine:
                 knowledge,
             )
             candidates, provider_requests = self._candidates(
-                session_id, live=live, saved_only=saved_only, research=knowledge
+                session_id,
+                live=live,
+                saved_only=saved_only,
+                research=knowledge,
+                preferences=preferences,
             )
             generated = len(candidates)
             accepted = [item for item in candidates if item.get("record_status") == "usable"]
@@ -743,6 +748,7 @@ class PipelineEngine:
         live: bool,
         saved_only: bool,
         research: dict[str, Any],
+        preferences: dict[str, str] | None = None,
     ) -> tuple[list[dict[str, Any]], int]:
         existing = self.store.event(session_id, "generation:summary")
         if existing and existing["status"] == "complete":
@@ -855,6 +861,9 @@ class PipelineEngine:
                     ContentRequest(
                         language=language,
                         count=self.config.candidates_per_language,
+                        creative_guidance=FeedbackMemory(
+                            self.root / "data" / "intelligence.sqlite3"
+                        ).guidance(language, preferences),
                         research_topics=tuple(
                             dict.fromkeys(str(signal["category"]) for signal in matching[:3])
                         ),
@@ -934,6 +943,11 @@ class PipelineEngine:
         director = CreativeDirectionEngine(self.root)
         music_store = MusicStore(self.root)
         music_engine = MusicRecommendationEngine()
+        feedback = FeedbackMemory(self.root / "data" / "intelligence.sqlite3")
+        feedback_summary = feedback.summary() if feedback.enabled() else {"learned_preferences": []}
+        learned_music = _learned_music_weights(feedback_summary)
+        learned_backgrounds = feedback.background_preferences()
+        learned_fonts = feedback.typography_family_preferences()
         quality_engine = QualityEngine()
         creative_memory = CreativeMemory(self.root)
         for saved_record in self.content.candidates():
@@ -1015,6 +1029,8 @@ class PipelineEngine:
                             evaluation_mode=mode == "evaluation",
                             exclude_asset_ids=excluded_backgrounds,
                             exclude_asset_hashes=excluded_hashes,
+                            learned_background_preferences=learned_backgrounds,
+                            learned_font_families=learned_fonts,
                         )
                     except DirectionError:
                         if not excluded_backgrounds:
@@ -1026,12 +1042,16 @@ class PipelineEngine:
                                 evaluation_mode=mode == "evaluation",
                                 exclude_asset_ids=recent_selected_backgrounds,
                                 exclude_asset_hashes=recent_selected_background_hashes,
+                                learned_background_preferences=learned_backgrounds,
+                                learned_font_families=learned_fonts,
                             )
                         except DirectionError:
                             brief = director.create_brief(
                                 cid,
                                 mode=preferences.get("background_mode"),
                                 evaluation_mode=mode == "evaluation",
+                                learned_background_preferences=learned_backgrounds,
+                                learned_font_families=learned_fonts,
                             )
                         reused_id = brief.background.asset_id
                         reused_hash = str(brief.background.asset_sha256 or "").casefold()
@@ -1081,6 +1101,7 @@ class PipelineEngine:
                     tracks=tuple(music_store.tracks(curated_only=True)),
                     recent_track_ids=music_store.recently_selected_track_ids(limit=12),
                     recent_artist_names=music_store.recent_primary_artists(limit=12),
+                    feedback_preferences=learned_music,
                 ).to_dict()
             )
             fingerprint = fingerprint_from_record(
@@ -1139,6 +1160,15 @@ class PipelineEngine:
                 background=_ranking_background(brief.background),
                 typography=asdict(brief.typography),
                 music_recommendation=music,
+                owner_preference=feedback.ranking_preference(
+                    {
+                        "language": str(item.get("language", "")),
+                        "category": str(item.get("primary_category", "")),
+                        "format": str(item.get("format", "")),
+                        "tone": str(item.get("emotional_tone", "")),
+                    },
+                    preferences,
+                ),
                 research_support={
                     "corroborated_signal_count": len(research_matches),
                     "signals": research_matches,
@@ -1894,6 +1924,27 @@ def _background_provenance_text(brief: CreativeBrief) -> str:
         background.authorization_status,
     )
     return "; ".join(str(value) for value in values if value)
+
+
+def _learned_music_weights(summary: dict[str, Any]) -> dict[str, float]:
+    """Return small, evidence-thresholded adjustments for the existing catalog ranking."""
+    result: dict[str, float] = {}
+    for item in summary.get("learned_preferences", []):
+        if (
+            not isinstance(item, dict)
+            or item.get("dimension") not in {"music:music_track", "music:music_artist"}
+            or int(item.get("support", 0)) < 2
+        ):
+            continue
+        label = str(item.get("trait", "")).casefold()
+        if not label:
+            continue
+        delta = max(-0.06, min(0.06, (float(item.get("mean_rating", 3)) - 3) * 0.025))
+        if item["dimension"] == "music:music_track":
+            result[label] = delta
+        else:
+            result[f"artist:{label}"] = delta
+    return result
 
 
 def _unique_checks(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -8,6 +8,8 @@ import uuid
 from functools import partial
 from pathlib import Path
 
+import pytest
+
 from reelstudio.originality.fingerprinting import fingerprint_from_record
 from reelstudio.originality.store import CreativeMemory
 from reelstudio.pipeline.store import PipelineStore
@@ -136,6 +138,51 @@ def test_web_request_validation_and_idempotency(tmp_path: Path, monkeypatch) -> 
         assert "one or two" in str(exc)
     else:
         raise AssertionError("Unsupported quantity must be rejected.")
+
+
+def test_feedback_api_storage_is_revision_bound_and_does_not_change_eligibility(
+    tmp_path: Path,
+) -> None:
+    app, candidate_id, revision_id = _app(tmp_path)
+    result = app.record_feedback(
+        {
+            "candidate_id": candidate_id,
+            "revision_id": revision_id,
+            "ratings": {"content": 5, "music": 2},
+            "favorite": True,
+            "notes": "Synthetic test note",
+        }
+    )
+    assert result["duplicate"] is False
+    package = app.state()["packages"][0]
+    assert package["production_eligible"] is False
+    assert result["personalization"]["owner_feedback_count"] == 1
+    with pytest.raises(ValueError, match="exact saved candidate revision"):
+        app.record_feedback({"candidate_id": candidate_id, "revision_id": "another-revision"})
+
+
+def test_feedback_gallery_import_and_personalization_preference_toggle(tmp_path: Path) -> None:
+    app, candidate_id, revision_id = _app(tmp_path)
+    rating_file = {
+        "key": {
+            "candidate_id": candidate_id,
+            "revision_id": revision_id,
+            "saved_at": "2026-12-26T10:00:00Z",
+            "background": "4",
+            "music": "2",
+        }
+    }
+    assert app.import_feedback({"ratings": rating_file}) == {"imported": 1, "duplicates": 0}
+    assert app.import_feedback({"ratings": rating_file}) == {"imported": 0, "duplicates": 1}
+    saved = app.save_preferences(
+        {"quantity": 2, "mode": "automatic", "personalization_enabled": False}
+    )
+    assert saved["personalization_enabled"] is False
+    assert app.feedback.enabled() is False
+    assert app.withdraw_feedback({"candidate_id": candidate_id, "revision_id": revision_id}) == {
+        "withdrawn_from_learning": 1
+    }
+    assert app.state()["personalization"]["status"] == "paused"
 
 
 def test_web_new_run_defaults_to_fresh_generation(tmp_path: Path, monkeypatch) -> None:
