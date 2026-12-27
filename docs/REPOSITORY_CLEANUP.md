@@ -129,8 +129,8 @@ the configured `cache/pytest/` path remains.
 The existing architecture still has local runtime data at several top-level paths. Keeping those
 paths avoids silent data/API/media/scheduler changes. The root currently contains 19 folders and
 six files. There are no phase-named temporary directories directly at the root; historical test
-artifacts remain below `temp/` and `workspace/` pending owner direction and applicable Windows
-permissions.
+artifacts remain below `temp/` and `workspace/` because Windows denied their removal. Both cleanup
+commits are on `origin/main`; `UI_assets/` remains untracked owner content and was not included.
 
 From PowerShell at `C:\ReelStudio`, the existing launch sequence remains:
 
@@ -144,4 +144,6 @@ Set-Location C:\ReelStudio
 Existing CLI entry points and runtime paths are unchanged. Do not launch a fresh live provider run
 as part of repository cleanup.
 
-All cleanup changes remain local and uncommitted for owner review.
+Repository organization and the README refresh are committed and pushed to `origin/main`. The
+historical temp/archive deletion remains blocked by Windows access controls; no permission change
+was made.

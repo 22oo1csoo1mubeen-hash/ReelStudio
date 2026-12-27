@@ -39,4 +39,4 @@ See [the open issue register](operations/open-issues.md), [owner guide](operatio
 
 ## Repository cleanup
 
-The cleanup is on a local review branch and remains uncommitted/unpushed. Root phase/test clutter is archived under ignored `workspace/archive/test-runs/`; runtime paths and owner data were preserved. See [the cleanup report](REPOSITORY_CLEANUP.md).
+Repository cleanup commits `4192162` and `e5a07a5` are pushed to `origin/main`. The documentation is grouped by purpose and the README describes the current system and limits. Old local phase/test artifacts remain under ignored `temp/` and `workspace/archive/test-runs/`: their removal was owner-approved, but Windows denied access and no ACLs were changed. `UI_assets/` remains owner-local and untracked. See [the cleanup report](REPOSITORY_CLEANUP.md).
