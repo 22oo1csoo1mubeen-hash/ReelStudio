@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from reelstudio.composition.spec import CompositionSpec
-from reelstudio.rendering.spec import MotionSpec
+from reelstudio.rendering.spec import ColorGradeSpec, EffectsSpec, MotionSpec
 from reelstudio.typography.spec import SafeArea
 
 BackgroundMode = Literal["static_photo", "animated_photo", "moving_footage"]
@@ -284,6 +284,11 @@ def composition_request(
                 end_scale=playback.motion_end_scale,
             )
     playback = brief.playback
+    treatment = brief.visual_treatment
+    grade_values = treatment.get("grade", {})
+    effects_values = treatment.get("effects", {})
+    grade = ColorGradeSpec(**grade_values) if isinstance(grade_values, dict) else ColorGradeSpec()
+    effects = EffectsSpec(**effects_values) if isinstance(effects_values, dict) else EffectsSpec()
     return CompositionSpec(
         source=Path(brief.background.source_path),
         output=output,
@@ -293,6 +298,8 @@ def composition_request(
         cover_time_seconds=playback.duration_seconds / 2,
         frame_rate=30,
         motion=motion,
+        grade=grade,
+        effects=effects,
         trim_start_seconds=playback.trim_start_seconds,
         trim_end_seconds=playback.trim_end_seconds,
         playback_speed=playback.playback_speed,
@@ -322,7 +329,7 @@ def composition_request(
         allow_shadow=True,
         allow_scrim=True,
         scrim_opacity=0.42,
-        contrast_margin=0.05,
+        contrast_margin=float(treatment.get("contrast_margin", 0.05)),
         diagnostics_dir=diagnostics_dir,
         overwrite=overwrite,
     )

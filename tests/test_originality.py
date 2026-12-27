@@ -81,6 +81,38 @@ def test_explicit_same_concept_gets_review_not_hard_reject() -> None:
     assert any(signal.dimension == "concept" for signal in result.signals)
 
 
+def test_superficial_concept_paraphrase_gets_review_without_hard_rejection() -> None:
+    left = work(
+        "a",
+        "She remembered the tiny detail I mentioned months ago.",
+        concept="remembering a tiny detail someone mentioned months ago",
+    )
+    right = work(
+        "b",
+        "He still remembered that one little thing from months ago.",
+        concept="remembering a small detail mentioned months ago",
+    )
+    result = compare_fingerprints(left, right)
+    assert result.decision in {"warning", "review_required"}
+    assert any(signal.dimension == "concept" for signal in result.signals)
+
+
+def test_adulting_responsibility_concept_is_flagged_across_different_wording() -> None:
+    previous = work(
+        "a",
+        "Adulting is mostly wondering who left all these responsibilities in my name.",
+        concept="adulting responsibilities showing up without being asked",
+    )
+    current = work(
+        "b",
+        "Half of adult independence is quietly tolerating mild inconveniences.",
+        concept="adult independence means learning to tolerate small inconveniences",
+    )
+    result = compare_fingerprints(previous, current)
+    assert result.decision == "warning"
+    assert any(signal.dimension == "concept" for signal in result.signals)
+
+
 def test_english_and_roman_hindi_phrase_map_is_flagged_as_heuristic() -> None:
     left = work("a", "We used to talk every night; now we barely speak.", language="English")
     right = work("b", "Pehle roz baat hoti thi, ab mushkil se baat hoti hai.", language="Hindi")
@@ -89,6 +121,24 @@ def test_english_and_roman_hindi_phrase_map_is_flagged_as_heuristic() -> None:
     signal = next(item for item in result.signals if item.dimension == "concept")
     assert signal.confidence == "medium"
     assert "phrase map" in signal.method
+
+
+def test_small_detail_remembered_concept_maps_across_languages() -> None:
+    english = work(
+        "a",
+        "You remembered the tiny thing I mentioned months ago.",
+        language="English",
+        concept="someone remembers a tiny detail mentioned months ago",
+    )
+    hinglish = work(
+        "b",
+        "Tumhe woh chhoti si baat yaad thi jo maine mahino pehle kahi thi.",
+        language="Hindi",
+        concept="chhoti si baat yaad rakhna",
+    )
+    result = compare_fingerprints(english, hinglish)
+    assert result.decision == "warning"
+    assert any(signal.dimension == "concept" for signal in result.signals)
 
 
 def test_roman_hindi_variants_compare_but_original_text_is_unchanged() -> None:
@@ -330,11 +380,20 @@ def test_saved_brief_lookup_matches_brief_or_candidate_id(tmp_path: Path) -> Non
 
 def test_memory_persists_events_separately_and_applies_lifecycle_history(tmp_path: Path) -> None:
     store = CreativeMemory(tmp_path)
+    generated = work("generated", "An unassessed generated concept")
+    evaluated = work("evaluated", "A locally evaluated concept")
     selected = work("selected", "A selected original idea")
     rejected = work("rejected", "A rejected candidate")
     exported = work("exported", "An exported idea")
-    for item in (selected, rejected, exported):
-        store.save_fingerprint(item)
+    for item, state in (
+        (generated, "generated"),
+        (evaluated, "evaluated"),
+        (selected, "generated"),
+        (rejected, "generated"),
+        (exported, "generated"),
+    ):
+        store.save_fingerprint(item, state=state)
+    store.record_state("evaluated", "evaluated")
     store.record_state("selected", "selected")
     store.record_state("rejected", "rejected")
     store.record_state("exported", "exported")
@@ -344,7 +403,25 @@ def test_memory_persists_events_separately_and_applies_lifecycle_history(tmp_pat
         "exported",
         "rejected",
     }
-    assert store.counts() == {"exported": 1, "rejected": 1, "selected": 1}
+    all_prior = store.history(
+        limit=20,
+        states=("generated", "evaluated", "selected", "exported", "published"),
+        include_rejected=True,
+    )
+    assert {item.fingerprint_id for item in all_prior} == {
+        "generated",
+        "evaluated",
+        "selected",
+        "rejected",
+        "exported",
+    }
+    assert store.counts() == {
+        "generated": 1,
+        "evaluated": 1,
+        "rejected": 1,
+        "selected": 1,
+        "exported": 1,
+    }
 
 
 def test_owner_override_is_audited_and_requires_reason(tmp_path: Path) -> None:

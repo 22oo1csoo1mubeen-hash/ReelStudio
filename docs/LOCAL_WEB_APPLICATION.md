@@ -78,8 +78,11 @@ filename. Production downloads recheck saved mode, selection and eligibility in 
 
 ## Supported controls and boundaries
 
-- Automatic and custom run modes; one or two Reels only. Runs are saved-only by default. The live
-  checkbox is explicit and uses the existing pipeline/provider budget controls.
+- Automatic and custom run modes; one or two Reels only. New runs use fresh provider generation by
+  default through the existing pipeline and provider budget controls. Saved-candidate reuse is
+  available only when the user selects **Offline evaluation with saved candidates**. The selected
+  mode is persisted in session provenance and shown in current-run and history views. A failed
+  fresh run remains resumable and never substitutes saved evaluation candidates.
 - Custom language, category, writing format, tone and background mode only where the pipeline has
   supported preferences. Settings persist those supported defaults locally; they do not expose
   API keys or claim to save unsupported music, typography or resource-limit settings.
@@ -126,12 +129,13 @@ Provider usage is session data when the pipeline reports it; additional financia
 not measured per session. Render and creative assessments retain the documented Phase 17/18/19
 limitations. Manual verification of named-track availability and rights remains necessary.
 
-The default saved-only run can reuse previously saved evaluation candidates. The owner observed
-that these can look like fresh results when using the Generate control. The tested browser run was
-saved-only; fresh original generation through an ordinary UI request has not been independently
-verified. Phase 21 normal scheduled runs must explicitly use the fresh generation path and must
-never fall back to saved evaluation candidates. Any future offline scheduler test must label
-saved-candidate reuse as evaluation-only.
+The Phase 23 audit traced the previous repeated-content behavior to saved-only defaults in the
+React UI and API, which passed `saved_only=True` to the pipeline without an explicit offline choice.
+Those defaults are corrected. A newly created run now defaults to fresh provider generation, while
+saved-candidate evaluation requires the explicit offline option. A first real browser pilot created
+a new session and received three fresh English candidates from Gemini; the next Hindi request
+returned HTTP 503 and the session stopped resumably. The full multilingual browser pilot is still
+pending provider availability. Do not describe this partial pilot as completed creative validation.
 
 ## Requirements carried into comprehensive validation
 
@@ -157,3 +161,8 @@ rights and production-eligibility checks remain in force.
 - Phase 22: reliability and performance optimization, including recovery and resource behavior.
 - Phase 23: broader technical, production-readiness and creative-quality validation/calibration.
 - Phase 24: feedback-driven improvement.
+
+
+## Phase 23 current integration update (2026-12-27)
+
+Four normal website-started fresh sessions completed without saved-candidate substitution. The latest generated nine candidates across English, Hindi and Hinglish, selected a Hindi and a Hinglish Reel, and returned three named catalog track identities for each. API packages now include the music source/limitations, originality decision, local comparison counts, visual treatment and source/derived-render hashes. Music-only regeneration creates a child revision without acquiring audio; production export remains backend-blocked for evaluation-only backgrounds. Source, current visual review and remaining limitations are documented in `PHASE23_VALIDATION.md`.

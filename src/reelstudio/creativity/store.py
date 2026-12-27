@@ -158,10 +158,10 @@ class ContentStore:
         return value
 
     def revalidate_hinglish_language(self) -> dict[str, Any]:
-        """Persist rejection of Latin-only Hinglish records with no Hindi lexical marker."""
-        from reelstudio.creativity.integrity import has_roman_hindi_marker
+        """Reconcile saved Hinglish labels against the current local mixture classifier."""
+        from reelstudio.creativity.integrity import hinglish_language_issue
 
-        checked = rejected = 0
+        checked = rejected = restored = 0
         versions: dict[str, int] = {}
         with self.connect() as db:
             rows = db.execute(
@@ -176,14 +176,59 @@ class ContentStore:
                 if item.get("language") != "Hinglish":
                     continue
                 checked += 1
-                if has_roman_hindi_marker(str(item.get("display_text", ""))):
+                issue = hinglish_language_issue(str(item.get("display_text", "")))
+                language_reasons = {
+                    "hinglish_requires_hindi_and_english_mixture",
+                    "hinglish_english_only",
+                    "hinglish_roman_hindi_only",
+                    "hinglish_language_uncertain",
+                    "hinglish_english_only_or_no_hindi_marker",
+                }
+                reasons = [reason for reason in rejection_reasons if reason not in language_reasons]
+                warnings = [
+                    warning
+                    for warning in item.get("warnings", [])
+                    if warning not in language_reasons
+                ]
+                previous_status = str(row["status"])
+                previous_language_reasons = [
+                    reason for reason in rejection_reasons if reason in language_reasons
+                ]
+                if not isinstance(item.get("validation_history"), list):
+                    item["validation_history"] = []
+                if issue is None:
+                    if reasons:
+                        continue
+                    was_rejected = row["status"] != "usable"
+                    if was_rejected or previous_language_reasons:
+                        item["validation_history"].append(
+                            {
+                                "check": "hinglish_language",
+                                "from": previous_status,
+                                "to": "usable",
+                                "removed_reasons": previous_language_reasons,
+                            }
+                        )
+                    item["validation_status"] = "usable"
+                    item["warnings"] = warnings
+                    db.execute(
+                        "UPDATE content_candidates SET candidate_json=?,status='usable',"
+                        "rejection_json='[]' WHERE candidate_id=?",
+                        (json.dumps(item, ensure_ascii=False), row["candidate_id"]),
+                    )
+                    restored += int(was_rejected)
                     continue
-                reasons = list(rejection_reasons)
-                if "hinglish_english_only_or_no_hindi_marker" not in reasons:
-                    reasons.append("hinglish_english_only_or_no_hindi_marker")
-                warnings = list(item.get("warnings", []))
-                if "hinglish_english_only_or_no_hindi_marker" not in warnings:
-                    warnings.append("hinglish_english_only_or_no_hindi_marker")
+                reasons.append(issue)
+                warnings.append(issue)
+                if previous_language_reasons != [issue] or previous_status != "rejected":
+                    item["validation_history"].append(
+                        {
+                            "check": "hinglish_language",
+                            "from": previous_status,
+                            "to": "rejected",
+                            "reasons": [issue],
+                        }
+                    )
                 item["validation_status"] = "rejected"
                 item["warnings"] = warnings
                 db.execute(
@@ -195,12 +240,13 @@ class ContentStore:
                         row["candidate_id"],
                     ),
                 )
-                rejected += 1
+                rejected += int(row["status"] != "rejected" or issue not in rejection_reasons)
                 version = str(item.get("prompt_version", "unknown"))
                 versions[version] = versions.get(version, 0) + 1
         return {
             "checked": checked,
             "reclassified_rejected": rejected,
+            "restored_usable": restored,
             "by_prompt_version": versions,
         }
 

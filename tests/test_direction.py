@@ -300,7 +300,14 @@ def test_no_suitable_local_background_returns_clear_failure(tmp_path: Path) -> N
 
 
 def test_composition_keeps_size_adaptive_and_uses_renderer_contrast_logic(tmp_path: Path) -> None:
-    request = composition_request(_brief(), tmp_path / "out.mp4")
+    brief = replace(
+        _brief(),
+        visual_treatment={
+            "grade": {"warmth": 0.1, "saturation": 0.94},
+            "effects": {"vignette": 0.04},
+        },
+    )
+    request = composition_request(brief, tmp_path / "out.mp4")
     assert request.font_size is None
     assert request.preferred_font_size == 64
     assert request.font_weight == 600
@@ -309,8 +316,20 @@ def test_composition_keeps_size_adaptive_and_uses_renderer_contrast_logic(tmp_pa
     assert request.contrast_margin == 0.05
     assert request.safe_area.top == 0.08
     assert request.safe_area.bottom == 0.14
+    assert request.grade.warmth == 0.1
+    assert request.grade.saturation == 0.94
+    assert request.effects.vignette == 0.04
     automatic = replace(_brief(), typography=replace(_brief().typography, alignment="auto"))
     assert composition_request(automatic, tmp_path / "auto.mp4").alignment is None
+
+
+def test_targeted_contrast_revision_reaches_renderer_without_changing_type_size(
+    tmp_path: Path,
+) -> None:
+    brief = replace(_brief(), visual_treatment={"contrast_margin": 0.15})
+    request = composition_request(brief, tmp_path / "contrast-revision.mp4")
+    assert request.contrast_margin == 0.15
+    assert request.preferred_font_size == brief.typography.target_size_px
 
 
 def test_composition_spec_validates_adaptive_typography_and_contrast_margin(tmp_path: Path) -> None:
@@ -383,9 +402,14 @@ def test_provider_friend_tags_support_friendship_match() -> None:
 def test_reused_asset_is_excluded_from_sequential_gallery_selection() -> None:
     engine = CreativeDirectionEngine(Path("."))
     candidate = {"primary_category": "heartbreak"}
-    engine._local_assets = lambda: []  # type: ignore[method-assign]
+    repeated = SimpleNamespace(asset_id="new-id-same-file", sha256="a" * 64)
+    engine._local_assets = lambda: [repeated]  # type: ignore[method-assign]
     mode, asset, score, reason = engine._select_background(
-        candidate, None, None, exclude_asset_ids={"already-used"}
+        candidate,
+        None,
+        None,
+        exclude_asset_ids={"already-used"},
+        exclude_asset_hashes={"a" * 64},
     )
     assert mode == "static_photo"
     assert asset is None and score == 0

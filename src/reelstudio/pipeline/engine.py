@@ -18,7 +18,7 @@ from reelstudio.creativity.engine import ContentGenerationEngine
 from reelstudio.creativity.models import ContentRequest
 from reelstudio.creativity.store import ContentStore
 from reelstudio.direction import CreativeDirectionEngine
-from reelstudio.direction.models import CreativeBrief, composition_request
+from reelstudio.direction.models import CreativeBrief, DirectionError, composition_request
 from reelstudio.intelligence.config import load_intelligence_client
 from reelstudio.knowledge.base import knowledge_status, query_knowledge
 from reelstudio.media.background_library import BackgroundLibrary
@@ -73,6 +73,46 @@ _SLOTS = {
         ("friendship", "relatable short one-liner"),
         ("humor", "concise observation"),
     ),
+}
+_DIVERSITY_POOLS = {
+    language: tuple(
+        {"category": category, "format": writing_format} for category, writing_format in pairs
+    )
+    for language, pairs in {
+        "English": (
+            ("humor", "relatable one-liner"),
+            ("friendship", "honest short expression"),
+            ("life", "concise observation"),
+            ("nostalgia", "specific memory"),
+            ("romance", "direct emotional line"),
+            ("heartbreak", "short emotional realization"),
+            ("motivation", "grounded personal resolve"),
+            ("POV", "short POV expression"),
+            ("shayari", "concise poetic expression"),
+        ),
+        "Hindi": (
+            ("nostalgia", "specific memory"),
+            ("motivation", "grounded personal resolve"),
+            ("heartbreak", "short emotional realization"),
+            ("romance", "natural Roman Hindi expression"),
+            ("friendship", "spoken short expression"),
+            ("humor", "relatable conversational line"),
+            ("life", "concise observation"),
+            ("POV", "short POV expression"),
+            ("shayari", "natural contemporary shayari"),
+        ),
+        "Hinglish": (
+            ("romance", "honest short expression"),
+            ("friendship", "relatable one-liner"),
+            ("humor", "conversational observation"),
+            ("nostalgia", "specific memory"),
+            ("heartbreak", "short emotional realization"),
+            ("life", "concise observation"),
+            ("POV", "spoken POV expression"),
+            ("motivation", "grounded personal resolve"),
+            ("shayari", "natural mixed-language poetic line"),
+        ),
+    }.items()
 }
 
 
@@ -803,11 +843,9 @@ class PipelineEngine:
                     },
                 )
                 continue
-            slots = tuple(
-                {"category": category, "format": writing_format}
-                for category, writing_format in _SLOTS[language]
-            )
-            matching = _matching_research(research, language, _SLOTS[language])
+            slots = _diverse_generation_slots(language, self.content.candidates(), session_id)
+            slot_pairs = tuple((slot["category"], slot["format"]) for slot in slots)
+            matching = _matching_research(research, language, slot_pairs)
             trend_notes = tuple(
                 f"{signal['category']} public research signal; not Instagram popularity."
                 for signal in matching[:3]
@@ -897,11 +935,50 @@ class PipelineEngine:
         music_store = MusicStore(self.root)
         music_engine = MusicRecommendationEngine()
         quality_engine = QualityEngine()
-        history = CreativeMemory(self.root).history(
-            limit=100, states=("selected", "exported", "published")
-        )
+        creative_memory = CreativeMemory(self.root)
+        for saved_record in self.content.candidates():
+            candidate_id = str(saved_record.get("candidate_id", ""))
+            if candidate_id and creative_memory.get(candidate_id) is None:
+                initial_state = (
+                    "evaluated" if saved_record.get("record_status") == "usable" else "rejected"
+                )
+                try:
+                    creative_memory.save_fingerprint(
+                        fingerprint_from_record(saved_record, provenance="local-content-store"),
+                        state=initial_state,
+                    )
+                except ValueError:
+                    continue
+        current_ids = {str(item.get("candidate_id", "")) for item in records}
+        history = [
+            item
+            for item in creative_memory.history(
+                limit=1000,
+                states=("generated", "evaluated", "selected", "exported", "published"),
+                include_rejected=True,
+            )
+            if item.fingerprint_id not in current_ids
+        ]
         prior_batch = []
         prepared = []
+        used_background_ids: set[str] = set()
+        used_background_hashes: set[str] = set()
+        recent_selected_backgrounds = {
+            fingerprint.background.asset_id
+            for fingerprint in creative_memory.history(
+                limit=30,
+                states=("selected", "exported", "published"),
+            )
+            if fingerprint.background.asset_id
+        }
+        recent_selected_background_hashes = {
+            fingerprint.background.sha256.casefold()
+            for fingerprint in creative_memory.history(
+                limit=30,
+                states=("selected", "exported", "published"),
+            )
+            if fingerprint.background.sha256
+        }
         rejected = 0
         preferences = preferences or {}
         filtered_records = [item for item in records if _matches_preferences(item, preferences)]
@@ -929,11 +1006,53 @@ class PipelineEngine:
                 if existing_brief and brief_path.is_file():
                     brief = CreativeBrief.from_json(brief_path.read_text(encoding="utf-8"))
                 else:
-                    brief = director.create_brief(
-                        cid,
-                        mode=preferences.get("background_mode"),
-                        evaluation_mode=mode == "evaluation",
-                    )
+                    excluded_backgrounds = recent_selected_backgrounds | used_background_ids
+                    excluded_hashes = recent_selected_background_hashes | used_background_hashes
+                    try:
+                        brief = director.create_brief(
+                            cid,
+                            mode=preferences.get("background_mode"),
+                            evaluation_mode=mode == "evaluation",
+                            exclude_asset_ids=excluded_backgrounds,
+                            exclude_asset_hashes=excluded_hashes,
+                        )
+                    except DirectionError:
+                        if not excluded_backgrounds:
+                            raise
+                        try:
+                            brief = director.create_brief(
+                                cid,
+                                mode=preferences.get("background_mode"),
+                                evaluation_mode=mode == "evaluation",
+                                exclude_asset_ids=recent_selected_backgrounds,
+                                exclude_asset_hashes=recent_selected_background_hashes,
+                            )
+                        except DirectionError:
+                            brief = director.create_brief(
+                                cid,
+                                mode=preferences.get("background_mode"),
+                                evaluation_mode=mode == "evaluation",
+                            )
+                        reused_id = brief.background.asset_id
+                        reused_hash = str(brief.background.asset_sha256 or "").casefold()
+                        if reused_id in excluded_backgrounds or reused_hash in excluded_hashes:
+                            brief = replace(
+                                brief,
+                                background=replace(
+                                    brief.background,
+                                    selection_reason=(
+                                        brief.background.selection_reason
+                                        + " Reused because no suitable distinct local asset "
+                                        "was available."
+                                    ),
+                                ),
+                                overrides={
+                                    **brief.overrides,
+                                    "background_reuse_fallback": (
+                                        "no suitable asset outside recent and in-run history"
+                                    ),
+                                },
+                            )
             except Exception as exc:
                 self.store.record(
                     session_id,
@@ -949,6 +1068,10 @@ class PipelineEngine:
                 continue
             if not brief_path.is_file():
                 _atomic_json(brief_path, brief.to_dict())
+            if brief.background and brief.background.asset_id:
+                used_background_ids.add(brief.background.asset_id)
+                if brief.background.asset_sha256:
+                    used_background_hashes.add(brief.background.asset_sha256.casefold())
             music = (
                 prior_music
                 or music_engine.recommend(
@@ -957,6 +1080,7 @@ class PipelineEngine:
                     recent_styles=music_store.recent_primary_styles(limit=6),
                     tracks=tuple(music_store.tracks(curated_only=True)),
                     recent_track_ids=music_store.recently_selected_track_ids(limit=12),
+                    recent_artist_names=music_store.recent_primary_artists(limit=12),
                 ).to_dict()
             )
             fingerprint = fingerprint_from_record(
@@ -967,7 +1091,9 @@ class PipelineEngine:
                 "decision": comparison.decision,
                 "comparison_count": len(comparison.matches),
                 "signal_count": sum(len(match.signals) for match in comparison.matches),
-                "history_scope": "selected_exported_published_and_in_run_only",
+                "history_scope": (
+                    "local_generated_evaluated_selected_exported_published_rejected_and_in_run"
+                ),
             }
             prior_batch.append(fingerprint)
             assessment = quality_engine.assess_pre_render(
@@ -1026,6 +1152,7 @@ class PipelineEngine:
                 source_authorized=brief.background.production_eligible,
             )
             prepared.append(candidate)
+            creative_memory.save_fingerprint(fingerprint, state="evaluated")
             self.store.record(
                 session_id,
                 "brief_background_music",
@@ -1227,7 +1354,8 @@ class PipelineEngine:
                 assessment = payload["quality_assessment"]
                 failed_layout = any(
                     item.get("status") == "fail"
-                    and item.get("check_id") in {"visual.text_bounds", "visual.safe_area"}
+                    and item.get("check_id")
+                    in {"visual.text_bounds", "visual.safe_area", "visual.contrast"}
                     for item in assessment.get("checks", [])
                 )
                 if failed_layout and self.config.max_rerenders_per_candidate and correction is None:
@@ -1248,7 +1376,8 @@ class PipelineEngine:
                         (
                             item
                             for item in actions
-                            if item.issue_id in {"visual.text_bounds", "visual.safe_area"}
+                            if item.issue_id
+                            in {"visual.text_bounds", "visual.safe_area", "visual.contrast"}
                             and item.rerender_required
                         ),
                         None,
@@ -1384,6 +1513,14 @@ class PipelineEngine:
             text_visible_seconds=brief.playback.duration_seconds,
             evidence=evidence.to_dict(),
         )
+        license_name = brief.background.license_name
+        modification_status = (
+            "license permits adaptations; check applicable attribution and third-party rights"
+            if license_name.casefold().startswith(("cc0", "cc by "))
+            or "pixabay content license" in license_name.casefold()
+            or "pexels license" in license_name.casefold()
+            else "modification permission not established"
+        )
         return {
             "path": str(final_path),
             "composition_path": str(composition_path),
@@ -1394,6 +1531,20 @@ class PipelineEngine:
             "brief_path": str(brief_path),
             "render_count": 1,
             "sha256": _sha256(final_path),
+            "visual_treatment": brief.visual_treatment,
+            "transformation_lineage": {
+                "source_asset_id": brief.background.asset_id,
+                "source_sha256": brief.background.asset_sha256,
+                "source_provider": brief.background.provider,
+                "source_url": brief.background.source_page,
+                "creator": brief.background.creator,
+                "license": license_name,
+                "license_url": brief.background.license_url,
+                "modification_permission_status": modification_status,
+                "treatment": brief.visual_treatment,
+                "derived_render_sha256": _sha256(final_path),
+                "production_eligible": brief.background.production_eligible,
+            },
             "quality_evidence_path": str(evidence_path),
         }
 
@@ -1405,10 +1556,12 @@ class PipelineEngine:
         pre_checks = candidate.quality_assessment.get("checks", [])
         post_checks = assessment.get("checks", [])
         revision_id = payload.get("revision_id", candidate.revision_id)
+        combined_checks = _unique_checks([*pre_checks, *post_checks])
         combined = {
             **assessment,
             "revision_id": revision_id,
-            "checks": _unique_checks([*pre_checks, *post_checks]),
+            "checks": combined_checks,
+            "originality_status": _aggregate_check_status(combined_checks, "originality"),
             "pre_render_decision": candidate.quality_assessment.get("decision"),
             "post_render_decision": assessment.get("decision"),
             "stage": "post_render",
@@ -1432,6 +1585,8 @@ class PipelineEngine:
                     "mode": payload.get("mode", "unknown"),
                     "quality_evidence_path": payload.get("quality_evidence_path"),
                     "sha256": payload.get("sha256"),
+                    "visual_treatment": payload.get("visual_treatment"),
+                    "transformation_lineage": payload.get("transformation_lineage"),
                 },
                 "typography": composition.get("selected", candidate.typography),
                 "lifecycle": "evaluated",
@@ -1443,6 +1598,16 @@ class PipelineEngine:
     ) -> list[str]:
         packages = []
         rows = {item.revision_id: item for item in ranking.ranked_candidates}
+        preflight = self.store.event(session_id, "preflight")
+        plan = preflight.get("payload", {}).get("plan", {}) if preflight else {}
+        generation_mode = (
+            "fresh_generation"
+            if plan.get("live_generation") is True
+            else "saved_candidate_evaluation"
+            if plan.get("live_generation") is False
+            else "unknown"
+        )
+        creative_memory = CreativeMemory(self.root)
         for candidate in selected:
             source = Path(str(candidate.render.get("path", "")))
             if not source.is_file():
@@ -1466,6 +1631,7 @@ class PipelineEngine:
                 "session_id": session_id,
                 "candidate_id": candidate.candidate_id,
                 "revision_id": candidate.revision_id,
+                "generation_mode": generation_mode,
                 "mode": ranking.mode,
                 "production_eligible": ranking_row.gate.production_eligible,
                 "selection_status": "evaluation_selected"
@@ -1475,9 +1641,13 @@ class PipelineEngine:
                 "language": candidate.language,
                 "script": candidate.script,
                 "category": candidate.category,
+                "tone": candidate.tone,
+                "writing_format": candidate.writing_format,
                 "background": candidate.background,
                 "typography": candidate.typography,
                 "music_recommendation": candidate.music_recommendation,
+                "visual_treatment": candidate.render.get("visual_treatment"),
+                "transformation_lineage": candidate.render.get("transformation_lineage"),
                 "quality_assessment": candidate.quality_assessment,
                 "originality": candidate.originality,
                 "ranking": asdict(ranking_row),
@@ -1492,6 +1662,10 @@ class PipelineEngine:
                 "audio_policy": "silent MP4; owner locates and adds eligible music manually",
             }
             _atomic_json(folder / "manifest.json", manifest)
+            if creative_memory.get(candidate.candidate_id) is not None:
+                creative_memory.record_state(
+                    candidate.candidate_id, "selected", "Selected in pipeline package."
+                )
             packages.append(str(folder))
         return packages
 
@@ -1734,6 +1908,30 @@ def _unique_checks(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return list(unique.values())
 
 
+def _aggregate_check_status(checks: list[dict[str, Any]], dimension: str) -> str:
+    """Recompute a dimension status when pre- and post-render checks are combined."""
+    selected = [
+        item
+        for item in checks
+        if item.get("dimension") == dimension and item.get("applicability") != "not_applicable"
+    ]
+    if any(item.get("critical") is True and item.get("status") == "fail" for item in selected):
+        return "fail"
+    if any(
+        item.get("applicability") == "required"
+        and item.get("status") in {"not_assessed", "review_required"}
+        for item in selected
+    ):
+        return "review_required"
+    if any(item.get("status") == "warning" for item in selected):
+        return "warning"
+    if any(item.get("status") == "review_required" for item in selected):
+        return "review_required"
+    return (
+        "pass" if any(item.get("status") != "not_assessed" for item in selected) else "not_assessed"
+    )
+
+
 def _is_layout_planning_failure(error: Exception) -> bool:
     message = str(error).casefold()
     return (
@@ -1911,6 +2109,25 @@ def _elapsed_metrics(
     except (TypeError, ValueError):
         session_age = None
     return elapsed, session_age
+
+
+def _diverse_generation_slots(
+    language: str, history: list[dict[str, Any]], session_id: str
+) -> tuple[dict[str, str], ...]:
+    """Choose distinct low-repetition category/format slots from recent local history."""
+    pool = _DIVERSITY_POOLS.get(language)
+    if pool is None:
+        raise PipelineError(f"No creative diversity pool exists for {language}.")
+    recent = history[-36:]
+    counts: dict[str, int] = {}
+    for record in recent:
+        category = str(record.get("primary_category", "")).casefold()
+        if category:
+            counts[category] = counts.get(category, 0) + 1
+    offset = int(hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:8], 16) % len(pool)
+    rotated = pool[offset:] + pool[:offset]
+    ranked = sorted(rotated, key=lambda slot: counts.get(slot["category"].casefold(), 0))
+    return tuple(ranked[:3])
 
 
 def _matching_research(

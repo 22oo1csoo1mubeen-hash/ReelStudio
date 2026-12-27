@@ -1,9 +1,10 @@
-export type MusicOption = { track_title?: string; artist_name?: string; mood?: string; energy?: string }
+export type MusicOption = { option_id?: string; title?: string; track_title?: string | null; artist_name?: string | null; mood?: string; energy?: string; rationale?: string; search_terms?: string[]; status?: string }
 export type Package = {
   candidate_id: string
   revision_id: string
   session_id: string
   generation_trigger?: 'scheduled' | 'manual' | 'test' | string
+  generation_mode?: 'fresh_generation' | 'saved_candidate_evaluation' | 'unknown'
   generation_date?: string | null
   created_at: string
   mode: string
@@ -23,7 +24,23 @@ export type Package = {
     evaluation_only?: boolean
     production_eligible?: boolean
   }
+  visual_treatment?: Record<string, unknown>
+  transformation_lineage?: {
+    source_asset_id?: string
+    source_sha256?: string
+    source_provider?: string
+    source_url?: string
+    creator?: string
+    license?: string
+    license_url?: string
+    modification_permission_status?: string
+    treatment?: Record<string, unknown>
+    derived_render_sha256?: string
+    production_eligible?: boolean
+  }
   music: MusicOption[]
+  music_recommendation?: { provider_status?: string; source_limitations?: string[]; manual_verification_required?: boolean }
+  originality?: Record<string, unknown>
   quality: Record<string, unknown>
   ranking: Record<string, unknown>
   warnings: string[]
@@ -37,6 +54,7 @@ export type Session = {
   session_id: string
   status: string
   mode: string
+  generation_mode?: 'fresh_generation' | 'saved_candidate_evaluation' | 'unknown'
   created_at: string
   updated_at: string
   stage: string

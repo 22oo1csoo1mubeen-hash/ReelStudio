@@ -90,6 +90,7 @@ def apply_revision(
     action: CorrectiveAction,
     *,
     revised_text: str | None = None,
+    concept_id: str | None = None,
     music_recommendation: dict[str, Any] | None = None,
     background: dict[str, Any] | None = None,
     content_rewriter: Callable[[CandidateRecord, CorrectiveAction], str] | None = None,
@@ -149,6 +150,7 @@ def apply_revision(
         revision_id=f"{candidate.candidate_id}:r-{revision_hash}",
         parent_revision_id=candidate.revision_id,
         text=text,
+        concept_id=concept_id if concept_id is not None else candidate.concept_id,
         music_recommendation=music,
         background=updated_background,
         quality_assessment=updated_quality,
@@ -159,7 +161,7 @@ def apply_revision(
 
 
 def adjust_brief_typography(brief: Any, action: CorrectiveAction) -> Any:
-    """Return a child brief with one bounded typography change; caller must rerender/reassess."""
+    """Return a child brief with one bounded layout/readability change for reassessment."""
     if action.component != "typography" or not action.rerender_required:
         raise ValueError("Action is not a render-affecting typography correction.")
     spec = brief.typography
@@ -170,7 +172,21 @@ def adjust_brief_typography(brief: Any, action: CorrectiveAction) -> Any:
     elif action.correction_type in {"increase_font_size", "improve_mobile_readability"}:
         target = min(float(spec.maximum_size_px), current * 1.08)
     elif action.correction_type == "reposition_text":
-        target = current
+        current_margin = float(brief.visual_treatment.get("contrast_margin", 0.05))
+        if not 0 <= current_margin <= 1:
+            raise ValueError("Existing contrast margin is outside supported bounds.")
+        if current_margin >= 0.95:
+            raise ValueError("Contrast correction is at its configured limit.")
+        visual_treatment = {
+            **brief.visual_treatment,
+            "contrast_margin": round(min(1.0, max(0.15, current_margin + 0.10)), 3),
+            "contrast_correction": "reassess alternate placements and localized treatment",
+        }
+        return replace(
+            brief,
+            brief_id=f"{brief.brief_id}-rev-{uuid.uuid4().hex[:8]}",
+            visual_treatment=visual_treatment,
+        )
     else:
         raise ValueError("Unsupported typography correction type.")
     if target == current and action.correction_type != "reposition_text":

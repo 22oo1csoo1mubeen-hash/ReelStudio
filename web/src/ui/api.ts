@@ -21,7 +21,7 @@ export const regenerateMusic = (candidate: string, revision: string) =>
   request(`/api/regenerate/music/${candidate}/${encodeURIComponent(revision)}`, { method: 'POST', body: '{}' })
 export const reviewBackground = (candidate: string, revision: string, status: 'accepted' | 'rejected', rightsConfirmed: boolean) =>
   request('/api/background-review', { method: 'POST', body: JSON.stringify({ candidate_id: candidate, revision_id: revision, status, rights_confirmed: rightsConfirmed }) })
-export const resumeRun = (sessionId: string, live = false) =>
+export const resumeRun = (sessionId: string, live = true) =>
   request(`/api/sessions/${sessionId}/resume`, { method: 'POST', body: JSON.stringify({ live }) })
 export const getSchedule = () => request<ScheduleView>('/api/schedule')
 export const saveSchedule = (value: Record<string, unknown>) =>

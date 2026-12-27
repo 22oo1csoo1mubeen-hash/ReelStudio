@@ -431,6 +431,44 @@ def test_curated_track_recommendations_are_named_and_repetition_aware() -> None:
         _context(), tracks=(first, second), recent_track_ids=(first.track_id,)
     )
     assert repeated.options[0].track_title != result.options[0].track_title
+    artist_repeated = MusicRecommendationEngine().recommend(
+        _context(), tracks=(first, second), recent_artist_names=(first.artist.casefold(),)
+    )
+    assert artist_repeated.options[0].artist_name != first.artist
+
+
+def test_self_aware_pov_uses_curated_humor_track_when_available() -> None:
+    from reelstudio.music.catalog import editorially_tag
+
+    track = editorially_tag(
+        MusicTrack(
+            track_id="apple-in-31",
+            title="Playful Song",
+            artist="Verified Artist",
+            version="",
+            source_provider="Apple iTunes Search API",
+            source_record_id="31",
+            source_url="https://music.apple.com/in/album/playful/31",
+            metadata_retrieved_at="2026-12-24T00:00:00Z",
+            store_country="IN",
+        ),
+        categories=("humor",),
+        moods=("playful", "cheeky"),
+        energy="moderate",
+        tempo="steady",
+        vocal="lyrics_optional",
+        rationale="A light editorial fit for self-aware humor.",
+    )
+    context = _context(
+        category="pov",
+        language="Hinglish",
+        emotional_tone="Self-aware",
+        text="POV: Jab tum plan bana rahe ho but budget abhi tak nahi aaya.",
+    )
+    result = MusicRecommendationEngine().recommend(context, tracks=(track,))
+    assert result.provider_status.startswith("offline verified metadata catalog")
+    assert result.options[0].track_title == "Playful Song"
+    assert result.options[0].artist_name == "Verified Artist"
 
 
 def test_situation_mismatch_penalty_prefers_light_music_for_everyday_humor() -> None:

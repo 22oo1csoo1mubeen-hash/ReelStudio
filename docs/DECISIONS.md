@@ -1,5 +1,24 @@
 # Architectural Decisions
 
+## ADR-050: Normal UI runs must generate fresh candidates
+
+- Status: Accepted; Phase 23 development completed for conditional owner approval and checkpoint
+  on 2026-12-27. Remaining production gates are documented separately.
+- Context: Normal Generate previously selected saved-candidate evaluation through a false UI
+  default, API default and worker `saved_only` argument. This created new session IDs while
+  re-presenting historical text as new work.
+- Decision: Default new UI/API runs to fresh provider generation. Saved-candidate reuse requires
+  the explicitly labelled offline-evaluation control. Persist and show the generation mode for
+  sessions and packages. Resume uses the existing session's mode and completed-stage state;
+  provider failure must not trigger saved-candidate substitution.
+- Evidence: API/UI regressions cover fresh default and explicit offline mode. Two independent
+  browser-started sessions generated nine candidates each across English, Hindi and Hinglish. Each
+  rendered three and selected two. The first session encountered bounded HTTP 503 and sandbox
+  denial before successful native resumption. Both output sets remain evaluation-only and need
+  owner review.
+- Limitations: Consistent creative quality, production rights, complete web workflow acceptance and
+  multi-day operation are not established.
+
 ## ADR-022: Phase 10 reuses the guarded AI and local knowledge layers
 
 - Status: Accepted; Phase 10 completed and owner-approved on 2026-12-22.
@@ -691,3 +710,14 @@
   which passed in isolation. Ruff lint/format and diff checks passed. No provider calls, dependencies
   or expenditure were added. Phase 22 is owner-approved; the AC-connected one-time scheduler test
   remains outstanding. Phase 23 is authorized after this checkpoint.
+
+
+### ADR-045 Phase 23 current package evidence and review boundary (2026-12-27)
+
+- Status: Accepted for conditional Phase 23 development completion and checkpoint. Final native
+  validation on 2026-12-27 passed 490 tests in bounded groups. Python/frontend quality checks and latest selected
+  MP4 validation passed; see `PHASE23_VALIDATION.md`.
+- Decision: Preserve the owner-approved typography size and placement. Package/API presentation must expose genuine named-song metadata or an explicit unavailable reason, the linked local originality result, and source-to-render background lineage. Do not infer rights, global originality, current music popularity or owner acceptance.
+- Evidence: Four independent fresh UI/API sessions generated 36 candidates. The latest selected one Hindi and one Hinglish Reel with three named catalog options each; both local originality checks compared 12 records with zero similarity signals. Treatment and source/output hashes match the package manifest. The AC-only one-time scheduler test completed naturally in offline mode with zero provider requests and was removed; recurring automation remains disabled.
+- Validation: Native regression and frontend checks are listed in `PHASE23_VALIDATION.md`. The latest packages were playable through the MP4 range endpoint, evaluation export returned 206, and production export correctly returned 403.
+- Limits: The originality system is heuristic; automatic selection is not owner acceptance; transformations do not create rights; current song availability/rights remain unknown; production backgrounds remain unavailable; the six-case correction benchmark uses controlled fixtures and does not replace owner review; no multi-day pilot is claimed. Phase 24 is authorized after this checkpoint.

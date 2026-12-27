@@ -13,14 +13,18 @@ for development and owner-approved. Phase 18 is completed for development and ch
 `92b2fda`. Phase 19 integration is completed for development and checkpointed at `bff4652`; see
 `END_TO_END_PIPELINE.md`. Phase 20's local UI and API is owner-approved and checkpointed at
 `ea4cae4` on `origin/main`. Phase 21 scheduling is owner-approved, completed and checkpointed at
-`a296ecdf` on `origin/main`. Phase 22 reliability and resource optimization is implemented and
-validated and owner-approved for development completion; checkpoint authorized; see
+`a296ecdf` on `origin/main`. Phase 22 reliability and resource optimization is implemented, validated and owner-approved; it is
+checkpointed at `fac7c1d23295d9cf102b962e22d5cd035a0fb236` on `origin/main`; see
 `RELIABILITY_AND_PERFORMANCE.md`. It adds local health, storage, budget and recovery previews; a
 free-space safety floor; protected confirmed temp cleanup; redacted rotating logs; SQLite backup
 and isolated restore; within/cross-GOP static-photo checks; and repeatable offline workload/resource
-measurements. No speedup is claimed against the unmatched historical run. The AC-connected one-time
-schedule check remains unverified. Phase 23 is authorized after this checkpoint; Phase 24 has not
-started.
+measurements. No speedup is claimed against the unmatched historical run. The one-time AC-only offline schedule test completed naturally and the temporary task was removed; recurring scheduling remains disabled. Phase 23 is active and uncommitted. Normal UI generation now
+defaults to fresh provider calls; saved candidates are available only through explicit offline
+evaluation. Four independent normal website-started Gemini sessions produced 36 candidates across English, Hindi and Hinglish and eight selected evaluation packages. The latest session selected Hindi and Hinglish candidates; selected packages expose local originality evidence, named music identities and source-to-render treatment lineage. Originality fingerprints cover local lifecycle states and local content-store candidates are backfilled. The current
+pilot and unresolved gates are in `PHASE23_VALIDATION.md`. The final native regression passed
+490 tests, frontend and Python quality checks passed, and the latest selected MP4s passed FFprobe
+and full decode. Phase 23 is conditionally complete for development; Phase 24 is authorized after
+its checkpoint.
 `reelstudio.scheduling` reuses the Phase 19 pipeline, stores configuration and execution records in
 the existing ignored SQLite database, and invokes the same pipeline from Windows Task Scheduler,
 CLI and UI. A persistent cross-process lease protects manual UI and scheduled runs from overlap.

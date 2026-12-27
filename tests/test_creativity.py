@@ -91,7 +91,7 @@ def test_hinglish_requires_hindi_when_only_latin_script_is_used() -> None:
         reference_hashes=set(),
     )
     assert not english.accepted
-    assert "hinglish_requires_hindi_and_english_mixture" in english.rejection_reasons
+    assert "hinglish_english_only" in english.rejection_reasons
     roman_hindi_as_hinglish = check_candidate(
         "Tumse baat karke din ka shor kam ho jata hai.",
         "Hinglish",
@@ -100,6 +100,7 @@ def test_hinglish_requires_hindi_when_only_latin_script_is_used() -> None:
         reference_hashes=set(),
     )
     assert not roman_hindi_as_hinglish.accepted
+    assert "hinglish_roman_hindi_only" in roman_hindi_as_hinglish.rejection_reasons
     hinglish = check_candidate(
         "Kuch friendships mein daily baat karna zaroori nahi hota.",
         "Hinglish",
@@ -146,7 +147,47 @@ def test_historical_english_only_hinglish_candidate_is_reclassified(tmp_path: Pa
     assert result["reclassified_rejected"] == 1
     checked = store.candidates()[0]
     assert checked["record_status"] == "rejected"
-    assert "hinglish_english_only_or_no_hindi_marker" in checked["rejection_reasons"]
+    assert "hinglish_english_only" in checked["rejection_reasons"]
+
+
+def test_historical_mixed_hinglish_false_rejection_is_restored(tmp_path: Path) -> None:
+    store = ContentStore(tmp_path)
+    store.start("old-run", "2026-12-22T00:00:00Z", "phase10-eval:live:hinglish", {})
+    mixed = ContentCandidate(
+        candidate_id="mixed-candidate",
+        display_text=(
+            "Tumhari chai ki speed dekh kar lagta hai hum dono different time zones mein hain."
+        ),
+        language="Hinglish",
+        script="latin",
+        primary_category="humor",
+        secondary_categories=(),
+        emotional_tone="playful",
+        format="one-line",
+        creative_intent="A mixed-language humor observation.",
+        audience_hint="People who recognize the situation.",
+        reading_time_seconds=4,
+        knowledge_context=(),
+        provider="gemini",
+        model="gemini-3.5-flash-lite",
+        prompt_version="phase23-test",
+        generated_at="2026-12-22T00:00:00Z",
+        validation_status="rejected",
+        warnings=("hinglish_requires_hindi_and_english_mixture",),
+        run_id="old-run",
+    )
+    store.save_candidate(
+        mixed,
+        status="rejected",
+        rejections=("hinglish_requires_hindi_and_english_mixture",),
+    )
+    result = store.revalidate_hinglish_language()
+    assert result["checked"] == 1
+    assert result["restored_usable"] == 1
+    assert result["reclassified_rejected"] == 0
+    restored = store.candidates()[0]
+    assert restored["record_status"] == "usable"
+    assert restored["validation_history"][-1]["check"] == "hinglish_language"
 
 
 def test_stored_candidate_matching_approved_example_is_rejected(tmp_path: Path) -> None:
@@ -202,6 +243,147 @@ def test_production_script_rejects_urdu_and_classifies_language_separately() -> 
         maximum_words=None,
         reference_hashes=set(),
     ).accepted
+
+
+def test_phase23_language_classifier_on_manually_labeled_examples() -> None:
+    from reelstudio.creativity.integrity import classify_latin_language
+
+    examples = [
+        ("Aarav and Maya planned the train trip.", "English"),
+        ("Some people make an ordinary afternoon feel lighter.", "English"),
+        ("The city looked different after rain.", "English"),
+        ("I still laugh at that voice note from midnight.", "English"),
+        ("A friend sent a message before the movie started.", "English"),
+        ("The second bus arrived just before the office closed.", "English"),
+        ("We made a plan to leave early, but stayed anyway.", "English"),
+        ("Your favorite song can change the whole evening.", "English"),
+        ("Every Sunday, the kitchen feels quieter.", "English"),
+        ("Aarav found a better route home.", "English"),
+        ("Kabhi kabhi ghar ki yaad aati hai.", "Hindi"),
+        ("Mujhe tumhari awaaz bahut yaad aati hai.", "Hindi"),
+        ("Apne log door ho kar bhi apne hi lagte hain.", "Hindi"),
+        ("Kal raat bahut der tak baat hui.", "Hindi"),
+        ("Jab baarish hoti hai, purani gali yaad aati hai.", "Hindi"),
+        ("Bas thoda sa waqt apne liye rakhna hai.", "Hindi"),
+        ("Usne kaha sab theek hai, par aankhon ne nahi maana.", "Hindi"),
+        ("Muje tumse baat karni hai.", "Hindi"),
+        ("Hum dono ghar jaldi laut aaye.", "Hindi"),
+        ("Mera dil ab halka sa lag raha hai.", "Hindi"),
+        (
+            "Tumhari chai banane ki speed dekh kar lagta hai ki hum dono ke alag alag time "
+            "zone mein relationship chal rahe hain.",
+            "Hinglish",
+        ),
+        (
+            "Online sale par free delivery dekh kar aise khareedari karte hain jaise shipping "
+            "charge bachane par Nobel prize milne wala ho.",
+            "Hinglish",
+        ),
+        (
+            "Jab bhi khud ko productive samajhne ki galatfahmi hoti hai, mai apne screen time "
+            "ka weekly report khol kar turant humility sikh leta hoon.",
+            "Hinglish",
+        ),
+        ("The cab late hai, but at least hum saath hain.", "Hinglish"),
+        ("Yeh playlist meri commute ko thoda less boring bana deti hai.", "Hinglish"),
+        ("Kal ka exam scary lag raha hai, but we have a plan.", "Hinglish"),
+        ("Mujhe coffee pasand hai, but tumhari wali chai still wins.", "Hinglish"),
+        ("Meeting khatam hui toh we went straight for momos.", "Hinglish"),
+        ("Yeh old photo dekh kar mood instantly better ho gaya.", "Hinglish"),
+        ("Friends ke saath woh short trip abhi tak best memory hai.", "Hinglish"),
+        ("Aaj ka scene simple hai, bas thoda slow ho jao.", "Hinglish"),
+        ("Tumhari story dekhi and ab reply ka wait kar rahi hoon.", "Hinglish"),
+        ("Theek hai.", None),
+        ("Yaar.", None),
+        ("Bas.", None),
+        ("Nice.", None),
+        ("तुम्हें बहुत याद किया।", None),
+        ("مجھے تمہاری یاد آتی ہے۔", None),
+        ("Tumhe याद aati hai.", None),
+        ("12345 !!!", None),
+    ]
+    assert len(examples) == 40
+    outcomes = [classify_latin_language(text) for text, _ in examples]
+    assert outcomes == [expected for _, expected in examples]
+    for text, expected in examples:
+        if expected is not None:
+            check = check_candidate(
+                text,
+                expected,
+                minimum_words=None,
+                maximum_words=None,
+                reference_hashes=set(),
+            )
+            assert check.accepted, (text, expected, check)
+        else:
+            assert not check_candidate(
+                text,
+                "Hinglish",
+                minimum_words=None,
+                maximum_words=None,
+                reference_hashes=set(),
+            ).accepted
+
+
+def test_hinglish_language_uncertainty_is_distinct_from_monolingual_failures() -> None:
+    uncertain = check_candidate(
+        "Theek hai.",
+        "Hinglish",
+        minimum_words=None,
+        maximum_words=None,
+        reference_hashes=set(),
+    )
+    assert not uncertain.accepted
+    assert uncertain.rejection_reasons == ("hinglish_language_uncertain",)
+    assert uncertain.warnings
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        (
+            "Sabse mushkil phase heartbreak ka woh nahi jab rona aaye, "
+            "woh hai jab tumhein farq padna band ho."
+        ),
+        "POV: Jab tum khud ko convince kar rahe ho, par phone silent mode par nahi hai.",
+    ],
+)
+def test_natural_english_loan_words_are_recognized_in_hinglish(text: str) -> None:
+    check = check_candidate(
+        text,
+        "Hinglish",
+        minimum_words=None,
+        maximum_words=None,
+        reference_hashes=set(),
+    )
+    assert check.accepted, check.rejection_reasons
+
+
+def test_known_social_media_cliches_are_flagged_without_broadly_rejecting_original_lines() -> None:
+    room = check_candidate(
+        "I used to think peace was an empty room, but then you walked into mine.",
+        "English",
+        minimum_words=None,
+        maximum_words=None,
+        reference_hashes=set(),
+    )
+    road = check_candidate(
+        "Kuch log raste me milte hain, manzil banne ke liye nahi.",
+        "Hindi",
+        minimum_words=None,
+        maximum_words=None,
+        reference_hashes=set(),
+    )
+    fresh = check_candidate(
+        "Growth can be letting one disagreement end before the last word.",
+        "English",
+        minimum_words=None,
+        maximum_words=None,
+        reference_hashes=set(),
+    )
+    assert "familiar_social_media_cliche" in room.rejection_reasons
+    assert "familiar_social_media_cliche" in road.rejection_reasons
+    assert "familiar_social_media_cliche" not in fresh.rejection_reasons
 
 
 def test_exact_reference_text_is_checked_as_hash_only() -> None:

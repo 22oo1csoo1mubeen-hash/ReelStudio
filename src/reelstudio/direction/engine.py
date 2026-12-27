@@ -106,6 +106,7 @@ class CreativeDirectionEngine:
         evaluation_mode: bool = False,
         overrides: dict[str, object] | None = None,
         exclude_asset_ids: set[str] | None = None,
+        exclude_asset_hashes: set[str] | None = None,
     ) -> CreativeBrief:
         """Resolve one previously accepted Phase 10 candidate into a safe local brief."""
         candidate = self.content.get_candidate(candidate_id)
@@ -127,7 +128,11 @@ class CreativeDirectionEngine:
             ),
         )
         selected_mode, selected_asset, match_score, reason = self._select_background(
-            candidate, mode, asset_id, exclude_asset_ids=exclude_asset_ids
+            candidate,
+            mode,
+            asset_id,
+            exclude_asset_ids=exclude_asset_ids,
+            exclude_asset_hashes=exclude_asset_hashes,
         )
         if selected_asset is None:
             raise DirectionError(
@@ -235,6 +240,7 @@ class CreativeDirectionEngine:
         decision_method = "local deterministic creative-direction rules"
         if mode is not None or asset_id is not None:
             decision_method += " with explicit gallery mode/asset input"
+        visual_grade, visual_effects = _visual_treatment(category, tone)
         return CreativeBrief(
             brief_id=str(uuid.uuid4()),
             schema_version=1,
@@ -247,9 +253,10 @@ class CreativeDirectionEngine:
             typography=typography,
             playback=playback,
             visual_treatment={
-                "color_grade": "neutral",
-                "effects": [],
-                "selection_basis": "local rules and metadata",
+                "color_grade": "restrained context grade" if visual_grade else "neutral",
+                "grade": visual_grade,
+                "effects": visual_effects,
+                "selection_basis": "theme and tone rules; no pixel-level scene understanding",
             },
             validation={
                 "candidate_accepted": True,
@@ -300,8 +307,20 @@ class CreativeDirectionEngine:
         asset_id: str | None,
         *,
         exclude_asset_ids: set[str] | None = None,
+        exclude_asset_hashes: set[str] | None = None,
     ) -> tuple[str, BackgroundDirection | None, float, str]:
-        assets = [x for x in self._local_assets() if x.asset_id not in (exclude_asset_ids or set())]
+        blocked_ids = exclude_asset_ids or set()
+        blocked_hashes = {value.casefold() for value in exclude_asset_hashes or set()}
+        assets = []
+        for asset in self._local_assets():
+            if asset.asset_id in blocked_ids:
+                continue
+            asset_hash = str(getattr(asset, "sha256", "") or "").casefold()
+            if not asset_hash and getattr(asset, "file_path", None):
+                asset_hash = str(_file_sha256(Path(asset.file_path)) or "").casefold()
+            if asset_hash and asset_hash in blocked_hashes:
+                continue
+            assets.append(asset)
         if asset_id:
             assets = [x for x in assets if x.asset_id == asset_id]
         requested_mode = mode
@@ -879,6 +898,28 @@ def _write_html(output: Path, records: list[dict[str, Any]]) -> None:
         "<section class='grid'>" + "".join(cards) + "</section></main></body></html>",
         encoding="utf-8",
     )
+
+
+def _visual_treatment(category: str, tone: str) -> tuple[dict[str, float], dict[str, float]]:
+    """Choose a restrained context grade without claiming visual scene understanding."""
+    key = f"{category} {tone}".casefold()
+    if any(word in key for word in ("nostalgia", "nostalgic", "memory")):
+        return (
+            {"warmth": 0.12, "saturation": 0.91, "contrast": 1.03, "highlights": -0.06},
+            {"vignette": 0.055},
+        )
+    if any(word in key for word in ("heartbreak", "melancholic", "sadness")):
+        return (
+            {"warmth": -0.05, "saturation": 0.90, "contrast": 1.04, "highlights": -0.04},
+            {"vignette": 0.035},
+        )
+    if any(word in key for word in ("romance", "romantic", "intimacy")):
+        return ({"warmth": 0.09, "saturation": 0.96, "contrast": 1.03}, {})
+    if any(word in key for word in ("humor", "playful", "pov")):
+        return ({"saturation": 1.05, "contrast": 1.03}, {})
+    if any(word in key for word in ("reflective", "life", "friendship")):
+        return ({"saturation": 0.94, "contrast": 1.02}, {})
+    return {}, {}
 
 
 def _target_typography_size(language: str, category: str, char_count: int) -> int:

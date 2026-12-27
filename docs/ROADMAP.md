@@ -273,7 +273,7 @@ alter the seven-stage, 25-phase roadmap.
 - Acceptance: A native Task Scheduler status-only timer fired successfully, and a one-time offline pipeline execution completed. The daily-generation timer remains untested while connected to AC; the task deliberately waits for AC power and owner activation before registration.
 
 ### Phase 22: Reliability and resource optimization
-- Status (2026-12-27): Completed, validated and owner-approved; the requested checkpoint is being prepared. Phase 21 is checkpointed at `a296ecdf`.
+- Status (2026-12-27): Completed, validated and owner-approved; checkpointed at `fac7c1d23295d9cf102b962e22d5cd035a0fb236` on `origin/main`. Phase 21 is checkpointed at `a296ecdf`.
 - Objective: Improve recovery and resource use without weakening quality, cost, rights or production gates.
 - Deliverables: Read-only health, storage, budget and recovery diagnostics; a 256 MiB safety floor; protected confirmed cleanup of aged recognized temp files under fixed roots; rotated redacted stage logs; SQLite backup and isolated restore; within-GOP and cross-GOP static-photo checks; repeated offline benchmarks and a private reliability report.
 - Dependencies: Full pipeline.
@@ -283,10 +283,11 @@ alter the seven-stage, 25-phase roadmap.
 ## Stage 7 — Final Validation and Improvement
 
 ### Phase 23: Comprehensive system testing
-- Objective: Validate complete behavior.
-- Deliverables: End-to-end tests and results.
-- Dependencies: Phases 19–22.
-- Acceptance: Full suite passes or issues are documented.
+- Status (2026-12-27): Conditionally approved for development completion and authorized for checkpoint. Four independent normal website-started fresh sessions generated 36 English, Hindi and Hinglish candidates; eight packages were selected. The latest session selected one Hindi and one Hinglish Reel. Local song identities, originality history and transformation lineage are exposed in the package API. Six controlled correction cases are recorded; production background replacement remains blocked. The AC-only one-time offline schedule test completed naturally with zero provider calls and the temporary task was removed; recurring automation remains disabled. Final bounded native regression passed 490 tests; Ruff, Biome, TypeScript, Vite and diff checks passed. The latest selected MP4s passed FFprobe and full decode at 1080×1920.
+- Deliverables: Prioritized issue register; fresh-generation pilots; actual encoded Reel gallery; correction case evidence; actionable per-asset background review; operational validation plan and explicit unresolved gates.
+- Dependencies: Phases 19?22.
+- Acceptance: Native and frontend validation passes; owner reviews actual creative outputs; rights, production eligibility and long-run limits remain explicit. Passing development checks do not establish production readiness.
+- Remaining limits: Production background rights/owner authorization, music availability/rights, owner feedback on generated content, broader research/quality calibration and real 14-day operation remain open. Development completion does not establish production readiness. Phase 24 is separately authorized after the Phase 23 checkpoint.
 
 ### Phase 24: Performance feedback and continuous improvement
 - Objective: Improve from real local usage.

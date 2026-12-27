@@ -45,6 +45,58 @@ _CONCEPT_RULES: tuple[tuple[str, frozenset[str]], ...] = (
         "childhood_vacation_nostalgia",
         frozenset({"summer vacation", "school holidays", "chhutti ka intezar", "purane din"}),
     ),
+    (
+        "adult_responsibility_overload",
+        frozenset(
+            {
+                "adulting responsibilities",
+                "responsibilities in my name",
+                "adult life responsibilities",
+                "grown up responsibilities",
+                "adult independence",
+                "mild inconveniences",
+                "adulting is mostly",
+                "badi hone ki zimmedari",
+                "zimmedari ka bojh",
+            }
+        ),
+    ),
+    (
+        "small_detail_remembered",
+        frozenset(
+            {
+                "remembers a tiny detail",
+                "remembered a tiny detail",
+                "small detail you mentioned",
+                "choti si baat yaad",
+                "chhoti si baat yaad",
+            }
+        ),
+    ),
+    (
+        "peace_through_acceptance",
+        frozenset(
+            {
+                "peace through acceptance",
+                "found peace after accepting",
+                "sukoon mil gaya",
+                "maan lena seekha",
+            }
+        ),
+    ),
+    (
+        "letting_go_after_heartbreak",
+        frozenset(
+            {
+                "letting go after heartbreak",
+                "learning to let go",
+                "aage badhna mushkil",
+                "aage badh jana",
+                "some people meet in the road",
+                "not meant to be a destination",
+            }
+        ),
+    ),
 )
 
 
@@ -73,11 +125,43 @@ def _concept_key(fingerprint: CreativeFingerprint) -> tuple[str | None, str]:
     content = fingerprint.content
     if content.concept_id:
         return content.concept_id.casefold(), "explicit concept ID"
-    candidate = normalize_text(content.concept or content.text)
+    candidate = normalize_text(
+        " ".join(value for value in (content.concept, content.text) if value)
+    )
     for key, phrases in _CONCEPT_RULES:
         if any(normalize_text(phrase) in candidate for phrase in phrases):
             return key, "small local multilingual phrase map"
     return None, "no recognized concept evidence"
+
+
+_CONCEPT_STOP_WORDS = frozenset(
+    "a an and are as at be been being but by for from has have how in into is it its of on or"
+    " our that the their them they this to was were when where who with you your we".split()
+)
+
+
+def _concept_similarity(left: str, right: str) -> tuple[float, int]:
+    """Compare supplied concept descriptions, ignoring connective words and broad labels."""
+    left_tokens = {
+        token
+        for token in _tokens(left, roman_normalize=True)
+        if len(token) > 2 and token not in _CONCEPT_STOP_WORDS
+    }
+    right_tokens = {
+        token
+        for token in _tokens(right, roman_normalize=True)
+        if len(token) > 2 and token not in _CONCEPT_STOP_WORDS
+    }
+    shared = len(left_tokens & right_tokens)
+    union = len(left_tokens | right_tokens)
+    overlap = shared / union if union else 0.0
+    sequence = SequenceMatcher(
+        None,
+        normalize_text(left),
+        normalize_text(right),
+        autojunk=False,
+    ).ratio()
+    return max(overlap, sequence), shared
 
 
 def _asset_signals(
@@ -245,20 +329,15 @@ def compare_fingerprints(
             "or point of view."
         )
     elif candidate.content.concept and prior.content.concept:
-        score = SequenceMatcher(
-            None,
-            normalize_text(candidate.content.concept),
-            normalize_text(prior.content.concept),
-            autojunk=False,
-        ).ratio()
-        if score >= 0.90:
+        score, shared_terms = _concept_similarity(candidate.content.concept, prior.content.concept)
+        if score >= 0.76 and shared_terms >= 3:
             signals.append(
                 SimilaritySignal(
                     "concept",
                     score,
                     "medium",
-                    "Supplied concept labels are lexically close.",
-                    "concept-label sequence ratio",
+                    "Supplied concept descriptions share a specific lexical core.",
+                    "normalized concept token overlap and sequence ratio",
                 )
             )
             reasons.append("Supplied concept labels are close; inspect before reusing the idea.")

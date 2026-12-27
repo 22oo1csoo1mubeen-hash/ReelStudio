@@ -149,6 +149,14 @@ class MusicStore:
                 styles.append(str(options[0].get("title", "")))
         return tuple(style for style in styles if style)
 
+    def recent_primary_artists(self, limit: int = 12) -> tuple[str, ...]:
+        artists: list[str] = []
+        for item in self.recent(max(1, min(limit, 100))):
+            options = item.get("options", [])
+            if options and options[0].get("artist_name"):
+                artists.append(str(options[0]["artist_name"]).casefold())
+        return tuple(artists)
+
     def feedback_counts(self) -> dict[str, int]:
         with self.connect() as db:
             rows = db.execute("SELECT decision,COUNT(*) FROM music_feedback GROUP BY decision")

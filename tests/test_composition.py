@@ -347,6 +347,38 @@ def test_adaptive_scrim_uses_minimum_opacity_to_meet_mobile_contrast(tmp_path: P
     )
 
 
+def test_controlled_low_contrast_fixture_renders_with_local_readability_treatment(
+    tmp_path: Path, project_root: Path
+) -> None:
+    source = tmp_path / "low-contrast-fixture.jpg"
+    Image.new("RGB", (270, 480), (180, 180, 180)).save(source)
+    spec = CompositionSpec(
+        source=source,
+        output=tmp_path / "contrast-correction-fixture.mp4",
+        background_type="photo",
+        text="One small thought, held clearly.",
+        width=540,
+        height=960,
+        duration_seconds=1,
+        frame_rate=24,
+        color="#FFFFFF",
+        aesthetic="minimal",
+        temporal_samples=1,
+        max_candidates=6,
+        allow_scrim=True,
+        scrim_opacity=0.6,
+        contrast_margin=0.05,
+    )
+    with CompositionEngine(project_root, _tools()) as engine:
+        result = engine.render(spec)
+
+    selected = result["composition"]["selected"]
+    assert result["validation"]["valid"]
+    assert result["validation"]["full_decode"] in {True, "passed"}
+    assert result["composition"]["readability_treatment"]["scrim"] is True
+    assert selected["readability"]["contrast_ratio_10th_percentile"] >= 4.5
+
+
 def test_automatic_font_pairing_is_soft_and_respects_explicit_font(tmp_path: Path) -> None:
     spec = CompositionSpec(
         source=tmp_path / "unused.jpg",

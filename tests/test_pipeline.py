@@ -9,6 +9,7 @@ from reelstudio.creativity.store import ContentStore
 from reelstudio.direction.models import TypographyDirection
 from reelstudio.pipeline.engine import (
     PipelineEngine,
+    _diverse_generation_slots,
     _is_layout_planning_failure,
     _matches_preferences,
     _new_critical_failures,
@@ -16,7 +17,7 @@ from reelstudio.pipeline.engine import (
 )
 from reelstudio.pipeline.models import PipelineConfig
 from reelstudio.pipeline.store import PipelineStore
-from reelstudio.ranking.corrections import adjust_brief_typography, plan_corrections
+from reelstudio.ranking.corrections import adjust_brief_typography, apply_revision, plan_corrections
 from reelstudio.ranking.models import CandidateRecord
 
 
@@ -39,6 +40,19 @@ def test_pipeline_config_enforces_small_bounded_run() -> None:
     assert config.languages == ("English", "Hindi", "Hinglish")
     with pytest.raises(ValueError, match="1..6"):
         PipelineConfig(candidates_per_language=7)
+
+
+def test_generation_slots_rotate_away_from_recently_repeated_categories() -> None:
+    history = [
+        {"primary_category": category}
+        for category in ("humor", "humor", "friendship", "life", "humor")
+    ]
+    first = _diverse_generation_slots("English", history, "session-one")
+    second = _diverse_generation_slots("English", history, "session-one")
+    categories = [slot["category"] for slot in first]
+    assert first == second
+    assert len(set(categories)) == 3
+    assert "humor" not in categories
 
 
 def test_custom_run_preferences_validate_and_filter_saved_candidates() -> None:
@@ -151,6 +165,7 @@ def test_typography_correction_lowers_renderer_minimum_as_well_as_target() -> No
     class Brief:
         brief_id: str
         typography: TypographyDirection
+        visual_treatment: dict[str, object]
 
     brief = Brief(
         "brief-0",
@@ -170,11 +185,191 @@ def test_typography_correction_lowers_renderer_minimum_as_well_as_target() -> No
             contrast_treatment="subtle_shadow",
             composition_aesthetic="serif",
         ),
+        {},
     )
     corrected = adjust_brief_typography(brief, action)
     assert corrected.typography.target_size_px == 85
     assert corrected.typography.maximum_size_px == 85
     assert corrected.typography.minimum_size_px == 62
+
+
+def test_case1_local_length_correction_changes_only_content_and_links_revision() -> None:
+    from reelstudio.quality.engine import QualityEngine
+    from reelstudio.quality.models import AssessmentInput
+
+    text = "A deliberately long controlled fixture " * 8
+    assessment = QualityEngine().assess_pre_render(
+        AssessmentInput(candidate_id="length-case", text=text, language="English")
+    )
+    assert (
+        next(check for check in assessment.checks if check.check_id == "content.length").status
+        == "warning"
+    )
+    candidate = CandidateRecord(
+        candidate_id="length-case",
+        revision_id="length-case:r0",
+        text=text,
+        language="English",
+        background={"asset_id": "fixture-background"},
+        typography={"font": "serif", "size": 58},
+        music_recommendation={"track_title": "Fixture track"},
+        quality_assessment=assessment.to_dict(),
+    )
+    action = plan_corrections(candidate, session_id="case1")[0]
+    revised = apply_revision(
+        candidate,
+        action,
+        revised_text="Some days, starting again is the whole win.",
+    )
+    reassessment = QualityEngine().assess_pre_render(
+        AssessmentInput(
+            candidate_id=revised.candidate_id,
+            text=revised.text,
+            language=revised.language,
+        )
+    )
+    assert revised.parent_revision_id == candidate.revision_id
+    assert (
+        next(check for check in reassessment.checks if check.check_id == "content.length").status
+        == "pass"
+    )
+    assert len(revised.text) < len(candidate.text)
+    assert revised.background == candidate.background
+    assert revised.typography == candidate.typography
+    assert revised.music_recommendation == candidate.music_recommendation
+
+
+def test_case2_distinct_concept_revision_replaces_the_old_concept_identity() -> None:
+    from reelstudio.originality.engine import compare_fingerprints
+    from reelstudio.originality.models import ContentFingerprint, CreativeFingerprint
+
+    candidate = CandidateRecord(
+        candidate_id="concept-case",
+        revision_id="concept-case:r0",
+        text="We used to share every little part of the day.",
+        language="English",
+        concept_id="daily_separation",
+        quality_assessment={
+            "checks": [
+                {
+                    "check_id": "originality.history",
+                    "dimension": "originality",
+                    "status": "warning",
+                }
+            ]
+        },
+    )
+    prior = CreativeFingerprint(
+        "prior",
+        ContentFingerprint(
+            "We used to share everything each day.",
+            language="English",
+            concept_id="daily_separation",
+        ),
+    )
+    action = plan_corrections(candidate, session_id="case2")[0]
+    revised = apply_revision(
+        candidate,
+        action,
+        revised_text="A stranger held the elevator while I carried too many groceries.",
+        concept_id="small_kindness",
+    )
+    after = CreativeFingerprint(
+        revised.candidate_id,
+        ContentFingerprint(
+            revised.text,
+            language=revised.language,
+            concept_id=revised.concept_id,
+        ),
+    )
+    assert revised.parent_revision_id == candidate.revision_id
+    assert revised.concept_id == "small_kindness"
+    assert compare_fingerprints(after, prior).decision == "pass"
+
+
+def test_case3_background_reselection_preserves_evaluation_rights_gate() -> None:
+    candidate = CandidateRecord(
+        candidate_id="background-case",
+        revision_id="background-case:r0",
+        text="A candid line.",
+        language="English",
+        background={
+            "asset_id": "unrelated-fixture",
+            "production_eligible": False,
+            "authorization_status": "unknown",
+        },
+        quality_assessment={
+            "checks": [
+                {
+                    "check_id": "background.relevance",
+                    "dimension": "visual",
+                    "status": "fail",
+                }
+            ]
+        },
+    )
+    action = plan_corrections(candidate, session_id="case3")[0]
+    replacement = {
+        "asset_id": "matching-evaluation-fixture",
+        "production_eligible": False,
+        "authorization_status": "unknown",
+        "evaluation_only": True,
+    }
+    revised = apply_revision(candidate, action, background=replacement)
+    assert revised.parent_revision_id == candidate.revision_id
+    assert revised.background == replacement
+    assert revised.background["production_eligible"] is False
+    assert revised.background["authorization_status"] == "unknown"
+
+
+def test_case5_contrast_correction_raises_only_bounded_layout_margin() -> None:
+    candidate = CandidateRecord(
+        candidate_id="contrast-case",
+        revision_id="contrast-case:r0",
+        text="Keep the original line.",
+        language="English",
+        quality_assessment={
+            "checks": [
+                {
+                    "check_id": "visual.contrast",
+                    "dimension": "visual",
+                    "status": "fail",
+                }
+            ]
+        },
+    )
+    action = plan_corrections(candidate, session_id="case5")[0]
+
+    @dataclass(frozen=True)
+    class Brief:
+        brief_id: str
+        typography: TypographyDirection
+        visual_treatment: dict[str, object]
+
+    brief = Brief(
+        "contrast-brief",
+        TypographyDirection(
+            style="serif",
+            font_family="Cormorant Garamond",
+            target_size_px=72,
+            minimum_size_px=48,
+            maximum_size_px=96,
+            alignment="center",
+            font_weight=500,
+            italic=False,
+            line_height=1.2,
+            preferred_anchor="auto",
+            line_breaking="natural",
+            text_color_preference="warm white",
+            contrast_treatment="subtle as needed",
+            composition_aesthetic="serif",
+        ),
+        {"contrast_margin": 0.05},
+    )
+    revised = adjust_brief_typography(brief, action)
+    assert revised.typography == brief.typography
+    assert revised.visual_treatment["contrast_margin"] == 0.15
+    assert revised.visual_treatment["contrast_correction"].startswith("reassess")
 
 
 def test_lifecycle_history_preserves_failed_then_completed_operation(tmp_path: Path) -> None:
@@ -187,6 +382,62 @@ def test_lifecycle_history_preserves_failed_then_completed_operation(tmp_path: P
     assert len(current) == 1
     assert current[0]["status"] == "complete"
     assert [event["status"] for event in history] == ["failed", "complete"]
+
+
+def test_post_render_quality_keeps_pre_render_originality_status() -> None:
+    candidate = CandidateRecord(
+        candidate_id="candidate-1",
+        revision_id="candidate-1:r1",
+        text="A distinct local test sentence.",
+        language="English",
+        quality_assessment={
+            "decision": "pass",
+            "originality_status": "pass",
+            "checks": [
+                {
+                    "check_id": "originality.history",
+                    "dimension": "originality",
+                    "status": "pass",
+                    "applicability": "required",
+                    "critical": False,
+                    "evidence": {"comparison_count": 12, "signal_count": 0},
+                }
+            ],
+        },
+    )
+    revised = PipelineEngine._candidate_from_render(
+        candidate,
+        {
+            "revision_id": "candidate-1:r1",
+            "quality_assessment": {
+                "decision": "pass",
+                "originality_status": "not_assessed",
+                "checks": [],
+            },
+            "composition": {},
+        },
+    )
+    assert revised.quality_assessment["originality_status"] == "pass"
+    check = next(
+        item
+        for item in revised.quality_assessment["checks"]
+        if item["check_id"] == "originality.history"
+    )
+    assert check["evidence"] == {"comparison_count": 12, "signal_count": 0}
+
+
+def test_originality_aggregate_fails_when_a_critical_duplicate_is_found() -> None:
+    from reelstudio.pipeline.engine import _aggregate_check_status
+
+    checks = [
+        {
+            "dimension": "originality",
+            "status": "fail",
+            "applicability": "required",
+            "critical": True,
+        }
+    ]
+    assert _aggregate_check_status(checks, "originality") == "fail"
 
 
 def test_completed_content_run_metadata_is_recoverable(tmp_path: Path) -> None:

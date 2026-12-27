@@ -432,6 +432,7 @@ class MusicRecommendationEngine:
         recent_styles: tuple[str, ...] = (),
         tracks: tuple[MusicTrack, ...] = (),
         recent_track_ids: tuple[str, ...] = (),
+        recent_artist_names: tuple[str, ...] = (),
         historical_music_traits: dict[str, object] | None = None,
     ) -> MusicRecommendation:
         prefs = preferences or OwnerMusicPreferences()
@@ -472,7 +473,9 @@ class MusicRecommendationEngine:
                 score -= 0.08
             scored.append((score, index, direction, factors))
         scored.sort(key=lambda item: (-item[0], item[1]))
-        matching_tracks = _rank_tracks(context, tracks, prefs, recent_track_ids)
+        matching_tracks = _rank_tracks(
+            context, tracks, prefs, recent_track_ids, recent_artist_names
+        )
         if matching_tracks:
             selected = _diverse_tracks(matching_tracks, limit=3)
             options = tuple(
@@ -516,6 +519,7 @@ def _rank_tracks(
     tracks: tuple[MusicTrack, ...],
     preferences: OwnerMusicPreferences,
     recent_track_ids: tuple[str, ...],
+    recent_artist_names: tuple[str, ...] = (),
 ) -> list[tuple[float, MusicTrack]]:
     tone = context.emotional_tone.casefold()
     atmosphere = context.visual_atmosphere.casefold()
@@ -585,6 +589,8 @@ def _rank_tracks(
         )
         if track.track_id in recent_track_ids:
             score -= 0.16
+        if track.artist.casefold() in recent_artist_names:
+            score -= 0.08
         ranked.append((score, track))
     ranked.sort(key=lambda row: (-row[0], row[1].artist.casefold(), row[1].title.casefold()))
     return ranked
@@ -660,7 +666,9 @@ def _context_categories(context: MusicContext) -> set[str]:
     if category == "pov":
         text = context.text.casefold()
         tone = context.emotional_tone.casefold()
-        if any(cue in text for cue in ("tutorial", "yaad hi nahi", "kya scene", "3 baj")):
+        if any(cue in tone for cue in ("witty", "self-aware", "playful", "cheeky")) or any(
+            cue in text for cue in ("tutorial", "yaad hi nahi", "kya scene", "3 baj")
+        ):
             categories.add("humor")
         if any(cue in tone for cue in ("nostalg", "wistful")):
             categories.add("nostalgia")

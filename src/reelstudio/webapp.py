@@ -157,7 +157,10 @@ class WebApplication:
         return {
             "ready": self.db_path.parent.is_dir(),
             "status": "Local pipeline connected",
-            "live_provider": "Used only when a run explicitly enables live generation",
+            "live_provider": (
+                "Fresh provider generation is the default for new runs; "
+                "offline saved-candidate evaluation is explicit"
+            ),
             "active_session_id": active_session,
             "sessions": [view for view in session_views if view],
             "packages": packages,
@@ -204,6 +207,36 @@ class WebApplication:
             ),
             {},
         )
+        preflight = next(
+            (event["payload"] for event in stage_events if event["stage"] == "preflight"),
+            {},
+        )
+        plan = preflight.get("plan", {}) if isinstance(preflight, dict) else {}
+        live_generation = plan.get("live_generation") if isinstance(plan, dict) else None
+        generation_mode = (
+            "fresh_generation"
+            if live_generation is True
+            else "saved_candidate_evaluation"
+            if live_generation is False
+            else "unknown"
+        )
+        if session["status"] in {"failed", "interrupted"}:
+            failed_events = [event for event in stage_events if event["status"] == "failed"]
+            failure_message = (
+                str(failed_events[-1]["payload"].get("message", "")) if failed_events else ""
+            )
+            provider_code = re.search(r"\bprovider_http_(\d{3})\b", failure_message)
+            state["failure_summary"] = (
+                f"The configured provider returned HTTP {provider_code.group(1)}. "
+                "The session remains resumable; no saved-candidate substitution was made."
+                if provider_code
+                else (
+                    f"The run stopped during {current.replace('_', ' ')}. "
+                    "Saved session state is retained."
+                )
+            )
+        for package in packages:
+            package["generation_mode"] = generation_mode
         if "generated" not in state and generation_summary:
             state["generated"] = int(generation_summary.get("generated", 0))
             state["rejected"] = int(generation_summary.get("rejected", 0))
@@ -245,6 +278,7 @@ class WebApplication:
             "session_id": session_id,
             "status": session["status"],
             "mode": session["mode"],
+            "generation_mode": generation_mode,
             "created_at": session["created_at"],
             "updated_at": session["updated_at"],
             "stage": current,
@@ -274,7 +308,10 @@ class WebApplication:
             ],
             "packages": [
                 {key: value for key, value in self._package(item).items() if key != "_folder"}
-                | {"created_at": session["created_at"]}
+                | {
+                    "created_at": session["created_at"],
+                    "generation_mode": generation_mode,
+                }
                 for item in packages
             ],
             "history": [
@@ -290,6 +327,12 @@ class WebApplication:
         background = manifest.get("background", {})
         music = manifest.get("music_recommendation", {})
         options = music.get("options", []) if isinstance(music, dict) else []
+        quality = dict(manifest.get("quality_assessment", {}))
+        quality_checks = quality.get("checks", [])
+        if isinstance(quality_checks, list):
+            from reelstudio.pipeline.engine import _aggregate_check_status
+
+            quality["originality_status"] = _aggregate_check_status(quality_checks, "originality")
         source = str(background.get("source_page") or "")
         license_url = str(background.get("license_url") or "")
         return {
@@ -313,8 +356,16 @@ class WebApplication:
                 "evaluation_only": background.get("evaluation_only", True),
                 "production_eligible": background.get("production_eligible") is True,
             },
+            "visual_treatment": manifest.get("visual_treatment", {}),
+            "transformation_lineage": manifest.get("transformation_lineage", {}),
             "music": options[:4],
-            "quality": manifest.get("quality_assessment", {}),
+            "music_recommendation": {
+                "provider_status": music.get("provider_status", "unknown"),
+                "source_limitations": music.get("source_limitations", []),
+                "manual_verification_required": music.get("manual_verification_required", True),
+            },
+            "originality": manifest.get("originality", {}),
+            "quality": quality,
             "ranking": manifest.get("ranking", {}),
             "warnings": manifest.get("warnings", []),
             "video_url": f"/api/media/{manifest['candidate_id']}/{manifest['revision_id']}",
@@ -465,6 +516,15 @@ class WebApplication:
             decision,
             {"candidate_id": candidate_id, "revision_id": revision_id, "reason": reason.strip()},
         )
+        from reelstudio.originality import CreativeMemory
+
+        memory = CreativeMemory(self.root)
+        if memory.get(candidate_id) is not None:
+            memory.record_state(
+                candidate_id,
+                "selected" if decision == "approved" else "rejected",
+                f"Owner review: {decision}.",
+            )
         return {"candidate_id": candidate_id, "revision_id": revision_id, "decision": decision}
 
     def review_background(
@@ -556,6 +616,7 @@ class WebApplication:
             if found is None:
                 raise ValueError("Saved candidate revision was not found.")
             manifest, folder = found
+            stored_candidate = self.pipeline.content.get_candidate(candidate_id) or {}
             action = CorrectiveAction(
                 action_id=str(uuid.uuid4()),
                 session_id=str(manifest["session_id"]),
@@ -577,10 +638,19 @@ class WebApplication:
                 text=str(manifest["text"]),
                 language=str(manifest.get("language", "English")),
                 script=str(manifest.get("script", "Latin")),
-                category=str(manifest.get("category", "")),
-                tone=str(manifest.get("category", "reflective")),
+                category=str(
+                    manifest.get("category") or stored_candidate.get("primary_category") or ""
+                ),
+                tone=str(
+                    manifest.get("tone")
+                    or manifest.get("emotional_tone")
+                    or stored_candidate.get("emotional_tone")
+                    or manifest.get("category", "reflective")
+                ),
                 writing_format=str(
-                    manifest.get("typography", {}).get("writing_format", "one_liner")
+                    manifest.get("writing_format")
+                    or stored_candidate.get("format")
+                    or manifest.get("typography", {}).get("writing_format", "one_liner")
                 ),
                 quality_assessment=manifest.get("quality_assessment", {}),
                 originality=manifest.get("originality", {}),
@@ -696,7 +766,12 @@ class WebApplication:
             for key, choices in _PREFERENCE_VALUES.items():
                 if key in preferences and preferences[key] not in choices:
                     raise ValueError(f"Unsupported {key} run preference.")
-            live = value.get("live", False)
+            if "live" in value and "offline_evaluation" in value:
+                raise ValueError("Choose either live generation or offline evaluation, not both.")
+            offline_evaluation = value.get("offline_evaluation", False)
+            if not isinstance(offline_evaluation, bool):
+                raise ValueError("Offline evaluation must be a boolean.")
+            live = value.get("live", not offline_evaluation)
             if not isinstance(live, bool):
                 raise ValueError("Live generation must be a boolean.")
             if any(
@@ -732,7 +807,11 @@ class WebApplication:
                 name="reelstudio-pipeline",
                 daemon=True,
             ).start()
-            return {"session_id": session_id, "duplicate": False}
+            return {
+                "session_id": session_id,
+                "duplicate": False,
+                "generation_mode": "fresh_generation" if live else "saved_candidate_evaluation",
+            }
 
     def _run_worker(
         self, engine: PipelineEngine, session_id: str, preferences: dict[str, str], live: bool
@@ -809,6 +888,7 @@ def _safe_state(state: dict[str, Any]) -> dict[str, Any]:
         "active_stage_seconds",
         "warnings",
         "safe_error",
+        "failure_summary",
     }
     return {key: state[key] for key in allowed if key in state}
 
@@ -974,7 +1054,7 @@ class _Handler(BaseHTTPRequestHandler):
                 )
             elif path.startswith("/api/sessions/") and path.endswith("/resume"):
                 session_id = path.removeprefix("/api/sessions/").removesuffix("/resume").strip("/")
-                live = value.get("live", False)
+                live = value.get("live", True)
                 if not isinstance(live, bool):
                     raise ValueError("The live setting must be a boolean.")
                 result = self.app.resume(session_id, live)

@@ -1,18 +1,26 @@
 # ReelStudio Development Instructions
 
-## Current Phase 22 final-review handover (2026-12-27)
+## Current Phase 23 handover (2026-12-27)
 
-Phase 22 is owner-approved for development completion; its authorized GitHub checkpoint is in
-progress. Phase 21 remains
-checkpointed at `a296ecdf4119dba97ef16472d017690d4d9726f9` on `origin/main`. Final regression
-coverage was 465/465 collected native tests across bounded runs; the cross-GOP fixture passed when
-run alone after combined invocations intermittently ended in `KeyboardInterrupt`. Ruff lint and
-format checks passed for `src` and `tests`. No provider requests or added expenditure occurred.
-The AC-connected one-time scheduler check remains outstanding because the machine was on battery.
-Do not start Phase 23 or enable recurring generation. Review `docs/RELIABILITY_AND_PERFORMANCE.md`
-and its private report for final checkpoint evidence. Phase 23 is authorized after the checkpoint;
-do not begin Phase 24.
-
+Phase 22 is completed, approved and pushed to `origin/main` at
+`fac7c1d23295d9cf102b962e22d5cd035a0fb236`. The owner conditionally approved Phase 23 for
+development completion and authorized its checkpoint. Phase 24 is authorized after that checkpoint;
+keep its changes uncommitted/unpushed pending owner review. The owner approved the current text size
+and placement; preserve it. Four independent normal website-started fresh sessions generated 36
+candidates across English, Hindi and Hinglish; eight evaluation packages were selected. The latest
+session selected one Hindi and one Hinglish Reel. Both expose named local song options and a local
+originality pass over 12 comparisons with zero similarity signals; this is not proof of global
+uniqueness. Source and derived-render hashes and treatment lineage are available through the current
+API. The AC-only one-time offline test fired naturally and completed with nine saved evaluation
+candidates, three renders, two selections and zero provider calls. Its exact temporary task was
+removed; recurring scheduling remains disabled. The private downloaded-asset review has 22 assets.
+Latest actual videos and blank candidate/revision-keyed rating controls are in
+`references/reports/phase23-review/index.html`. All packages remain evaluation-only; per-asset
+rights/owner approval, some correction benchmark cases, and a real multi-day run remain open. See
+The final native regression passed 490 tests in bounded groups; Ruff lint/format, Biome lint,
+TypeScript, Vite production build and `git diff --check` passed. Latest selected MP4s passed
+FFprobe and full decode at 1080×1920. See `docs/PHASE23_VALIDATION.md`. Phase 24 may begin after
+the Phase 23 checkpoint; recurring generation remains disabled.
 ## Current Phase 20/21 handover (2026-12-26)
 
 Phase 20 is owner-approved and checkpointed at `ea4cae4ae31f34d14f7d154df87cbc21c0a55d70` on
@@ -21,8 +29,8 @@ checkpoint. Recurring scheduling is disabled and no execution
 time is configured. Normal scheduled runs use fresh content generation and the existing pipeline;
 only the explicit offline test flag permits saved-candidate reuse. The one-time Task Scheduler test
 uses evaluation artifacts and zero provider requests. See `docs/AUTOMATIC_SCHEDULING.md` for
-commands, current Windows test evidence and limitations. Phase 22 is authorized after the Phase 21
-checkpoint; do not start Phase 23.
+commands, current Windows test evidence and limitations. The Phase 23 handover above supersedes
+this historical status; Phase 23 is active and Phase 24 has not started.
 
 ## Superseding Phase 20/21 handover (2026-12-26)
 

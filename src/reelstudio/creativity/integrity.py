@@ -22,16 +22,68 @@ _ROMAN_HINDI_MARKERS = frozenset(
     "karte karna karne karoge kaun ki kisi ko kuch kya kyun lekin log mai "
     "mera mere meri mein mujhe nahi nahin pyaar raat raha rahi raho roz sab "
     "saath sach se sukoon socha ta tha thi toh tum tumhara tumhari tumhe tera "
-    "tere us usne waqt yaar zindagi zara zaroori".split()
+    "tere us usne waqt yaar zindagi zara zaroori par dekh lagta khud jab "
+    "sikh leta alag bachane khareedari khol baith jaati jaata yaad achha hoon "
+    "sach mein apna apni tumse hum dono".split()
 )
+_ROMAN_HINDI_ALIASES = {
+    "acha": "achha",
+    "accha": "achha",
+    "achha": "achha",
+    "bahot": "bahut",
+    "bohot": "bahut",
+    "bhot": "bahut",
+    "he": "hai",
+    "hain": "hai",
+    "hai": "hai",
+    "hun": "hoon",
+    "hoon": "hoon",
+    "krna": "karna",
+    "karna": "karna",
+    "krke": "karke",
+    "karke": "karke",
+    "kyu": "kyun",
+    "kyun": "kyun",
+    "main": "mein",
+    "mein": "mein",
+    "mai": "mai",
+    "me": "mein",
+    "muje": "mujhe",
+    "mujhe": "mujhe",
+    "mujhay": "mujhe",
+    "nhi": "nahi",
+    "nahin": "nahi",
+    "nahi": "nahi",
+    "pyar": "pyaar",
+    "pyaar": "pyaar",
+    "rha": "raha",
+    "raha": "raha",
+    "rhi": "rahi",
+    "rahi": "rahi",
+    "tho": "toh",
+    "toh": "toh",
+}
 _ENGLISH_MIX_CUES = frozenset(
     "actually awkward balance bank but call class coffee confidence daily decide "
     "dinner ever feel friendship friendships full funny group home idea just "
     "best break fail friend friends message movie photo phone permission people plan "
     "planning pose reached reminder schedule remember save simple story text think time "
     "trip trust weekend work a after and are "
-    "as at become because can child do else exactly every how last likes more most old "
-    "one person place someone start street than the was who you".split()
+    "become because can child else exactly every how last likes more most old "
+    "one person place someone start street than was who you speed zone relationship "
+    "online sale free delivery shopping shipping charge nobel prize productive screen "
+    "weekly report humility shipping charge returns money grocery package meeting "
+    "coffee weekend playlist commute boring scary exam plan momos better old photo "
+    "instantly wins rest silent phone college instagram reel shared waiting train "
+    "some make ordinary afternoon city looked different rain laugh voice note midnight "
+    "friend sent before movie started bus arrived office closed stayed early anyway "
+    "favorite song change whole evening sunday kitchen quieter found route cab late "
+    "least have scene slow reply went straight phase heartbreak convince silent mode".split()
+)
+_RECOGNIZABLE_CLICHE_PATTERNS = (
+    re.compile(r"\bpeace\s+(?:was|is|means)\s+(?:an?\s+)?empty\s+room\b", re.I),
+    re.compile(r"\bpeople\s+(?:are|were)\s+(?:just\s+)?paths?\s*,?\s+not\s+destinations?\b", re.I),
+    re.compile(r"\b(?:kuch\s+)?log\s+raste\s+me\s+milte\s+hai(?:n)?\b.*\bmanzil\b", re.I),
 )
 
 
@@ -47,12 +99,14 @@ def detect_script(text: str) -> str:
 
 
 def classify_latin_language(text: str) -> str | None:
-    """Return a conservative language hint independently of the detected writing script."""
+    """Classify only supported Latin-script samples; mixed/unsupported scripts stay unknown."""
+    if detect_script(text) != "latin":
+        return None
     hindi = roman_hindi_marker_count(text)
     english = english_mix_marker_count(text)
-    if hindi >= 2 and english >= 2:
+    if hindi >= 1 and english >= 1:
         return "Hinglish"
-    if hindi >= 2 and english < 2:
+    if hindi >= 2 and english == 0:
         return "Hindi"
     if english >= 2 and hindi == 0:
         return "English"
@@ -82,13 +136,20 @@ def check_candidate(
     if script != "latin":
         reasons.append("production_text_requires_latin_script")
     hindi_count = roman_hindi_marker_count(clean)
-    english_count = english_mix_marker_count(clean)
     if language == "Hindi" and hindi_count < 2:
         reasons.append("hindi_expected_roman_hindi")
     if language == "English" and hindi_count:
         reasons.append("english_contains_roman_hindi_markers")
-    if language == "Hinglish" and (hindi_count < 2 or english_count < 2):
-        reasons.append("hinglish_requires_hindi_and_english_mixture")
+    if language == "Hinglish":
+        mixture_issue = hinglish_language_issue(clean)
+        if mixture_issue:
+            reasons.append(mixture_issue)
+            if mixture_issue == "hinglish_language_uncertain":
+                warnings.append(
+                    "Language evidence is too short or ambiguous for automatic approval."
+                )
+    if familiar_cliche_issue(clean):
+        reasons.append("familiar_social_media_cliche")
     supported_scripts = {"LATIN"}
     if any(
         char.isalpha() and not any(name in unicodedata.name(char, "") for name in supported_scripts)
@@ -113,13 +174,41 @@ def has_roman_hindi_marker(text: str) -> bool:
 
 
 def roman_hindi_marker_count(text: str) -> int:
-    tokens = {token.casefold() for token in _WORD.findall(text)}
+    tokens = _normalized_hindi_tokens(text)
     return len(tokens & _ROMAN_HINDI_MARKERS)
 
 
 def english_mix_marker_count(text: str) -> int:
     tokens = {token.casefold() for token in _WORD.findall(text)}
     return len(tokens & _ENGLISH_MIX_CUES)
+
+
+def hinglish_language_issue(text: str) -> str | None:
+    """Return a specific mixed-language failure or uncertainty reason, if present."""
+    tokens = _WORD.findall(text)
+    hindi = roman_hindi_marker_count(text)
+    english = english_mix_marker_count(text)
+    if hindi and english:
+        return None
+    if len(tokens) <= 4 or not (hindi or english):
+        return "hinglish_language_uncertain"
+    return "hinglish_english_only" if not hindi else "hinglish_roman_hindi_only"
+
+
+def familiar_cliche_issue(text: str) -> str | None:
+    """Reject a small explicit set of repeated formulations, not creative quality in general."""
+    return (
+        "familiar_social_media_cliche"
+        if any(pattern.search(text) for pattern in _RECOGNIZABLE_CLICHE_PATTERNS)
+        else None
+    )
+
+
+def _normalized_hindi_tokens(text: str) -> set[str]:
+    return {
+        _ROMAN_HINDI_ALIASES.get(token.casefold(), token.casefold())
+        for token in _WORD.findall(text)
+    }
 
 
 def batch_similarity(left: str, right: str) -> float:

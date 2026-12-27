@@ -8,6 +8,8 @@ import uuid
 from functools import partial
 from pathlib import Path
 
+from reelstudio.originality.fingerprinting import fingerprint_from_record
+from reelstudio.originality.store import CreativeMemory
 from reelstudio.pipeline.store import PipelineStore
 from reelstudio.scheduling.store import ScheduleStore
 from reelstudio.webapp import WebApplication, _Handler, _Server
@@ -28,6 +30,13 @@ def _app(tmp_path: Path) -> tuple[WebApplication, str, str]:
     revision_id = f"{candidate_id}:r-one"
     store = PipelineStore(tmp_path)
     store.create(session_id, "evaluation", {})
+    store.record(
+        session_id,
+        "preflight",
+        "preflight",
+        "complete",
+        {"plan": {"live_generation": True}},
+    )
     folder = (
         tmp_path
         / "references"
@@ -54,7 +63,17 @@ def _app(tmp_path: Path) -> tuple[WebApplication, str, str]:
         "category": "life",
         "background": {"asset_id": "asset_1", "provider": "fixture", "evaluation_only": True},
         "music_recommendation": {"options": [{"track_title": "Sample", "artist_name": "Artist"}]},
-        "quality_assessment": {"checks": []},
+        "quality_assessment": {
+            "checks": [
+                {"check_id": "technical.full_decode", "status": "pass"},
+                {"check_id": "visual.background_fit", "status": "fail"},
+                {"check_id": "creative.originality", "status": "not_assessed"},
+            ],
+            "technical_validity_status": "pass",
+            "creative_quality_status": "review_required",
+            "originality_status": "not_assessed",
+            "missing_evidence": ["owner preference"],
+        },
         "artifacts": {"video": "reel.mp4", "preview": "preview.jpg"},
     }
     (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -73,13 +92,30 @@ def _serve(app: WebApplication) -> tuple[_Server, str, threading.Thread]:
 
 def test_web_state_reviews_and_preferences_are_persisted(tmp_path: Path) -> None:
     app, candidate_id, revision_id = _app(tmp_path)
+    memory = CreativeMemory(tmp_path)
+    memory.save_fingerprint(
+        fingerprint_from_record(
+            {"candidate_id": candidate_id, "display_text": "A synthetic test candidate."}
+        ),
+        state="evaluated",
+    )
     state = app.state()
     assert state["ready"] is True
     assert state["packages"][0]["text"] == "A synthetic test candidate."
+    assert state["packages"][0]["generation_mode"] == "fresh_generation"
     assert state["packages"][0]["generation_trigger"] == "manual"
+    quality = state["packages"][0]["quality"]
+    assert [check["status"] for check in quality["checks"]] == [
+        "pass",
+        "fail",
+        "not_assessed",
+    ]
+    assert quality["originality_status"] == "not_assessed"
     assert "_folder" not in state["packages"][0]
     app.review(candidate_id, revision_id, "approved", "Creative pass")
     assert app.state()["packages"][0]["review"]["decision"] == "approved"
+    assert memory.get(candidate_id) is not None
+    assert memory.counts()["selected"] == 1
     assert app.store.history(state["sessions"][0]["session_id"])[-1]["stage"] == "owner_review"
     saved = app.save_preferences({"quantity": 1, "mode": "custom", "language": "Hindi"})
     assert saved == {"quantity": 1, "mode": "custom", "language": "Hindi"}
@@ -100,6 +136,97 @@ def test_web_request_validation_and_idempotency(tmp_path: Path, monkeypatch) -> 
         assert "one or two" in str(exc)
     else:
         raise AssertionError("Unsupported quantity must be rejected.")
+
+
+def test_web_new_run_defaults_to_fresh_generation(tmp_path: Path, monkeypatch) -> None:
+    app, _, _ = _app(tmp_path)
+    observed: dict[str, object] = {}
+    finished = threading.Event()
+
+    def capture_worker(engine, session_id, preferences, live) -> None:
+        observed.update(session_id=session_id, preferences=preferences, live=live)
+        finished.set()
+
+    monkeypatch.setattr(app, "_run_worker", capture_worker)
+    result = app.start_run("fresh-default-1", {"request_id": "fresh-default-1"})
+
+    assert result["duplicate"] is False
+    assert finished.wait(timeout=2)
+    assert observed["live"] is True
+    session_id = str(observed["session_id"])
+    assert len(session_id) == 36
+    session = app.session_view(session_id)
+    assert session is not None
+    assert session["generation_mode"] == "fresh_generation"
+    assert session["packages"] == []
+
+
+def test_web_saved_candidate_use_requires_explicit_offline_evaluation(
+    tmp_path: Path, monkeypatch
+) -> None:
+    app, _, _ = _app(tmp_path)
+    observed: dict[str, object] = {}
+    finished = threading.Event()
+
+    def capture_worker(engine, session_id, preferences, live) -> None:
+        observed.update(session_id=session_id, live=live)
+        finished.set()
+
+    monkeypatch.setattr(app, "_run_worker", capture_worker)
+    result = app.start_run(
+        "offline-explicit-1",
+        {"request_id": "offline-explicit-1", "offline_evaluation": True},
+    )
+
+    assert finished.wait(timeout=2)
+    assert observed["live"] is False
+    session = app.session_view(str(observed["session_id"]))
+    assert session is not None
+    assert session["generation_mode"] == "saved_candidate_evaluation"
+    assert result["duplicate"] is False
+
+
+def test_web_run_rejects_conflicting_generation_mode_fields(tmp_path: Path) -> None:
+    app, _, _ = _app(tmp_path)
+    try:
+        app.start_run(
+            "conflicting-mode-1",
+            {"request_id": "conflicting-mode-1", "live": True, "offline_evaluation": True},
+        )
+    except ValueError as exc:
+        assert "Choose either" in str(exc)
+    else:
+        raise AssertionError("Conflicting fresh/offline mode fields must be rejected.")
+
+
+def test_failed_provider_session_shows_only_sanitized_http_summary(tmp_path: Path) -> None:
+    app, _, _ = _app(tmp_path)
+    session_id = "provider-failure-fixture"
+    app.store.create(session_id, "evaluation", {})
+    app.store.record(
+        session_id, "preflight", "preflight", "complete", {"plan": {"live_generation": True}}
+    )
+    app.store.record(
+        session_id,
+        "generation",
+        "generation:Hindi",
+        "failed",
+        {"message": "Generation stopped (provider_http_503); GEMINI_API_KEY=fixture-secret"},
+    )
+    app.store.finish(
+        session_id,
+        "failed",
+        {"last_error_message": "provider_http_503 GEMINI_API_KEY=fixture-secret"},
+    )
+
+    session = app.session_view(session_id)
+    assert session is not None
+    assert session["generation_mode"] == "fresh_generation"
+    assert session["state"]["failure_summary"] == (
+        "The configured provider returned HTTP 503. "
+        "The session remains resumable; no saved-candidate substitution was made."
+    )
+    assert "fixture-secret" not in json.dumps(session)
 
 
 def test_web_video_range_evaluation_download_and_production_block(tmp_path: Path) -> None:
@@ -306,3 +433,81 @@ def test_music_revision_preserves_original_video_and_records_lineage(
     )
     history = app.store.history(original[0]["session_id"])
     assert any(event["stage"] == "owner_correction" for event in history)
+
+
+def test_package_exposes_honest_unavailable_music_reason(tmp_path: Path) -> None:
+    app, candidate_id, revision_id = _app(tmp_path)
+    found = app.find_package(candidate_id, revision_id)
+    assert found is not None
+    manifest, _ = found
+    manifest["music_recommendation"] = {
+        "provider_status": "offline fallback; no sufficiently matched curated verified track",
+        "source_limitations": ["No sufficiently matched verified track is available."],
+        "manual_verification_required": True,
+        "options": [
+            {
+                "title": "Scene-first",
+                "track_title": None,
+                "artist_name": None,
+                "rationale": "Search for subtle instrumental music.",
+                "search_terms": ["soft understated reel music"],
+            }
+        ],
+    }
+    manifest["quality_assessment"] = {
+        "originality_status": "not_assessed",
+        "checks": [
+            {
+                "check_id": "originality.history",
+                "dimension": "originality",
+                "status": "pass",
+                "applicability": "required",
+                "critical": False,
+            }
+        ],
+    }
+    manifest["originality"] = {"decision": "pass"}
+    manifest["transformation_lineage"] = {
+        "source_sha256": "source-hash",
+        "derived_render_sha256": "render-hash",
+        "treatment": {"selection_basis": "controlled fixture"},
+    }
+    package = app._package(manifest)
+    assert package["music"][0]["track_title"] is None
+    assert package["music_recommendation"]["provider_status"].startswith("offline fallback")
+    assert package["music_recommendation"]["source_limitations"] == [
+        "No sufficiently matched verified track is available."
+    ]
+    assert package["quality"]["originality_status"] == "pass"
+    assert package["originality"]["decision"] == "pass"
+    assert package["transformation_lineage"]["source_sha256"] == "source-hash"
+    assert package["transformation_lineage"]["derived_render_sha256"] == "render-hash"
+
+
+def test_music_regeneration_preserves_saved_tone_and_writing_format(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from reelstudio.ranking import corrections
+
+    app, candidate_id, revision_id = _app(tmp_path)
+    monkeypatch.setattr(
+        app.pipeline.content,
+        "get_candidate",
+        lambda _: {
+            "primary_category": "POV",
+            "emotional_tone": "affectionate",
+            "format": "short POV expression",
+        },
+    )
+    observed = {}
+
+    def recommendation(_root, candidate):
+        observed["tone"] = candidate.tone
+        observed["writing_format"] = candidate.writing_format
+        return {"provider_status": "fixture", "options": []}
+
+    monkeypatch.setattr(corrections, "recommend_music_alternative", recommendation)
+    result = app.regenerate_music(candidate_id, revision_id)
+    assert observed == {"tone": "affectionate", "writing_format": "short POV expression"}
+    assert result["revision_id"] != revision_id
+    assert result["parent_revision_id"] == revision_id
