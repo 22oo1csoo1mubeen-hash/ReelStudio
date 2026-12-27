@@ -68,7 +68,7 @@ background generation; current trend relevance; worldwide originality; continuou
 readability; a component-specific regeneration path for every component; an eligible production
 export; a real 14-day run; or creative quality improvements from real owner feedback. Scheduling
 is still disabled. Publication confirmation is owner-entered and no publishing integration exists.
-See [the consolidated readiness checklist](FINAL_READINESS_CHECKLIST.md) and [open issue register](POST_DEVELOPMENT_ISSUE_REGISTER.md).
+See [open operational and production issues](../operations/open-issues.md) and the [manual trial](../operations/14-day-trial.md).
 
 ## Validation status
 

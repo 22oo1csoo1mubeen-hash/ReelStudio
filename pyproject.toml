@@ -30,7 +30,10 @@ include = ["reelstudio*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra --basetemp=temp/tests"
+cache_dir = "cache/pytest"
+tmp_path_retention_policy = "failed"
+tmp_path_retention_count = 3
 
 [tool.ruff]
 target-version = "py311"

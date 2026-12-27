@@ -4,15 +4,8 @@ ENV/
 __pycache__/
 *.py[cod]
 .pytest_cache/
-.pytest-phase10-*/
-.pytest-phase13-*/
-.pytest-phase14-*/
-.pytest-phase15-*/
-.pytest-phase16-*/
-.pytest-phase19-*/
-.pytest-phase20-*/
-.pytest-phase23-*/
-.pytest-phase12-tmp/
+.pytest-phase*/
+.test-run-temp*/
 .pytest-tmp*/
 .phase4-*/
 .phase5-*/
@@ -48,7 +41,6 @@ output/
 *.sqlite3
 *.sqlite-*
 *.sqlite3-*
-*.sqlite3-*
 *.sqlite3-journal
 *.sqlite3-wal
 *.sqlite3-shm
@@ -63,7 +55,6 @@ references/**
 !references/videos/.gitkeep
 !references/analysis/
 !references/analysis/.gitkeep
-!references/README.md
 !references/README.md
 assets/**
 !assets/images/
@@ -90,6 +81,7 @@ assets/**
 *.wmv
 downloads/
 temp/
+workspace/
 web/node_modules/
 web/dist/
 web/*.tsbuildinfo

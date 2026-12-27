@@ -74,7 +74,7 @@ does not publish, schedule, or mark a Reel published automatically.
 
 Recurring Windows generation remains disabled. Settings reflects the real Task Scheduler state.
 Do not enable it unless you intentionally configure and confirm the schedule; an offline/failed
-provider run is not evidence of a successful daily creative run. See [Automatic scheduling](AUTOMATIC_SCHEDULING.md).
+provider run is not evidence of a successful daily creative run. See [Automatic scheduling](scheduling.md).
 
 Provider usage and token reservations remain governed by the existing local caps and provider
 responses. Run `.\.venv\Scripts\reel.exe intelligence usage` to inspect the local intelligence
@@ -87,12 +87,12 @@ until its reservation state is known. Keep `.env.local` private.
 For media-tool issues, use the existing FFmpeg/FFprobe installation and expose its `bin` folder to
 the current PowerShell process through `REELSTUDIO_FFMPEG_BIN`; do not reinstall it unnecessarily.
 For recovery, retain the local database and reports, then follow the backup and isolated restore
-commands in [Reliability and performance](RELIABILITY_AND_PERFORMANCE.md). Back up `.env.local`
+commands in [Reliability and performance](reliability.md). Back up `.env.local`
 separately into a private location; it is not included in the database backup.
 
 ## 14-day manual trial
 
-Use the daily checklist in [the trial plan](PHASE24_14_DAY_TRIAL_PLAN.md). Keep scheduling off,
+Use the daily checklist in [the trial plan](14-day-trial.md). Keep scheduling off,
 review each generated Reel yourself, log component ratings only when useful, and record whether you
 would publish after independently checking rights. Do not invent entries for skipped days. At the
 end, compare the preference explanations and outputs with your notes; this trial is evidence for

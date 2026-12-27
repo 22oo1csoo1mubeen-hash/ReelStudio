@@ -704,7 +704,7 @@
   reserve is documented, tested and does not trigger deletion.
 - Performance/cost: Three repeated same-input runs per mode and three saved-only pipeline repeats
   report medians/ranges for wall time, stage/render time, process-tree CPU/working set and temp
-  footprint in `RELIABILITY_AND_PERFORMANCE.md`. Historical Phase 19/22 work differed and is not a
+  footprint in `operations/reliability.md`. Historical Phase 19/22 work differed and is not a
   valid before/after comparison; no speedup is claimed. All 465 collected native tests passed across
   bounded groups; some combined invocations ended in `KeyboardInterrupt` at the cross-GOP fixture,
   which passed in isolation. Ruff lint/format and diff checks passed. No provider calls, dependencies
@@ -716,10 +716,10 @@
 
 - Status: Accepted for conditional Phase 23 development completion and checkpoint. Final native
   validation on 2026-12-27 passed 490 tests in bounded groups. Python/frontend quality checks and latest selected
-  MP4 validation passed; see `PHASE23_VALIDATION.md`.
+  MP4 validation passed; see `history/phase23-validation.md`.
 - Decision: Preserve the owner-approved typography size and placement. Package/API presentation must expose genuine named-song metadata or an explicit unavailable reason, the linked local originality result, and source-to-render background lineage. Do not infer rights, global originality, current music popularity or owner acceptance.
 - Evidence: Four independent fresh UI/API sessions generated 36 candidates. The latest selected one Hindi and one Hinglish Reel with three named catalog options each; both local originality checks compared 12 records with zero similarity signals. Treatment and source/output hashes match the package manifest. The AC-only one-time scheduler test completed naturally in offline mode with zero provider requests and was removed; recurring automation remains disabled.
-- Validation: Native regression and frontend checks are listed in `PHASE23_VALIDATION.md`. The latest packages were playable through the MP4 range endpoint, evaluation export returned 206, and production export correctly returned 403.
+- Validation: Native regression and frontend checks are listed in `history/phase23-validation.md`. The latest packages were playable through the MP4 range endpoint, evaluation export returned 206, and production export correctly returned 403.
 - Limits: The originality system is heuristic; automatic selection is not owner acceptance; transformations do not create rights; current song availability/rights remain unknown; production backgrounds remain unavailable; the six-case correction benchmark uses controlled fixtures and does not replace owner review; no multi-day pilot is claimed. Phase 24 is authorized after this checkpoint.
 
 
@@ -743,4 +743,4 @@
   and recurring scheduling are unchanged.
 - Final validation: The native suite collected 500 tests and bounded groups covered all test modules;
   frontend Biome, TypeScript, Vite build, Ruff lint/format, privacy and diff checks passed. No extra
-  expenditure was incurred. See `PHASE24_FEEDBACK_PERSONALIZATION.md` and the private review report.
+  expenditure was incurred. See `engines/feedback-personalization.md` and the private review report.

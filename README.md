@@ -1,185 +1,95 @@
 # ReelStudio
 
-ReelStudio is a local-first Python system planned to generate premium, original Instagram Reels.
+**Learn from references. Discover what's trending. Create something original.**
 
-**Current status:** All 25 planned development phases (0–24) are complete for development. Phase 24 is approved for development completion and checkpointed on `origin/main`. The feature adds exact-revision local feedback, safe import of Phase 23 ratings, reversible preference memory, explainable bounded guidance/ranking/direction/music influence, optional card feedback and Settings controls. No genuine Phase 24 owner ratings have been collected, so real-world personalization effectiveness is unverified. Recurring generation remains disabled. Instagram publication is manual only. Development completion is not production authorization or long-term operational readiness. See the [owner usage guide](docs/OWNER_USAGE_GUIDE.md), `docs/PHASE24_FEEDBACK_PERSONALIZATION.md`, `docs/FINAL_READINESS_CHECKLIST.md`, and `docs/POST_DEVELOPMENT_ISSUE_REGISTER.md`.
+ReelStudio is a local-first Windows workbench for writing, composing, rendering, and reviewing original Instagram Reels. It combines a persistent creative knowledge base with configurable content generation, background discovery, multilingual typography, media rendering, quality checks, music recommendations, and local owner feedback.
 
-Phase 16 has an offline fingerprint/similarity engine, lifecycle-aware SQLite memory, CLI review
-commands and a private 20-case gallery combining synthetic fixtures with eight saved Phase 12
-evaluation briefs. Its comparisons are heuristic and do not establish copyright or global
-uniqueness. The full native regression passed 371 tests with FFmpeg/FFprobe, and Ruff lint/format
-checks passed. Phase 16 is approved for development completion. See
-[Originality and diversity engine](docs/ORIGINALITY_AND_DIVERSITY_ENGINE.md).
+## Development status
 
-Phase 17 refinement now has a fresh nine-Reel gallery (three English, three Roman Hindi and three
-Hinglish) across static, animated and moving backgrounds. Each encoded output is linked to its
-candidate, brief, composition, background and renderer manifest by validated hashes. Five-point
-encoded frame checks, linked typography/contrast/safe-area evidence, Phase 16 local originality
-history and persisted named music metadata are integrated. Eight encoded controls demonstrate
-wrong-resolution, black, moving-freeze, invalid-container, clipped, tiny, low-contrast and oversized
-text detection. Native Windows regression passed 387 tests in 72.72 seconds with existing
-FFmpeg/FFprobe. Ruff lint, formatting, diff and Git privacy checks passed. The owner approved Phase
-17 for development completion; its implementation is checkpointed on `origin/main`. All nine
-examples score 80.6 with 71% assessment coverage, so the score currently does not differentiate
-them. All nine originality decisions remain `review_required`; evaluation backgrounds remain
-production-ineligible. Text defect fixtures use supplied bounds/colors rather than general OCR or
-arbitrary encoded-pixel detection. Subjective creativity, missing-glyph detection, continuous
-readability, music mismatch and duplicate-history behavior need further validation. See
-[Quality assessment engine](docs/QUALITY_ASSESSMENT_ENGINE.md).
+All 25 planned development phases (0–24) are complete for development. Phase completion records implementation and the documented validation for each phase; it does not mean every output is creatively accepted, production-authorized, or proven over long-term use.
 
-Phases 0-14 are completed for development, with Phase 13/14 research and production limits recorded. Phase 15's private review catalog contains 247 Apple India Store identity records and 49 locally editorially tagged tracks. It recommends exact titles and artists, but makes no popularity, Instagram availability, or rights claim. See [Phase 15 music guidance](docs/MUSIC_RECOMMENDATION_ENGINE.md).
+The normal app path generates fresh content. Offline evaluation with saved candidates is an explicit option. Recurring Task Scheduler generation remains disabled. ReelStudio does not publish to Instagram. No genuine Phase 24 owner feedback has been collected, so personalization effectiveness is unverified.
 
-The private reference collection contains 121 files (50 image files, one an exact duplicate, and 71 videos) representing 120 unique references (49 images and 71 videos), with 100% technical and semantic coverage, 1,418 observations and 184 creative relationships. Reported financial expenditure through Phase 3 was $0. Original multilingual content generation, end-to-end pipeline integration and the local scheduling implementation are available; comprehensive end-to-end validation remains Phase 23 work.
+## Capabilities
 
-- Phase 12 adds local, explainable and autonomous creative direction from saved Phase 10 candidates, relevant aggregate Knowledge Base guidance and locally available evaluation assets. The nine-sample gallery has distinct backgrounds and covers static photos, subtle photo motion and moving footage, adaptive multilingual typography, measured placement and contrast. The final aesthetic refinement restored more natural text sizing, placement, text flow and quiet background pairing while retaining the readability floor and sampled contrast checks. All nine actual 1080x1920 MP4s passed FFprobe and full decode; final sampled contrast ranged from 4.546:1 to 18.174:1. Full-resolution frames, 360x640 mobile views and before/after comparisons are in the private gallery. No AI calls, provider searches, downloads, dependencies or additional expenditure were used. Evaluation backgrounds are not production-cleared. See [Creative direction engine](docs/CREATIVE_DIRECTION_ENGINE.md).
+- Original English, Roman Hindi, and Hinglish content generation with local reference-derived structural guidance.
+- A private Creative Knowledge Base, local originality/history checks, candidate ranking, quality assessment, and resumable pipeline sessions.
+- Background discovery with source and license metadata, multilingual typography, static/animated photo rendering, and moving-video rendering.
+- Named song recommendations as metadata; ReelStudio does not retrieve or embed music audio.
+- A local single-page website for generation, preview, review, provenance, feedback, preferences, and gated export.
+- Local Windows scheduling, reliability checks, backup/restore verification, and recovery previews.
 
-- Phase 13 is conditionally completed for development: bounded, read-only Meta Business Discovery, local caption heuristics, freshness windows, privacy controls and a private evidence report are implemented and live-validated. The latest bounded run reached four accounts; 24 new records were saved and all were classified unrelated. The 98-record store contains 45 possible, 51 unrelated and two tag-only items; 16 possible/relevant items in the last 30 days remain concentrated in two creators. This is not evidence of adequate relevance, creator diversity or multilingual coverage. SQLite uses secure-delete and compaction after expiry but remains application-unencrypted with command-triggered cleanup. Broader production access, unattended collection and applicable compliance determinations remain gated. Phase 14 was conditionally completed for development on 2026-12-24. Its priorities are creator diversity, multilingual coverage and relevance through a bounded Tavily pilot, watchlist refinement and evidence-aware trend memory. A bounded live Tavily pilot has run. It adds public editorial leads but has not yet demonstrated fresh, relevant creator or language improvement. See [Phase 14 trend analysis](docs/TREND_ANALYSIS_AND_MEMORY.md). See [research documentation](docs/AUTOMATIC_INTERNET_RESEARCH.md).
+## Architecture and technology
 
-- Phase 15 uses local compatibility ranking, a rate-paced metadata adapter, additive ignored SQLite persistence, repetition controls and local owner feedback. Apple verifies track identity only; current popularity, Instagram availability and use rights remain unknown. It does not retrieve or embed audio, previews, artwork or lyrics.
+Python 3.12 package and Typer CLI; local SQLite persistence; a standard-library loopback HTTP API; React, TypeScript, Vite, and Biome; Pillow, NumPy, Playwright, and installed FFmpeg/FFprobe. Domain responsibilities are already separated under `src/reelstudio/` (generation, knowledge, research, media, rendering, quality, music, feedback, pipeline, scheduling, storage, and related engines).
 
-## Phase 18: Candidate ranking and regeneration
-
-Phase 18 adds a local evidence-weighted candidate ranking engine, strict selection gates, pair-aware
-diversity, immutable correction revisions, bounded retries, and a private review gallery. Its
-18-record evaluation pool links nine existing rendered Reels and nine saved candidates; selections
-are evaluation-only and production authorization remains separate. One clipped-text control was
-rerendered and passed linked bounds/safe-area and full-decode checks. One local-catalog humorous
-music mismatch was corrected without downloading audio. The pool has no production-authorized
-background replacement, so that correction is explicitly blocked. Phase 18 is completed for development and checkpointed at `92b2fda`. Phase 19 is completed and checkpointed at `bff4652`; see [Candidate ranking and regeneration](docs/CANDIDATE_RANKING_AND_REGENERATION.md) and [End-to-end pipeline](docs/END_TO_END_PIPELINE.md).
-
-## Requirements
-
-- Windows 11
-- Python 3.11 or newer
-- Git
-- FFmpeg and FFprobe for later rendering and local media inspection
-
-## Setup
-
-```powershell
-py -3.12-arm64 -m venv .venv
-.\\.venv\\Scripts\\python -m pip install --upgrade pip setuptools wheel
-.\\.venv\\Scripts\\python -m pip install -e ".[dev]"
+```text
+src/reelstudio/     Python application and domain packages
+web/                React/TypeScript app and build configuration
+config/             Versioned non-secret defaults
+assets/             Licensed application assets, including fonts
+references/         Private references, analyses, and review reports (local only)
+data/               Local databases and state (ignored)
+cache/ logs/ output/ temp/  Local runtime areas (ignored)
+tests/              Synthetic and integration regression tests
+scripts/            Windows startup and operational helpers
+docs/               Architecture, operations, engine details, history, and limitations
 ```
 
-## CLI
+The existing runtime locations remain in place for path and database compatibility. Do not relocate them as a cosmetic cleanup.
 
-```powershell
-reel --help
-reel --version
-reel doctor
-reel status
-reel knowledge --help
-reel knowledge build
-reel knowledge status
-reel knowledge profiles
-reel knowledge query --emotion example-mood --category example-category
-reel knowledge validate
-reel knowledge report
-reel typography --help
-reel compose --help
-reel content --help
-reel content generate --language hindi --category romance --count 5
-reel content generate --count 12 --offline
-reel content evaluate --live
-reel content gallery
-reel background --help
-reel background provider-status
-reel background discover --category nostalgia --concept "quiet autumn walk" --type mixed
-reel background gallery
-reel research --help
-reel research sources
-reel research watchlist list
-reel research watchlist seed
-reel research meta-run --max-creators 5 --per-creator 10 --refresh-verified
-reel research runs
-reel research report <run-id>
-reel research delete-local-data
-reel music status
-reel music catalog-search "Prateek Kuhad" --limit 20
-reel music curate-track <apple-track-id> --categories heartbreak --moods reflective,melancholic --energy low --tempo unhurried --vocal soft_vocals --rationale "Editorial fit for a restrained heartbreak Reel."
-reel music recommend <candidate-id>
-reel music brief <creative-brief.json>
-reel music gallery
-reel reliability health
-reel reliability storage
-reel reliability backup --destination "$env:USERPROFILE\ReelStudioBackups\backup-2026-12-26"
-reel reliability restore-test --backup "$env:USERPROFILE\ReelStudioBackups\backup-2026-12-26" --destination "$env:USERPROFILE\ReelStudioRestoreCheck\backup-2026-12-26"
-```
+## Windows quick start
 
-Reliability backups include the existing intelligence SQLite database and allowlisted local
-configuration, but exclude `.env.local`, credentials and media. `restore-test` requires a new
-isolated directory and refuses to overwrite the live project. See the reliability guide for limits.
+Prerequisites: the existing ReelStudio Python environment, Node.js/npm for a first frontend build, and the installed FFmpeg/FFprobe when media rendering is needed.
 
-## Local web application
-
-Build once and launch from the repository root:
+If this checkout has no built frontend, build it once:
 
 ```powershell
 Set-Location C:\ReelStudio\web
 npm ci
 npm run build
 Set-Location C:\ReelStudio
-.\.venv\Scripts\reel.exe ui
 ```
 
-The application opens at `http://127.0.0.1:8765/`. Press `Ctrl+C` in the server terminal to stop
-it. Add `--no-open` to keep the browser closed, or `--port 8766` to use another port. See
-[Local web application](docs/LOCAL_WEB_APPLICATION.md) for supported controls and limitations.
-
-## Verification
+Start the local app:
 
 ```powershell
-.\\.venv\\Scripts\\python -m pytest
-.\\.venv\\Scripts\\python -m ruff check .
-.\\.venv\\Scripts\\python -m ruff format --check .
+Set-Location C:\ReelStudio
+.\scripts\Start-ReelStudio.ps1
 ```
 
-Documentation:
+The app opens at **http://127.0.0.1:8765/**. Keep the PowerShell window open; press `Ctrl+C` to stop it. The server binds to loopback and is not a public website.
 
-- [Project vision](docs/PROJECT.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Progress](docs/PROGRESS.md)
-- [Environment](docs/ENVIRONMENT.md)
-- [Technical feasibility](docs/FEASIBILITY.md)
-- [Style guide](docs/STYLE_GUIDE.md)
-- [Architecture decisions](docs/DECISIONS.md)
-- [Persistent Codex instructions](AGENTS.md)
-- [Phase 3 readiness gate](docs/PROGRESS.md#phase-3-readiness-gate)
-- [Automated semantic reference analysis](docs/SEMANTIC_ANALYSIS.md)
-- [Creative Knowledge Base](docs/CREATIVE_KNOWLEDGE_BASE.md)
-- [Typography engine](docs/TYPOGRAPHY_ENGINE.md)
-- [Automatic internet research](docs/AUTOMATIC_INTERNET_RESEARCH.md)
-- [Research policy hosting draft](docs/RESEARCH_POLICY_HOSTING.md)
-- [Music recommendation engine](docs/MUSIC_RECOMMENDATION_ENGINE.md)
+Store optional provider keys only in the ignored `C:\ReelStudio\.env.local`. Never paste credentials into source, documentation, reports, or command output. Keep paid billing disabled.
 
-## Known limitations
+## Basic use
 
-- Phase 4 provides local multilingual typography overlays. Phase 5 provides validated static and optionally animated photo-based Reels; its 15-source private creative-review gallery is approved as an internal visual benchmark. Later production pipeline stages remain unimplemented.
-- Gemini was used for Phase 2B semantic analysis; Phase 3 and Phase 4 do not make AI-provider calls.
-- Phase 4 uses a local browser and local font assets; provider API keys are not required for typography.
-- Phase 4 commands include `reel typography fonts`, `presets`, `knowledge`, `render`, `validate`, `render-spec`, `gallery`, `refinement-gallery`, `final-gallery` and `benchmark`.
-- Phase 5 commands are documented in [Static background renderer](docs/STATIC_BACKGROUND_RENDERER.md).
-- Phase 6 video inspection and rendering are documented in [Moving background renderer](docs/MOVING_BACKGROUND_RENDERER.md).
-- The approved 15-source creative benchmark is retained under `references/reports/static-renderer-gallery/creative-review/`. Unapproved preliminary Phase 5 galleries and their generated media were removed; the evaluation photographs are not bundled as a stock library.
-- Phase 6 can render local MP4, MOV, WebM and MKV sources. Its private 15-Reel review gallery was approved on 2026-12-18.
-- Phase 7 provides background-aware placement, adaptive typography, contrast analysis and visual composition integrated with the Creative Knowledge Base and Phase 5/6 renderers. Fifteen primary Reels and four matched comparisons passed FFprobe and full-decode validation; the owner approved the gallery after manual visual review. The full suite had 149 passing tests at that checkpoint. Heuristic analysis does not detect subjects, samples video at discrete times, and has a documented V07 contrast exception. Zero additional expenditure was reported. See [Intelligent visual composition](docs/INTELLIGENT_VISUAL_COMPOSITION.md).
-- Phase 8 completes the unified `ReelRenderer` API/CLI, aesthetic defaults and local optimizations. Its 15 primary Reels and supplemental V07 passed FFprobe/full decode; 45 encoded frames were inspected at mobile size. V07 measured 4.503:1 against its 4.5:1 sampled target with a feathered local treatment. The full suite passed 154 tests. The final same-input run took 196.88s versus a 227.47s baseline; median was 10.34s versus 14.15s. The owner reviewed and approved the revised gallery on 2026-12-21. Peak process-tree memory and temporary-disk peaks were not reliably measured. See [Phase 8 renderer refinement and benchmarking](docs/RENDERER_REFINEMENT_AND_BENCHMARKING.md).
-- Phase 9 delivered a provider-independent intelligence API, dated free-tier model allowlist, capability routing, structured validation, local usage/cooldown ledger and synthetic evaluation. Original and task-specific prompts were compared across 12 tasks; both Gemini 3.5 Flash Lite batches passed schema validation, and the opt-in Gemini 3.8 Flash batch timed out after bounded retries. A dimension-only Knowledge Base aggregate was explicitly authorized; no private media or exact source content was transmitted. The unblinded qualitative review found mixed creative quality. Phase 9 was approved. See [AI intelligence layer](docs/AI_INTELLIGENCE_LAYER.md).
-- Phase 10 provides concept-first English/Hindi/Hinglish generation, dynamically selected approved calibration examples, aggregate writing-structure guidance, optional manually curated research context, deterministic language/originality safeguards, persistence/resume and private review artifacts. The v4 pilot completed 12 generated candidates (four per language); the owner approved the direction. Final validation accepts 11 and rejects an English-only Hinglish-labelled sample. One v2 Hinglish label was also reclassified. The 54-candidate evaluation was not run. The full regression passed 193 tests, including video integrations; Ruff lint and formatting passed. The current local ledger is 11/16 reservations and 14,456/20,000 estimated-plus-reserved tokens. Reported additional expenditure is $0. See [Multilingual content generation](docs/MULTILINGUAL_CONTENT_GENERATION.md).
-- Phase 11 implements user-invoked, subject-led Pixabay/Openverse discovery; synonym-aware required-subject filters; separate soft aesthetic guidance; provider-specific 24-hour caching; explainable relevance/crop/duration scoring; provenance; bounded downloads; photo/video integrity checks; private SQLite persistence; cooldowns; rejection/event reports; and review/use controls. Twenty distinct videos passed FFprobe/full decode; the owner approved 10 selected videos and two Openverse photos. The reduced photo pilot was explicitly accepted. Openverse anonymous search limits constrain further work and some advertised-large files resolved to smaller derivatives; Pixabay full-resolution photo access is pending; no Pexels key is configured and issuance is paused. Final regression and quality-check results are recorded in [Background discovery engine](docs/BACKGROUND_DISCOVERY_ENGINE.md). Phase 11 is completed and approved, with provider access and per-asset production authorization limitations documented.
+Use **Automatic** or choose explicit preferences under **Custom**, leave saved-candidate offline evaluation unchecked for fresh generation, and start a run. Review each Reel's text, preview, source, license, rights, music identity, warnings, and production eligibility. Feedback is optional and stays local. Production export remains blocked until all existing server-side eligibility gates pass; check any recommended song in Instagram and add it manually.
 
+See the [owner usage guide](docs/operations/owner-guide.md) for settings, feedback, troubleshooting, backup, recovery, and scheduling controls.
 
-Phase 14's 2026-12-24 reference-grounded creator audit reviewed all 71 local videos and 49 unique images without uploading reference media. It recovered one visible image credit (`@archiewrites_`), but one bounded Meta request returned Graph error 110/subcode 2207013 and the creator remains unverified and unqualified. Sparse five-frame-per-video, English-only OCR cannot establish that no other watermark exists. A private linked gallery and exact reference-term support retrieval are available locally; no demonstrated qualified-creator or overall research-quality improvement is claimed. Phase 14 is conditionally complete for development; Phase 15 is authorized and in progress. See [Automatic internet research](docs/AUTOMATIC_INTERNET_RESEARCH.md).
+## Validation
 
+From the repository root:
 
-Phase 14 original-link resolution confirmed 71 unique saved Reel URLs. Nine representative English, Hindi and Hinglish links were inaccessible to the available public page reader. A private one-time owner mapping gallery and validated watchlist JSON importer are available; no new creator identity was recovered and research quality remains unresolved. See [Automatic internet research](docs/AUTOMATIC_INTERNET_RESEARCH.md).
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\ruff.exe check src tests
+.\.venv\Scripts\ruff.exe format --check src tests
+Set-Location C:\ReelStudio\web
+npm run lint
+npm run typecheck
+npm run build
+```
 
-Final Phase 14 link-mapping validation: 316 native Windows tests passed; Ruff lint and formatting passed (146 files); `git diff --check` passed. Private reports, galleries, databases and credentials remain Git-ignored. This earlier status was superseded by the owner's conditional Phase 14 completion approval on 2026-12-24.
-### Production language and script
+Pytest temporary output is configured under `temp/tests/`; its cache is under `cache/pytest/`. The documented baseline is 500 native tests covered across bounded groups with installed FFmpeg/FFprobe.
 
-New generated Reel text supports English, Hindi as Roman Hindi, and Hinglish. All production output is Latin script. Keep content language separate from writing script and presentation: Hindi is `language=Hindi`, `script=Latin`, `presentation=Roman Hindi`; Hinglish must mix Hindi and English naturally. Devanagari and Urdu-script production text are rejected. Original references, source captions, and historical evaluations retain their original scripts.
-### Phase 14 owner-curated watchlist result (2026-12-24)
+## Privacy, licensing, and limits
 
-One bounded Meta pass checked nine owner-selected creators using nine of twelve local requests. Eight were API-accessible and each returned one metadata item; one failed with Graph 110/subcode 2207013. All eight items were unrelated under the local caption filter; no intended language/category coverage was established. Six timestamps were within 30 days. This is API and recency evidence, not creative qualification or trend proof. Current engineering changes require Latin-script output for English, Hindi/Roman Hindi and Hinglish, with language/script/presentation tracked separately. Final native validation passed 318 tests in 73.23 seconds; Ruff and diff checks passed. The owner conditionally completed Phase 14 for development; the checkpoint is `f6918f2`. Phase 15 is now implemented and awaiting owner creative approval.
+Reference media, extracted material, local databases, provider credentials, downloads, owner ratings, generated packages, private reports, backups, caches, and logs must remain outside Git. Reference-derived guidance is generalized; exact reference text, identities, and media are not sent to providers by personalization. Each background still needs individual provenance and rights review. A license label alone does not establish all third-party rights.
+
+Known limitations include sparse current research/trend evidence, heuristic originality and scene matching, unverified Instagram song availability/rights, incomplete component-specific regeneration, no genuine-feedback effectiveness evidence, no real 14-day operating trial, and no production-authorized background pool. Recurring scheduling is off and publication is manual.
+
+## Project documentation
+
+Start at [the documentation index](docs/README.md). Key files: [architecture](docs/ARCHITECTURE.md), [roadmap](docs/ROADMAP.md), [current progress](docs/PROGRESS.md), [environment and configuration](docs/ENVIRONMENT.md), [owner usage](docs/operations/owner-guide.md), [open issues and the manual trial](docs/operations/open-issues.md).

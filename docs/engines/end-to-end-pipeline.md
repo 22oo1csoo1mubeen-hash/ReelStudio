@@ -4,7 +4,7 @@
 
 Completed for development and owner-approved on 2026-12-26; checkpointed at `bff4652` on
 `origin/main`. Phase 20 is implemented and pending owner visual/functional review. See
-`LOCAL_WEB_APPLICATION.md`.
+`../operations/local-web.md`.
 
 ## Architecture and dependencies
 
@@ -105,7 +105,7 @@ mean-difference failure bound and treats changed-pixel fraction as diagnostic. T
 MP4 is unavailable for re-probing. A current saved-only run passed three renders, including the
 static case, and retained full FFprobe/full-decode validation; two within-GOP static mean deltas
 were 0.0033. A separate actual-motion fixture still fails static mode. See
-`RELIABILITY_AND_PERFORMANCE.md` for the synthetic controls, timings and remaining limits.
+`../operations/reliability.md` for the synthetic controls, timings and remaining limits.
 
 ### Background modes and provenance
 
@@ -169,4 +169,4 @@ comprehensive originality/quality calibration. The private gallery is
 check; and `git diff --check` passed. Private artifacts and credentials are ignored, and no tracked
 ignored artifacts were found. This historical verification is superseded by the Phase 19 approval
 and checkpoint recorded in `docs/PROGRESS.md`; Phase 20's current status is in
-`docs/LOCAL_WEB_APPLICATION.md`.
+`docs/operations/local-web.md`.

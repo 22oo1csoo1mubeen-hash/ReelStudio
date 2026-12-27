@@ -5,7 +5,7 @@
 Implemented, visually reviewed, owner-approved and checkpointed at `ea4cae4` on `origin/main` on
 2026-12-26. Phase 19 is completed, approved and checkpointed at `bff4652`. Phase 21 scheduling is
 completed and owner-approved for development; recurring scheduling is disabled until the owner
-explicitly activates a recurring task. See [Automatic scheduling](AUTOMATIC_SCHEDULING.md)
+explicitly activates a recurring task. See [Automatic scheduling](scheduling.md)
 for current status, controls and exact PowerShell commands.
 
 ## Local startup
@@ -165,4 +165,4 @@ rights and production-eligibility checks remain in force.
 
 ## Phase 23 current integration update (2026-12-27)
 
-Four normal website-started fresh sessions completed without saved-candidate substitution. The latest generated nine candidates across English, Hindi and Hinglish, selected a Hindi and a Hinglish Reel, and returned three named catalog track identities for each. API packages now include the music source/limitations, originality decision, local comparison counts, visual treatment and source/derived-render hashes. Music-only regeneration creates a child revision without acquiring audio; production export remains backend-blocked for evaluation-only backgrounds. Source, current visual review and remaining limitations are documented in `PHASE23_VALIDATION.md`.
+Four normal website-started fresh sessions completed without saved-candidate substitution. The latest generated nine candidates across English, Hindi and Hinglish, selected a Hindi and a Hinglish Reel, and returned three named catalog track identities for each. API packages now include the music source/limitations, originality decision, local comparison counts, visual treatment and source/derived-render hashes. Music-only regeneration creates a child revision without acquiring audio; production export remains backend-blocked for evaluation-only backgrounds. Source, current visual review and remaining limitations are documented in `../history/phase23-validation.md`.

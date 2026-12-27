@@ -18,7 +18,8 @@ All packages remain evaluation-only and Phase 24 is authorized after the Phase 2
 
 ## Opening audit
 
-`PHASE23_ISSUE_REGISTER.md` records 17 prioritized issues spanning the earlier phases, including
+The [current open-issue register](../operations/open-issues.md) records unresolved product and
+operational gates; this file retains historical Phase 23 validation evidence, including
 production gates, quality, reliability, usability, provider limits and deferred enhancements. It
 was based on code and local runtime evidence. It separates fixed/verified items from open and
 external blockers; the register is not a production-readiness sign-off.
@@ -247,9 +248,9 @@ laptop capability, verified zero cost, permitted usage and dependable automation
 heavy model or external paid generator was introduced. The existing restrained transformation path
 is the feasible option; generated, transformed and unmodified assets remain distinct.
 
-The 14-day plan is in `PHASE23_OPERATIONAL_VALIDATION_PLAN.md`. It is preparation only; no days were
-simulated and no recurring task is enabled. Phase 23 remains unapproved and uncheckpointed. Phase 24
-has not begun.
+The current owner-run 14-day plan is in [the operations guide](../operations/14-day-trial.md). It is preparation only; no days were
+simulated and no recurring task is enabled. At the time this plan was drafted, Phase 23 awaited
+owner approval and Phase 24 had not begun. The current status is summarized in [progress](../PROGRESS.md).
 
 ## Superseding current-code validation (2026-12-27)
 
