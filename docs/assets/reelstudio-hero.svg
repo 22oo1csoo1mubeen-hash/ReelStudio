@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="440" viewBox="0 0 1400 440" role="img" aria-labelledby="title desc">
+  <title id="title">ReelStudio</title>
+  <desc id="desc">Learn from references. Discover what's trending. Create something original.</desc>
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fffafd"/>
+      <stop offset="1" stop-color="#fff0f7"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fa6b6d"/>
+      <stop offset=".54" stop-color="#e62477"/>
+      <stop offset="1" stop-color="#8f40b6"/>
+    </linearGradient>
+    <linearGradient id="type" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#33223e"/>
+      <stop offset=".55" stop-color="#7a365e"/>
+      <stop offset="1" stop-color="#392542"/>
+    </linearGradient>
+    <radialGradient id="pinkGlow">
+      <stop offset="0" stop-color="#ff76b8" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#ff76b8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lavenderGlow">
+      <stop offset="0" stop-color="#c79aff" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#c79aff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="30"/>
+    </filter>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#9c547c" flood-opacity=".16"/>
+    </filter>
+  </defs>
+  <rect width="1400" height="440" rx="30" fill="url(#paper)"/>
+  <ellipse cx="320" cy="96" rx="350" ry="190" fill="url(#pinkGlow)" filter="url(#soft)"/>
+  <ellipse cx="1140" cy="340" rx="300" ry="170" fill="url(#lavenderGlow)" filter="url(#soft)"/>
+  <rect x="36" y="30" width="1328" height="380" rx="28" fill="#fff" fill-opacity=".52" stroke="#fff" stroke-opacity=".9"/>
+  <g transform="translate(94 92)">
+    <rect width="54" height="54" rx="18" fill="url(#brand)"/>
+    <path d="M22 15v24l20-12z" fill="#fff"/>
+    <text x="0" y="116" fill="#9b668d" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="3">LOCAL CREATIVE WORKBENCH</text>
+    <text x="-3" y="196" fill="url(#type)" font-family="Georgia,'Book Antiqua',serif" font-size="66" font-weight="700" letter-spacing="-2">ReelStudio</text>
+    <text x="0" y="236" fill="#68596e" font-family="Segoe UI,Arial,sans-serif" font-size="18">Learn from references. Discover what's trending.</text>
+    <text x="0" y="264" fill="#68596e" font-family="Segoe UI,Arial,sans-serif" font-size="18">Create something original.</text>
+  </g>
+  <g filter="url(#shadow)" transform="translate(1000 76)">
+    <rect width="244" height="290" rx="23" fill="#fff" fill-opacity=".82" stroke="#fff"/>
+    <rect x="17" y="17" width="210" height="194" rx="16" fill="#352a3b"/>
+    <circle cx="73" cy="70" r="44" fill="#ec679c" fill-opacity=".48"/>
+    <circle cx="177" cy="120" r="65" fill="#79549b" fill-opacity=".45"/>
+    <path d="M17 180c42-38 65-25 95-56 37 35 72 28 115 4v67H17z" fill="#f8d6e6" fill-opacity=".74"/>
+    <path d="M105 90v50l42-25z" fill="#fff" fill-opacity=".95"/>
+    <rect x="17" y="228" width="128" height="9" rx="5" fill="#49364e" fill-opacity=".86"/>
+    <rect x="17" y="248" width="174" height="6" rx="3" fill="#ba9eb9" fill-opacity=".58"/>
+    <rect x="17" y="267" width="92" height="21" rx="10" fill="#fff0f7" stroke="#f3d2e1"/>
+    <circle cx="31" cy="277.5" r="4" fill="#d91968"/>
+    <rect x="41" y="274" width="57" height="7" rx="3.5" fill="#bd7599" fill-opacity=".72"/>
+  </g>
+</svg>
