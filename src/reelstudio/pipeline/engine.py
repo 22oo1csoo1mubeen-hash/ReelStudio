@@ -40,6 +40,7 @@ from reelstudio.ranking.engine import RankingEngine
 from reelstudio.ranking.models import CandidateRecord, RankingPolicy
 from reelstudio.ranking.store import RankingStore
 from reelstudio.references.database import connect_database
+from reelstudio.reliability import InsufficientStorageSpace, require_free_space
 from reelstudio.rendering.tools import resolve_media_tools
 from reelstudio.rendering.unified import ReelRenderer
 from reelstudio.rendering.validation import decode_frame
@@ -481,6 +482,10 @@ class PipelineEngine:
     ) -> PipelineResult:
         from reelstudio.scheduling.store import PipelineOperationLock, ScheduleConflict
 
+        try:
+            require_free_space(self.root)
+        except InsufficientStorageSpace as exc:
+            raise PipelineError(f"Storage preflight blocked: {exc}") from exc
         try:
             with PipelineOperationLock(self.root).hold():
                 return self._run_locked(
@@ -1584,11 +1589,9 @@ class PipelineEngine:
         warnings: list[str],
     ) -> PipelineResult:
         session = self.store.session(session_id) or {}
-        try:
-            created = datetime.fromisoformat(str(session["created_at"]))
-            elapsed = round((datetime.now(UTC) - created).total_seconds(), 3)
-        except (KeyError, TypeError, ValueError):
-            elapsed = round(time.perf_counter() - self.started, 3)
+        elapsed, session_age = _elapsed_metrics(
+            session.get("created_at"), self.started, datetime.now(UTC), time.perf_counter()
+        )
         state = {
             "output_directory": str(output),
             "generated": generated,
@@ -1599,6 +1602,7 @@ class PipelineEngine:
             "provider_requests": provider_requests,
             "provider_usage": self.provider_usage,
             "elapsed_seconds": elapsed,
+            "session_age_seconds": session_age,
             "active_stage_seconds": _active_stage_seconds(self.store.events(session_id)),
             "warnings": warnings,
         }
@@ -1892,6 +1896,21 @@ def _active_stage_seconds(events: list[dict[str, Any]]) -> float:
         elif event["stage"] == "package":
             seconds += float(payload.get("elapsed_seconds") or 0)
     return round(seconds, 3)
+
+
+def _elapsed_metrics(
+    created_at: object, started_perf_counter: float, now_utc: datetime, current_perf_counter: float
+) -> tuple[float, float | None]:
+    """Return current invocation duration separately from total persisted session age."""
+    elapsed = round(max(0.0, current_perf_counter - started_perf_counter), 3)
+    try:
+        created = datetime.fromisoformat(str(created_at))
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=UTC)
+        session_age = round(max(0.0, (now_utc - created.astimezone(UTC)).total_seconds()), 3)
+    except (TypeError, ValueError):
+        session_age = None
+    return elapsed, session_age
 
 
 def _matching_research(

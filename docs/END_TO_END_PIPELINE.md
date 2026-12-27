@@ -96,6 +96,17 @@ The earlier live session's 988.441s elapsed time includes interrupted/recovery w
 original per-stage render/assessment durations were not captured; its currently reconstructable
 active time is 18.368s and is incomplete, not comparable with the fresh measured run.
 
+### Phase 22 static-validation recheck
+
+The owner’s Phase 22 reliability refinement reproduced the static false-positive mechanism with
+an identical-frame H.264 fixture: an I/P reconstruction comparison can differ even though source
+pixels do not. Static validation now samples exact-index P frames within one GOP, keeps the 1.5
+mean-difference failure bound and treats changed-pixel fraction as diagnostic. The former rejected
+MP4 is unavailable for re-probing. A current saved-only run passed three renders, including the
+static case, and retained full FFprobe/full-decode validation; two within-GOP static mean deltas
+were 0.0033. A separate actual-motion fixture still fails static mode. See
+`RELIABILITY_AND_PERFORMANCE.md` for the synthetic controls, timings and remaining limits.
+
 ### Background modes and provenance
 
 Mode validation session `4e6f8c4d-b7cb-410e-b5e1-c4444834a968` explicitly requested each of

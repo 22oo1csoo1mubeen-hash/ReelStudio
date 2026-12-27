@@ -273,6 +273,25 @@ def test_renderer_refuses_existing_outputs_and_non_mp4_extension(tmp_path: Path)
         renderer.render(_spec(source, tmp_path / "render.mov"))
 
 
+def test_interrupted_render_removes_partial_media_and_preserves_completed_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = _photo(tmp_path / "source.png")
+    output = tmp_path / "kept.mp4"
+    output.write_bytes(b"previous-complete-revision")
+    renderer = PhotoReelRenderer(MediaTools(Path("ffmpeg"), Path("ffprobe")))
+
+    def interrupted(_spec, _prepared, _overlay, temporary, _cover):
+        temporary.write_bytes(b"incomplete encoded prefix")
+        raise RuntimeError("controlled interrupted FFmpeg fixture")
+
+    monkeypatch.setattr(renderer, "_encode", interrupted)
+    with pytest.raises(RuntimeError, match="controlled interrupted"):
+        renderer.render(_spec(source, output, overwrite=True))
+    assert output.read_bytes() == b"previous-complete-revision"
+    assert not list(tmp_path.glob(".*.tmp.mp4"))
+
+
 def test_renderer_cover_cannot_overwrite_an_input_even_with_overwrite_enabled(
     tmp_path: Path,
 ) -> None:

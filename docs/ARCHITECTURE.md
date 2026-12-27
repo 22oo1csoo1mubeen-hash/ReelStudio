@@ -1,6 +1,6 @@
 # ReelStudio Architecture
 
-## Current phase status (2026-12-26)
+## Current phase status (2026-12-27)
 
 Phase 14 conditional development completion is checkpointed at `f6918f2` on `origin/main`.
 Phase 15's local track catalog, metadata adapter, deterministic ranking and private review gallery
@@ -12,9 +12,15 @@ for development; see its phase documentation. Phase 17 Automated Quality Assessm
 for development and owner-approved. Phase 18 is completed for development and checkpointed at
 `92b2fda`. Phase 19 integration is completed for development and checkpointed at `bff4652`; see
 `END_TO_END_PIPELINE.md`. Phase 20's local UI and API is owner-approved and checkpointed at
-`ea4cae4` on `origin/main`. Phase 21 scheduling is owner-approved for development completion and
-authorized for its checkpoint; Phase 22 reliability and resource optimization is authorized after
-that checkpoint.
+`ea4cae4` on `origin/main`. Phase 21 scheduling is owner-approved, completed and checkpointed at
+`a296ecdf` on `origin/main`. Phase 22 reliability and resource optimization is implemented and
+validated and owner-approved for development completion; checkpoint authorized; see
+`RELIABILITY_AND_PERFORMANCE.md`. It adds local health, storage, budget and recovery previews; a
+free-space safety floor; protected confirmed temp cleanup; redacted rotating logs; SQLite backup
+and isolated restore; within/cross-GOP static-photo checks; and repeatable offline workload/resource
+measurements. No speedup is claimed against the unmatched historical run. The AC-connected one-time
+schedule check remains unverified. Phase 23 is authorized after this checkpoint; Phase 24 has not
+started.
 `reelstudio.scheduling` reuses the Phase 19 pipeline, stores configuration and execution records in
 the existing ignored SQLite database, and invokes the same pipeline from Windows Task Scheduler,
 CLI and UI. A persistent cross-process lease protects manual UI and scheduled runs from overlap.

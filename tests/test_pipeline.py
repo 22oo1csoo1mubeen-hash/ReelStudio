@@ -222,6 +222,41 @@ def test_saved_only_pipeline_stops_without_fabricating_candidates(tmp_path: Path
     assert "No usable candidates" in session["state"]["warnings"][0]
 
 
+def test_resumed_pipeline_elapsed_is_current_attempt_not_session_age() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from reelstudio.pipeline.engine import _elapsed_metrics
+
+    now = datetime.now(UTC)
+    created = (now - timedelta(hours=12)).isoformat()
+    elapsed, age = _elapsed_metrics(created, 100.0, now, 104.25)
+    assert elapsed == 4.25
+    assert age is not None and 43_199 < age < 43_201
+
+
+def test_controlled_interrupted_session_resumes_offline_without_duplicate_session(
+    tmp_path: Path,
+) -> None:
+    root = _project_root(tmp_path)
+    store = PipelineStore(root)
+    store.create("interrupted-offline-fixture", "evaluation", PipelineConfig().to_dict())
+    store.record("interrupted-offline-fixture", "preflight", "preflight", "complete", {})
+    store.finish("interrupted-offline-fixture", "interrupted", {})
+
+    result = PipelineEngine(root).run(
+        mode="evaluation",
+        saved_only=True,
+        resume_session_id="interrupted-offline-fixture",
+    )
+
+    assert result.session_id == "interrupted-offline-fixture"
+    assert result.status == "insufficient_candidates"
+    assert result.provider_requests == 0
+    sessions = store.recent_sessions()
+    assert len(sessions) == 1
+    assert sessions[0]["session_id"] == "interrupted-offline-fixture"
+
+
 def test_production_plan_fails_closed_without_accepted_asset(tmp_path: Path) -> None:
     plan = PipelineEngine(_project_root(tmp_path)).plan(mode="production")
     assert plan.blockers

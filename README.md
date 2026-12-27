@@ -2,7 +2,7 @@
 
 ReelStudio is a local-first Python system planned to generate premium, original Instagram Reels.
 
-**Current work:** Phase 20 is completed and pushed to `origin/main` at `ea4cae4`. Phase 21 scheduling is owner-approved and being checkpointed; recurring generation remains disabled and no daily time is configured. Its offline Task Scheduler evaluation used nine saved candidates, rendered two and selected two with zero provider requests. See [Automatic scheduling](docs/AUTOMATIC_SCHEDULING.md), [Local web application](docs/LOCAL_WEB_APPLICATION.md) and [End-to-end pipeline](docs/END_TO_END_PIPELINE.md). Phase 22 reliability and performance work is authorized after the Phase 21 checkpoint.
+**Current work:** Phase 21 is completed, owner-approved and pushed at `a296ecdf4119dba97ef16472d017690d4d9726f9`; recurring generation remains disabled. Phase 22 is completed, validated and owner-approved; its authorized checkpoint is being prepared. It includes read-only health, storage and recovery previews; a 256 MiB safety floor; conservative confirmed cleanup; rotating redacted logs; SQLite backup and isolated restore; cross-GOP-aware static-photo validation; controlled fault tests; and repeated offline performance/resource measurements. All 465 collected native tests passed across bounded groups; Ruff lint/format and `git diff --check` passed. No matched pre/post speed improvement can be claimed because candidate work differed and no pre-change benchmark fixture was retained. The AC-connected one-time scheduled task remains unverified because the laptop was on battery. Phase 23 is authorized after the Phase 22 checkpoint. See [Reliability and performance](docs/RELIABILITY_AND_PERFORMANCE.md), [Automatic scheduling](docs/AUTOMATIC_SCHEDULING.md), [Local web application](docs/LOCAL_WEB_APPLICATION.md) and [End-to-end pipeline](docs/END_TO_END_PIPELINE.md).
 
 Phase 16 has an offline fingerprint/similarity engine, lifecycle-aware SQLite memory, CLI review
 commands and a private 20-case gallery combining synthetic fixtures with eight saved Phase 12
@@ -101,7 +101,15 @@ reel music curate-track <apple-track-id> --categories heartbreak --moods reflect
 reel music recommend <candidate-id>
 reel music brief <creative-brief.json>
 reel music gallery
+reel reliability health
+reel reliability storage
+reel reliability backup --destination "$env:USERPROFILE\ReelStudioBackups\backup-2026-12-26"
+reel reliability restore-test --backup "$env:USERPROFILE\ReelStudioBackups\backup-2026-12-26" --destination "$env:USERPROFILE\ReelStudioRestoreCheck\backup-2026-12-26"
 ```
+
+Reliability backups include the existing intelligence SQLite database and allowlisted local
+configuration, but exclude `.env.local`, credentials and media. `restore-test` requires a new
+isolated directory and refuses to overwrite the live project. See the reliability guide for limits.
 
 ## Local web application
 

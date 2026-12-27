@@ -1127,3 +1127,81 @@ powered-off or sleeping laptop. Its automatic timer still needs an owner-approve
 validation. Browser generation freshness, broad creative quality and production readiness remain
 Phase 23 work; resource optimization is authorized as Phase 22. Do not activate recurring
 generation or begin Phase 23 without explicit owner direction.
+
+### Phase 22 reliability implementation update (2026-12-27)
+
+Phase 21 was checkpointed to `origin/main` at `a296ecdf4119dba97ef16472d017690d4d9726f9` before
+Phase 22 work. Phase 22 is authorized and remains uncommitted, unpushed and not approved. No Phase
+23 work or recurring live task activation occurred.
+
+Implemented local-only `reel reliability health` and `storage`, a 256 MiB pre-run free-space guard,
+bounded JSONL pipeline transition logging that omits arbitrary payloads, consistent SQLite online
+backup plus isolated restore verification, and H.264 static sampling of exact-index P frames within
+one GOP. Provider credentials are presence-only in diagnostics; there are no health-check API
+requests. Backups include the SQLite state and allowlisted config, exclude `.env.local` and media,
+and refuse existing destinations. No cleanup of owner content is performed.
+
+The saved-only run `3c2cf3e2-4f4f-4be9-8edc-caf78dc4f008` assessed nine saved candidates, rendered
+three, selected two and used zero provider requests in 40.262 s active/41.026 s wall. The historical
+38.769 s run rendered two; these runs are not comparable. New render durations were 16.313, 9.556
+and 7.403 s. The static case passed with within-GOP mean differences 0.0033 and changed-pixel
+fractions 0.0. One saved candidate also passed all three explicit background modes. All outputs
+remain evaluation-only.
+
+Native read-only checks confirmed FFmpeg/FFprobe resolution and SQLite `quick_check`. The DB
+reported nine session rows marked running/interrupted with no active pipeline lease; health reports
+`review_required` and does not auto-resume or clear them. The SQLite backup and isolated restore
+each passed `quick_check`; the active DB was not overwritten. Storage inventory measured 259.46 GB
+free, 33.25 MB data, 15.04 MB cache, 4.05 KB logs and 837.85 MB private reports. The laptop power
+status was `Offline`, so AC-connected scheduler validation was not performed. No provider request,
+new dependency or additional expenditure occurred.
+
+Six focused reliability tests cover backup/restore, credential omission, log redaction, low-space
+blocking and encoded static/moving H.264 fixtures. One earlier full-suite attempt before the
+legacy test-double fallback had 449 passes and two failures; the compatibility fix passed both in a
+focused rerun. Final native Windows regression then passed **453 tests in 77.50 seconds** with the
+installed FFmpeg/FFprobe. Ruff lint passed and all **162 Python files under `src` and `tests`**
+passed formatting checks. Frontend Biome lint, TypeScript typecheck and Vite build passed; the build
+retains two non-fatal Lucide `use client` directive warnings. `git diff --check` passed with
+ordinary line-ending notices. Git ignore checks confirmed `.env.local`, the SQLite database,
+private gallery and pipeline log are ignored, and no tracked ignored files exist. The private
+report is `references/reports/reliability/phase22-review/index.html`. The repository-wide Ruff
+format check was blocked by access denied on the pre-existing `.pytest-phase17-focused` directory;
+the requested source/test scope passed. Phase 22 remains in progress and uncommitted pending owner
+review. Process-tree CPU/peak memory, temp peak, matched performance, a broader fault matrix, safe
+cleanup, provider-expiry/budget status and AC timer validation remain open.
+
+### Phase 22 final-refinement update (2026-12-27)
+
+Conservative cleanup and a read-only recovery preview are implemented. The preview distinguishes
+lease/process status, saved-only or persisted generation, local recovery candidates, fixture orphans
+and uncertain external outcomes. One local pre-generation session was resumed with explicit
+`--saved-only`; it rendered three and selected two using zero provider requests. Other historical
+rows were not resumed or deleted. Temp cleanup is limited to aged recognized temporary files under
+fixed output/cache roots, requires `--apply --confirm`, acquires the shared operation lock, rechecks
+size/mtime, and reports locked files. No real file was eligible; isolated cleanup tests passed.
+
+Three repeats of each explicit background mode and three full saved-only runs measured wall time,
+process-tree CPU and sampled peak working set. Full-pipeline medians: 42.391 s wall (42.289–42.554),
+56.844 s sampled process-tree CPU (55.953–60.203), 1,331,863,552 B sampled peak working set
+(1,331,216,384–1,380,519,936). Mode render medians were 11.142 s static, 15.136 s animated and
+9.544 s moving footage. A session temp-pattern sample peaked at 3,198,726 B; full session artifacts
+peaked at 9,178,710 B. Sampling may miss short-lived children. Historical Phase 19/22 runs rendered
+different counts, so no matched before/after speedup is claimed. Renders and quality assessment
+dominated measured stages; no optimization rewrite was justified.
+
+Static validation combines within-GOP predictive frames (existing 1.5 full-resolution bound) with
+blurred quarter-size cross-GOP structure (2.0 bound). Identical detailed encoded frames measured
+1.0326 cross-GOP difference; a controlled one-pixel-per-GOP slow shift measured 3.1279–6.3684 and
+was rejected. Full FFprobe/decode checks remain. One combined regression invocation received
+`KeyboardInterrupt` at the cross-GOP fixture; that fixture passed separately. Bounded native test
+groups covered all 465 collected tests (181 + 86 + 15 + 129 + 54). Ruff lint and formatting passed
+(162 source/test files). Frontend Biome/typecheck/build passed earlier in this refinement; two
+non-fatal vendor Lucide warnings remain. No provider calls, new dependencies or added expenditure.
+
+Phase 22 is completed, validated and owner-approved; its checkpoint is authorized. Phase 23 is
+authorized after the checkpoint. The one-time AC-connected Task Scheduler validation could not run while the laptop was on
+battery; exact later instructions are in `RELIABILITY_AND_PERFORMANCE.md`. The 256 MiB free-space
+check is a safety floor, not a workload-sized completion guarantee. Process telemetry is sampled,
+provider token expiry is not stored, and historical session/provider correlation can remain
+uncertain. The private gallery is `references/reports/reliability/phase22-review/index.html`.

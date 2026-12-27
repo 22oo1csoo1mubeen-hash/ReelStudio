@@ -1,5 +1,18 @@
 # ReelStudio Development Instructions
 
+## Current Phase 22 final-review handover (2026-12-27)
+
+Phase 22 is owner-approved for development completion; its authorized GitHub checkpoint is in
+progress. Phase 21 remains
+checkpointed at `a296ecdf4119dba97ef16472d017690d4d9726f9` on `origin/main`. Final regression
+coverage was 465/465 collected native tests across bounded runs; the cross-GOP fixture passed when
+run alone after combined invocations intermittently ended in `KeyboardInterrupt`. Ruff lint and
+format checks passed for `src` and `tests`. No provider requests or added expenditure occurred.
+The AC-connected one-time scheduler check remains outstanding because the machine was on battery.
+Do not start Phase 23 or enable recurring generation. Review `docs/RELIABILITY_AND_PERFORMANCE.md`
+and its private report for final checkpoint evidence. Phase 23 is authorized after the checkpoint;
+do not begin Phase 24.
+
 ## Current Phase 20/21 handover (2026-12-26)
 
 Phase 20 is owner-approved and checkpointed at `ea4cae4ae31f34d14f7d154df87cbc21c0a55d70` on
@@ -263,3 +276,20 @@ owner approval; do not begin Phase 19.
 ## Phase 18 and Phase 19 current handover (2026-12-25)
 
 Phase 18 is finalized for development at commit `92b2fda2837e17484f18028dc64a4003d292f6a7` on `origin/main`; its documented scoring, evidence, six-case correction-benchmark and production limitations remain. Phase 19 is implemented and pending owner review, uncommitted and unpushed. The fresh run used three sequential Gemini requests and produced nine candidates, two rejected, three rendered and two evaluation selections. A separate offline saved-candidate run used zero provider requests and produced two selections. See `docs/END_TO_END_PIPELINE.md` and the Phase 19 progress record. Final native validation passed 421 tests; Ruff, formatting, diff and Git privacy checks passed. Production still fails closed without owner-accepted authorized backgrounds; music availability/rights and broad aesthetic/originality evidence remain incomplete. Do not begin Phase 20.
+
+## Superseding current handover (2026-12-27)
+
+Phase 21 is completed and pushed to `origin/main` at
+`a296ecdf4119dba97ef16472d017690d4d9726f9`; the recurring Task Scheduler task remains disabled.
+Phase 22 implementation and validation are ready for owner review, still unapproved, uncommitted
+and unpushed. Read `docs/RELIABILITY_AND_PERFORMANCE.md` and the private report for full evidence.
+It now includes read-only health/storage/recovery, provider-budget snapshots, the 256 MiB safety
+floor, fixed-root confirmed temp cleanup, redacted rotating logs, backup/restore, within/cross-GOP
+static-photo validation, repeated offline benchmarks and operational fault coverage. All 465
+collected native tests passed across bounded groups; the final slow-motion fixture passed separately
+after combined invocations intermittently received `KeyboardInterrupt`. Ruff lint and format passed
+for 162 source/test files. Frontend lint/typecheck/build passed earlier in the refinement. No
+matched historical before/after speedup is claimed. One historical orphan remains uncertain and
+untouched; one local session safely resumed saved-only. The machine was on battery, so the AC timer
+test remains manual. No provider calls, new dependencies or additional expenditure occurred. Do not
+commit/push Phase 22 or start Phase 23 before owner approval. Keep recurring live generation off.

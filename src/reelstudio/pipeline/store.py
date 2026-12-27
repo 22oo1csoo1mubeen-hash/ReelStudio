@@ -8,6 +8,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from reelstudio.reliability.logging import log_pipeline_transition
+
 
 class PipelineStore:
     def __init__(self, project_root: Path) -> None:
@@ -167,6 +169,13 @@ class PipelineStore:
                 "UPDATE pipeline_sessions SET updated_at=? WHERE session_id=?",
                 (now, session_id),
             )
+        log_pipeline_transition(
+            self.path.parent.parent,
+            session_id=session_id,
+            stage=stage,
+            status=status,
+            payload=payload,
+        )
 
     def finish(self, session_id: str, status: str, state: dict[str, Any]) -> None:
         with self.connect() as db:

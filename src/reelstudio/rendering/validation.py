@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from reelstudio.rendering.spec import ReelRenderSpec
 from reelstudio.rendering.tools import MediaTools
@@ -135,14 +135,23 @@ def validate_video(path: Path, spec: ReelRenderSpec, tools: MediaTools) -> dict[
 
 def validate_motion(path: Path, spec: ReelRenderSpec, tools: MediaTools) -> dict[str, Any]:
     final_frame = max(0, spec.frame_count - 1)
-    times = sorted(
-        {
-            0.0,
-            (spec.frame_count // 2) / spec.frame_rate,
-            final_frame / spec.frame_rate,
-        }
+    sample_indices, cross_gop_indices = (
+        _static_sample_indices(path, spec, tools) if spec.motion.mode == "static" else ([], [])
     )
-    frames = [decode_frame(path, timestamp, tools) for timestamp in times]
+    if len(sample_indices) == 3:
+        times = [index / spec.frame_rate for index in sample_indices]
+        frames = [decode_frame_index(path, index, tools) for index in sample_indices]
+        sample_policy = "H.264 P frames within one GOP, decoded by exact frame index"
+    else:
+        times = sorted(
+            {
+                0.0,
+                (spec.frame_count // 2) / spec.frame_rate,
+                final_frame / spec.frame_rate,
+            }
+        )
+        frames = [decode_frame(path, timestamp, tools) for timestamp in times]
+        sample_policy = "start/mid/end timestamp samples"
     baseline = np.asarray(frames[0], dtype=np.int16)
     changes = []
     for image in frames[1:]:
@@ -157,26 +166,35 @@ def validate_motion(path: Path, spec: ReelRenderSpec, tools: MediaTools) -> dict
             }
         )
     if spec.motion.mode == "static":
-        excessive = [
-            item
-            for item in changes
-            if item["mean_absolute_difference"] > 1.5
-            or item["fraction_pixels_changed_over_3"] > 0.12
-        ]
+        excessive = [item for item in changes if item["mean_absolute_difference"] > 1.5]
         if excessive:
             raise VideoValidationError(
-                f"Static mode produced visibly changing decoded frames: {excessive}."
+                f"Static mode produced changing predictive-frame reconstructions: {excessive}."
+            )
+        cross_gop_changes = _cross_gop_structural_differences(
+            [decode_frame_index(path, index, tools) for index in cross_gop_indices]
+        )
+        if any(item["mean_absolute_difference"] > 2.0 for item in cross_gop_changes):
+            raise VideoValidationError(
+                "Static mode contains cross-GOP structural change beyond the 2.0 reduced-frame "
+                f"motion bound: {cross_gop_changes}."
             )
         return {
             "mode": "static",
             "decoded_sample_times": times,
+            "sample_policy": sample_policy,
             "frame_differences": changes,
+            "cross_gop_structural_differences": cross_gop_changes,
+            "cross_gop_sample_indices": cross_gop_indices,
+            "cross_gop_motion_bound": 2.0,
             "encoder_reconstruction_tolerance": {
-                "max_mean_absolute_difference": 1.5,
-                "max_fraction_pixels_changed_over_3": 0.12,
+                "max_predictive_frame_mean_absolute_difference": 1.5,
                 "reason": (
-                    "Low-amplitude H.264 reconstruction variation was visible in a real static "
-                    "photo encode; mean-difference and changed-pixel bounds remain enforced."
+                    "The former frame-zero-to-midpoint comparison mixed an I frame with a P "
+                    "frame. Independent I/P quantization can differ even for identical source "
+                    "pixels. Predictive frames from separated time regions are compared; the "
+                    "full-resolution mean threshold is unchanged and changed-pixel fraction "
+                    "remains diagnostic."
                 ),
             },
             "visually_static_within_tolerance": True,
@@ -195,6 +213,120 @@ def validate_motion(path: Path, spec: ReelRenderSpec, tools: MediaTools) -> dict
         "motion_detected": True,
         "boundary_pixels_checked": True,
     }
+
+
+def _static_sample_indices(
+    path: Path, spec: ReelRenderSpec, tools: MediaTools
+) -> tuple[list[int], list[int]]:
+    """Return within-GOP precision samples and matched-position cross-GOP motion samples."""
+    if not hasattr(tools, "ffprobe"):
+        return [], []
+    command = [
+        str(tools.ffprobe),
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_frames",
+        "-show_entries",
+        "frame=best_effort_timestamp_time,pict_type",
+        "-of",
+        "json",
+        str(path),
+    ]
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=max(30, spec.duration_seconds * 10),
+            check=False,
+        )
+        payload = json.loads(result.stdout) if result.returncode == 0 else {}
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
+        payload = {}
+    groups: list[list[int]] = []
+    current: list[int] = []
+    for index, frame in enumerate(payload.get("frames", [])):
+        is_key = str(frame.get("key_frame", "0")) == "1" or frame.get("pict_type") == "I"
+        if is_key:
+            if current:
+                groups.append(current)
+            current = []
+        elif frame.get("pict_type") == "P":
+            current.append(index)
+    if current:
+        groups.append(current)
+    if not groups:
+        return [], []
+    # Stay within one GOP: even P-frame reconstruction can settle after each
+    # I-frame, so cross-GOP comparisons can recreate the same false positive.
+    predictive = max(groups, key=len)
+    if len(predictive) < 3:
+        return [], []
+    positions = [round((len(predictive) - 1) * ratio) for ratio in (0.2, 0.6, 0.95)]
+    precision = [predictive[position] for position in positions]
+    motion_groups = [groups[round((len(groups) - 1) * ratio)] for ratio in (0.0, 0.5, 1.0)]
+    structural = [group[round((len(group) - 1) * 0.6)] for group in motion_groups if group]
+    return precision, list(dict.fromkeys(structural))
+
+
+def _cross_gop_structural_differences(frames: list[Image.Image]) -> list[dict[str, float]]:
+    """Compare blurred quarter-size frames to suppress quantization while retaining scene motion."""
+    if len(frames) < 2:
+        return []
+    baseline = _structural_frame(frames[0])
+    return [
+        {
+            "mean_absolute_difference": round(
+                float(np.abs(_structural_frame(frame) - baseline).mean()), 4
+            )
+        }
+        for frame in frames[1:]
+    ]
+
+
+def _structural_frame(image: Image.Image) -> np.ndarray:
+    size = (max(1, image.width // 4), max(1, image.height // 4))
+    reduced = image.resize(size, Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(0.6))
+    return np.asarray(reduced, dtype=np.int16)
+
+
+def decode_frame_index(path: Path, frame_index: int, tools: MediaTools) -> Image.Image:
+    """Decode a precisely indexed frame, avoiding timestamp seek ambiguity."""
+    command = [
+        str(tools.ffmpeg),
+        "-hide_banner",
+        "-nostdin",
+        "-v",
+        "error",
+        "-i",
+        str(path),
+        "-vf",
+        f"select='eq(n,{frame_index})'",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "png",
+        "pipe:1",
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise VideoValidationError("Could not decode an indexed sample frame.") from exc
+    if result.returncode or not result.stdout:
+        detail = result.stderr.decode("utf-8", errors="replace")[-600:]
+        raise VideoValidationError("FFmpeg could not decode an indexed sample frame: " + detail)
+    try:
+        with Image.open(io.BytesIO(result.stdout)) as image:
+            image.load()
+            return image.convert("RGB")
+    except OSError as exc:
+        raise VideoValidationError("Indexed decoded frame was not a readable image.") from exc
 
 
 def decode_frame(path: Path, timestamp: float, tools: MediaTools) -> Image.Image:

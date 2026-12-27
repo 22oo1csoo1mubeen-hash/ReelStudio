@@ -662,3 +662,32 @@
 - Test boundary: The one-time Task Scheduler check uses saved evaluation candidates with no provider calls. It does not claim live creative quality or production readiness. Full native execution evidence and the AC-only timer limitation are recorded in `docs/PROGRESS.md`.
 - Cost and privacy: No new dependency, hosted service or paid provider; credentials remain outside task arguments. Additional expenditure is $0.
 - Limitations: An interactive user must be signed in and the laptop powered on and connected to AC for daily generation. No wake-from-sleep or system power setting is changed. The status-only trigger was timed and observed; the AC-only daily generation trigger was not tested while connected to AC. The current settings expose two stable zones (Asia/Kolkata and UTC); broad Windows/IANA timezone mapping is not implemented. Normal fresh UI generation and Phase 23's broader end-to-end quality gates remain open.
+
+
+## ADR-049: Measure static frames within matching H.264 reconstruction states
+
+- Status: Phase 22 implementation is completed, validated and owner-approved; checkpoint authorized (2026-12-27).
+- Evidence: The Phase 19 static false-positive MP4 was not retained. An identical-frame encoded
+  fixture reproduced large I/P reconstruction differences. The old start/mid/end metric can compare
+  samples from different GOP reconstruction states even when source frames are identical.
+- Decision: For static-photo mode, inspect FFprobe picture types and compare exact-index P frames
+  within the longest single GOP. Keep the 1.5 mean-difference failure bound; retain changed-pixel
+  fraction as a diagnostic rather than an independent failure gate. Preserve full FFprobe and
+  full-decode validation. If suitable P-frame metadata is unavailable, retain the timestamp-based
+  fallback and report its sample policy.
+- Trade-off: Single-GOP sampling can miss very slow changes spanning GOP boundaries. A complementary
+  cross-GOP structural comparison now downsamples and blurs frames before checking; the controlled
+  identical-texture fixture measured 1.0326 while slow one-pixel-per-GOP shifts measured 3.1279 to
+  6.3684 against a 2.0 bound. This is not a universal semantic motion detector. The prior rejected
+  output cannot be retrospectively reclassified.
+- Reliability slice: Add local health/storage commands, a 256 MiB free-space preflight, payload-
+  redacted rotating stage logs and a consistent SQLite backup/isolated-restore path. The fixed
+  reserve is documented, tested and does not trigger deletion.
+- Performance/cost: Three repeated same-input runs per mode and three saved-only pipeline repeats
+  report medians/ranges for wall time, stage/render time, process-tree CPU/working set and temp
+  footprint in `RELIABILITY_AND_PERFORMANCE.md`. Historical Phase 19/22 work differed and is not a
+  valid before/after comparison; no speedup is claimed. All 465 collected native tests passed across
+  bounded groups; some combined invocations ended in `KeyboardInterrupt` at the cross-GOP fixture,
+  which passed in isolation. Ruff lint/format and diff checks passed. No provider calls, dependencies
+  or expenditure were added. Phase 22 is owner-approved; the AC-connected one-time scheduler test
+  remains outstanding. Phase 23 is authorized after this checkpoint.

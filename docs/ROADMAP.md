@@ -273,10 +273,12 @@ alter the seven-stage, 25-phase roadmap.
 - Acceptance: A native Task Scheduler status-only timer fired successfully, and a one-time offline pipeline execution completed. The daily-generation timer remains untested while connected to AC; the task deliberately waits for AC power and owner activation before registration.
 
 ### Phase 22: Reliability and resource optimization
-- Objective: Improve recovery and resource use.
-- Deliverables: Resource profiles and recovery tests.
+- Status (2026-12-27): Completed, validated and owner-approved; the requested checkpoint is being prepared. Phase 21 is checkpointed at `a296ecdf`.
+- Objective: Improve recovery and resource use without weakening quality, cost, rights or production gates.
+- Deliverables: Read-only health, storage, budget and recovery diagnostics; a 256 MiB safety floor; protected confirmed cleanup of aged recognized temp files under fixed roots; rotated redacted stage logs; SQLite backup and isolated restore; within-GOP and cross-GOP static-photo checks; repeated offline benchmarks and a private reliability report.
 - Dependencies: Full pipeline.
-- Acceptance: Limits and failures are verified.
+- Evidence: Three matched repetitions per background mode and three saved-only pipeline runs are recorded in `RELIABILITY_AND_PERFORMANCE.md`, including wall, process-tree CPU, sampled peak working set, stage durations, artifact and temp sizes. All three modes passed. No before/after speedup is claimed because the historical workload differs. Cross-GOP structural sampling detects controlled slow motion while suppressing high-detail encoding variation. Safe resume, cleanup, budget, provider-fault, backup and operational cases have regression coverage. All 465 native tests passed across bounded groups, with Ruff lint/format and diff check passing.
+- Remaining limits: The AC-connected one-time offline scheduled trigger was not run while battery-powered; the historical unmatched orphan remains unchanged; the single cross-GOP fixture was also run separately after combined test invocations intermittently received `KeyboardInterrupt`; process telemetry is sampled and may miss short-lived subprocess peaks. Recurring generation remains disabled. Phase 23 is authorized after the Phase 22 checkpoint.
 
 ## Stage 7 — Final Validation and Improvement
 

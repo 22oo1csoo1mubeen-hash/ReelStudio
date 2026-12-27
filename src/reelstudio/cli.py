@@ -103,6 +103,15 @@ from reelstudio.references.semantic_service import (
 from reelstudio.references.service import get_reference as get_reference_record
 from reelstudio.references.service import list_references as list_reference_records
 from reelstudio.references.service import scan_references
+from reelstudio.reliability import (
+    BackupError,
+    backup_state,
+    cleanup_temporary_files,
+    health_snapshot,
+    recovery_snapshot,
+    storage_snapshot,
+    verify_backup,
+)
 from reelstudio.rendering.engine import PhotoReelRenderer, ReelRenderError
 from reelstudio.rendering.gallery import run_gallery as run_static_gallery
 from reelstudio.rendering.images import ImagePreparationError, inspect_photo
@@ -195,6 +204,12 @@ pipeline_app = typer.Typer(
     no_args_is_help=True, help="Run, resume and review the complete local Reel pipeline"
 )
 schedule_app = typer.Typer(help="Inspect and control local Windows daily Reel scheduling.")
+reliability_app = typer.Typer(
+    no_args_is_help=True, help="Check local health, storage and private backups."
+)
+reliability_app = typer.Typer(
+    no_args_is_help=True, help="Check local health, storage and private backups."
+)
 _RESEARCH_CATEGORY_OPTION = typer.Option(
     [], "--category", help="Category; repeat for multiple categories."
 )
@@ -224,6 +239,7 @@ app.add_typer(quality_app, name="quality")
 app.add_typer(ranking_app, name="rank")
 app.add_typer(pipeline_app, name="pipeline")
 app.add_typer(schedule_app, name="schedule")
+app.add_typer(reliability_app, name="reliability")
 _REFERENCE_IDS_OPTION = typer.Option(
     None, "--id", help="Analyze only this reference identifier; may be repeated."
 )
@@ -231,6 +247,13 @@ _REPORT_OUTPUT_OPTION = typer.Option(
     None,
     "--output",
     help="Optional path inside references/reports; defaults to a format-specific filename.",
+)
+_RELIABILITY_BACKUP_DESTINATION_OPTION = typer.Option(
+    ..., "--destination", help="New backup directory outside the project root."
+)
+_RELIABILITY_RESTORE_BACKUP_OPTION = typer.Option(..., "--backup", exists=True, file_okay=False)
+_RELIABILITY_RESTORE_DESTINATION_OPTION = typer.Option(
+    ..., "--destination", help="New isolated directory; must not exist."
 )
 _TYPOGRAPHY_TEXT_ARGUMENT = typer.Argument(..., help="Original text to render.")
 _TYPOGRAPHY_PRESET_OPTION = typer.Option("editorial", "--preset")
@@ -3454,3 +3477,70 @@ def schedule_remove_test_task(
         typer.echo(f"Test task was not removed: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(json.dumps({"removed": True, "task_name": task_name}, indent=2))
+
+
+@reliability_app.command("health")
+def reliability_health() -> None:
+    """Run local-only prerequisite checks; no provider requests are made."""
+    typer.echo(json.dumps(health_snapshot(find_project_root()), indent=2))
+
+
+@reliability_app.command("storage")
+def reliability_storage() -> None:
+    """Report local disk and ReelStudio storage usage without deleting files."""
+    typer.echo(json.dumps(storage_snapshot(find_project_root()), indent=2))
+
+
+@reliability_app.command("recovery")
+def reliability_recovery() -> None:
+    """Preview pending session dispositions without resuming or changing them."""
+    try:
+        result = recovery_snapshot(find_project_root())
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        typer.echo(f"Recovery inventory failed: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(result, indent=2))
+
+
+@reliability_app.command("cleanup")
+def reliability_cleanup(
+    apply: bool = typer.Option(False, "--apply", help="Delete eligible stale temporary files."),
+    confirm: bool = typer.Option(False, "--confirm", help="Confirm the displayed cleanup scope."),
+    minimum_age_hours: int = typer.Option(24, min=1, max=8760),
+) -> None:
+    """Preview stale temp files; deletion is limited to fixed output/cache temp patterns."""
+    try:
+        result = cleanup_temporary_files(
+            find_project_root(), apply=apply, confirm=confirm, minimum_age_hours=minimum_age_hours
+        )
+    except (OSError, RuntimeError, ValueError) as exc:
+        typer.echo(f"Temporary cleanup stopped safely: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(result, indent=2))
+
+
+@reliability_app.command("backup")
+def reliability_backup(
+    destination: Path = _RELIABILITY_BACKUP_DESTINATION_OPTION,
+) -> None:
+    """Back up the state database and non-secret runtime configuration locally."""
+    try:
+        result = backup_state(find_project_root(), destination)
+    except (BackupError, OSError, sqlite3.Error) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(result, indent=2))
+
+
+@reliability_app.command("restore-test")
+def reliability_restore_test(
+    backup: Path = _RELIABILITY_RESTORE_BACKUP_OPTION,
+    destination: Path = _RELIABILITY_RESTORE_DESTINATION_OPTION,
+) -> None:
+    """Verify a backup by restoring to a new isolated directory, never the active project."""
+    try:
+        result = verify_backup(backup, destination)
+    except (BackupError, OSError, ValueError, sqlite3.Error) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(result, indent=2))
