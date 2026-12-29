@@ -277,7 +277,7 @@ class WebApplication:
             with sqlite3.connect(self.db_path) as db:
                 revision_rows = db.execute(
                     "SELECT folder FROM web_revisions WHERE candidate_id IN "
-                    f"({marks}) ORDER BY created_at DESC",
+                    f"({marks}) ORDER BY created_at ASC, rowid ASC",
                     tuple(ids),
                 ).fetchall()
             for row in revision_rows:
@@ -762,8 +762,13 @@ class WebApplication:
                 storage_result = enforce_approved_storage_cap(
                     self.root, max_mb=cap_mb, reviews_by_candidate=all_reviews
                 )
-            # Clean up raw downloaded source background once the owner finalizes review.
-            if load_background_settings(self.root).auto_cleanup_consumed_raw:
+            # Keep raw source background intact on approve so Regenerate -> Change transformation
+            # can re-render cleanly from the untouched original source while the reel stays active.
+            # Delete raw source immediately only when the owner rejects the reel.
+            if (
+                decision == "rejected"
+                and load_background_settings(self.root).auto_cleanup_consumed_raw
+            ):
                 from reelstudio.media.storage_policy import cleanup_consumed_raw_background
 
                 bg_info = manifest.get("background") or {}

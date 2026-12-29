@@ -1004,6 +1004,104 @@ def test_regenerate_transformation_picks_distinct_recipe(tmp_path: Path, monkeyp
     assert res["component"] == "transformation"
     new_recipe = captured[-1]["brief"].visual_treatment["recipe_id"]
     assert new_recipe and new_recipe != "golden_memory"
+    assert captured[-1]["brief"].visual_treatment["retransform_source"] == "original"
+
+
+def test_regenerate_transformation_falls_back_to_transformed_when_raw_missing(
+    tmp_path: Path, monkeypatch
+) -> None:
+    app, candidate_id, revision_id = _app(tmp_path)
+    found = app.find_package(candidate_id, revision_id)
+    assert found is not None
+    manifest, folder = found
+    _seed_brief_for_regen(tmp_path, manifest, folder)
+    # Simulate an already-approved reel whose original raw file was previously cleaned up.
+    brief_path = Path(str((manifest.get("artifacts") or {})["brief"]))
+    brief_data = json.loads(brief_path.read_text(encoding="utf-8"))
+    raw_path = Path(brief_data["background"]["source_path"])
+    tx_path = tmp_path / "data" / "transformed_fallback.png"
+    tx_path.parent.mkdir(parents=True, exist_ok=True)
+    tx_path.write_bytes(raw_path.read_bytes())
+    raw_path.unlink()
+    manifest.setdefault("visual_treatment", {})["transformed_background_path"] = str(tx_path)
+    (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    captured: list[dict] = []
+    _fake_save_render(monkeypatch, captured)
+
+    res = app.regenerate_component("transformation", candidate_id, revision_id)
+    assert res["component"] == "transformation"
+    assert captured[-1]["brief"].background.source_path == str(tx_path)
+    assert captured[-1]["brief"].visual_treatment["retransform_source"] == "transformed_fallback"
+
+
+def test_session_view_orders_revisions_oldest_to_newest_for_frontend_fold(
+    tmp_path: Path, monkeypatch
+) -> None:
+    app, candidate_id, revision_id = _app(tmp_path)
+    found = app.find_package(candidate_id, revision_id)
+    assert found is not None
+    manifest, folder = found
+    _seed_brief_for_regen(tmp_path, manifest, folder)
+    captured: list[dict] = []
+    _fake_save_render(monkeypatch, captured)
+
+    first = app.regenerate_component(
+        "typography", candidate_id, revision_id, {"font_family": "Inter"}
+    )
+    second = app.regenerate_component(
+        "typography", candidate_id, first["revision_id"], {"font_family": "Caveat"}
+    )
+    view = app.session_view(str(manifest["session_id"]))
+    assert view is not None
+    rev_ids = [
+        pkg["revision_id"] for pkg in view["packages"] if pkg["candidate_id"] == candidate_id
+    ]
+    assert rev_ids[-2:] == [first["revision_id"], second["revision_id"]]
+
+
+def test_approve_preserves_raw_background_while_reject_cleans_it(tmp_path: Path) -> None:
+    import shutil
+    import sqlite3
+
+    app, candidate_id, revision_id = _app(tmp_path)
+    (tmp_path / "config").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(
+        Path(__file__).resolve().parents[1] / "config" / "backgrounds.yaml",
+        tmp_path / "config" / "backgrounds.yaml",
+    )
+    found = app.find_package(candidate_id, revision_id)
+    assert found is not None
+    manifest, folder = found
+    raw = tmp_path / "assets" / "backgrounds" / "pixabay" / "videos" / "keep_me.mp4"
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    raw.write_bytes(b"x" * 2048)
+    manifest.setdefault("background", {})["asset_id"] = "keep_me"
+    manifest["background"]["source_path"] = str(raw)
+    (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    app.review(candidate_id, revision_id, "approved")
+    assert raw.exists()
+
+    # On reject of a different revision, raw cleanup still runs.
+    raw2 = tmp_path / "assets" / "backgrounds" / "pixabay" / "videos" / "drop_me.mp4"
+    raw2.write_bytes(b"y" * 2048)
+    rev2 = f"{candidate_id}:r-rej"
+    folder2 = folder.parent / "rej"
+    folder2.mkdir(parents=True, exist_ok=True)
+    m2 = {
+        **manifest,
+        "revision_id": rev2,
+        "background": {**manifest["background"], "asset_id": "drop_me", "source_path": str(raw2)},
+    }
+    (folder2 / "manifest.json").write_text(json.dumps(m2), encoding="utf-8")
+    with sqlite3.connect(app.db_path) as db:
+        db.execute(
+            "INSERT INTO web_revisions VALUES(?,?,?,?,?)",
+            (candidate_id, rev2, str(folder2), revision_id, "2026-12-29T12:00:00+00:00"),
+        )
+    app.review(candidate_id, rev2, "rejected", "unsuitable_background")
+    assert not raw2.exists()
 
 
 def test_regenerate_background_excludes_old_asset_and_sha(tmp_path: Path, monkeypatch) -> None:

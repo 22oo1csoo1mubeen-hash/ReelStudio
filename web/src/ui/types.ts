@@ -48,6 +48,8 @@ export type Package = {
   preview_url: string
   export_url: string
   evaluation_export_url: string
+  media_deleted?: boolean
+  media_deleted_reason?: string | null
   review?: { decision: string; reason?: string; revision_id: string; created_at: string }
 }
 export type Session = {

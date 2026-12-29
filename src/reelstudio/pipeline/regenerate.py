@@ -303,10 +303,15 @@ def regenerate_transformation(
 ) -> tuple[dict[str, Any], Path, str]:
     """Re-transform the same background source using a different filmic recipe and re-render."""
     brief = _load_brief(manifest)
+    retransform_source = "original"
     if not Path(brief.background.source_path).is_file():
-        raise RuntimeError(
-            "Original source file is no longer on disk; use 'Change background' instead."
+        tx_path = str(
+            (manifest.get("visual_treatment") or {}).get("transformed_background_path") or ""
         )
+        if not tx_path or not Path(tx_path).is_file():
+            raise RuntimeError("Background media missing on disk; use 'Change background' instead.")
+        brief = replace(brief, background=replace(brief.background, source_path=tx_path))
+        retransform_source = "transformed_fallback"
     current_recipe = str((manifest.get("visual_treatment") or {}).get("recipe_id") or "")
     recipe_ids = [r.recipe_id for r in RECIPES]
     choices = [rid for rid in recipe_ids if rid != current_recipe] or recipe_ids
@@ -320,7 +325,11 @@ def regenerate_transformation(
         picked = choices[0]
     updated = replace(
         brief,
-        visual_treatment={**brief.visual_treatment, "recipe_id": picked},
+        visual_treatment={
+            **brief.visual_treatment,
+            "recipe_id": picked,
+            "retransform_source": retransform_source,
+        },
     )
     return _save_rendered_revision(
         root=root,
