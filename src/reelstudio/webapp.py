@@ -787,6 +787,12 @@ class WebApplication:
         if found is None:
             raise ValueError("Feedback must match an exact saved candidate revision.")
         manifest, _ = found
+        recent = self.store.recent_sessions(1)
+        if recent and str(manifest.get("session_id", "")) != str(recent[0]["session_id"]):
+            raise RuntimeError(
+                "Feedback is closed for previous reels. "
+                "You can only submit feedback for the latest generated session."
+            )
         result = self.feedback.record(
             candidate_id=candidate_id,
             revision_id=revision_id,

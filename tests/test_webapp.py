@@ -962,7 +962,9 @@ def test_regenerate_typography_bounds_anchor_and_validation(tmp_path: Path, monk
     assert b_low.typography.minimum_size_px == 48
     assert b_low.typography.target_size_px == 48
     spec_low = composition_request(b_low, tmp_path / "out.mp4")
-    assert spec_low.anchor == "top-left"
+    assert spec_low.anchor == "top-center"
+    assert spec_low.alignment == "left"
+    assert spec_low.position == (0.5, 0.14)
 
     app.regenerate_component(
         "typography",
@@ -1132,3 +1134,18 @@ def test_regenerate_music_live_excludes_all_three_displayed_tracks(
     assert "Song One" not in titles
     assert "Song Two" not in titles
     assert "Song Three" not in titles
+
+
+def test_feedback_rejected_for_previous_session_reels(tmp_path: Path) -> None:
+    app, candidate_id, revision_id = _app(tmp_path)
+    # Create a newer session so the original reel moves to Previous reels.
+    newer_sid = str(uuid.uuid4())
+    app.store.create(newer_sid, "evaluation", {})
+    with pytest.raises(RuntimeError, match="closed for previous reels"):
+        app.record_feedback(
+            {
+                "candidate_id": candidate_id,
+                "revision_id": revision_id,
+                "ratings": {"content": 4},
+            }
+        )

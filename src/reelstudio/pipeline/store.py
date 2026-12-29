@@ -90,7 +90,8 @@ class PipelineStore:
             raise ValueError("Session listing limit must be between 1 and 100.")
         with self.connect() as db:
             rows = db.execute(
-                "SELECT session_id FROM pipeline_sessions ORDER BY created_at DESC LIMIT ?",
+                "SELECT session_id FROM pipeline_sessions "
+                "ORDER BY created_at DESC, rowid DESC LIMIT ?",
                 (limit,),
             ).fetchall()
         return [session for row in rows if (session := self.session(str(row[0])))]

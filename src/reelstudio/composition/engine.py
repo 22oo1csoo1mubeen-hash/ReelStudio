@@ -466,7 +466,7 @@ class CompositionEngine:
                         anchor=spec.anchor or position[1],
                         x=spec.position[0] if spec.position is not None else position[2],
                         y=spec.position[1] if spec.position is not None else position[3],
-                        width=0.82,
+                        width=0.76 if spec.anchor is not None else 0.82,
                         height=_block_height(spec, size),
                         color=color,
                         letter_spacing=spec.letter_spacing,

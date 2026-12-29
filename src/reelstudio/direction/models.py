@@ -303,6 +303,7 @@ def composition_request(
     effects_values = treatment.get("effects", {})
     grade = ColorGradeSpec(**grade_values) if isinstance(grade_values, dict) else ColorGradeSpec()
     effects = EffectsSpec(**effects_values) if isinstance(effects_values, dict) else EffectsSpec()
+    anchor, position = _resolve_composition_placement(brief.typography.preferred_anchor)
     return CompositionSpec(
         source=Path(brief.background.source_path),
         output=output,
@@ -336,9 +337,8 @@ def composition_request(
         font_italic=brief.typography.italic,
         line_height=brief.typography.line_height,
         alignment=brief.typography.alignment if brief.typography.alignment != "auto" else None,
-        anchor=_resolve_composition_anchor(
-            brief.typography.preferred_anchor, brief.typography.alignment
-        ),
+        position=position,
+        anchor=anchor,
         color=None,
         aesthetic=brief.typography.composition_aesthetic,
         safe_area=SafeArea(),
@@ -352,10 +352,10 @@ def composition_request(
     )
 
 
-def _resolve_composition_anchor(preferred: str, alignment: str) -> str | None:
+def _resolve_composition_placement(preferred: str) -> tuple[str | None, tuple[float, float] | None]:
     value = (preferred or "").strip().casefold()
     if not value or value == "auto":
-        return None
+        return None, None
     valid = {
         "top-left",
         "top-center",
@@ -368,15 +368,16 @@ def _resolve_composition_anchor(preferred: str, alignment: str) -> str | None:
         "bottom-right",
     }
     if value in valid:
-        return value
-    h = "left" if alignment == "left" else "right" if alignment == "right" else "center"
+        return value, None
     if value == "top":
-        return f"top-{h}"
+        # Keep the text box horizontally centered inside SafeArea; alignment styles lines inside it.
+        return "top-center", (0.5, 0.14)
     if value == "middle":
-        return "center" if h == "center" else f"center-{h}"
+        return "center", (0.5, 0.48)
     if value == "bottom":
-        return f"bottom-{h}"
-    return None
+        # Anchor cleanly above the Instagram Reels right-edge icon column (y >= 0.68).
+        return "bottom-center", (0.5, 0.66)
+    return None, None
 
 
 def _natural_lines(text: str, *, maximum: int = 32) -> str:
