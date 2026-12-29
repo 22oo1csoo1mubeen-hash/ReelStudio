@@ -1,6 +1,6 @@
 ﻿# Project progress
 
-**Updated:** 2026-12-27. **Latest product checkpoint:** Phase 24, commit `31f4950c13d713038ced0f7389c26d5d13f8cdb8` on `origin/main`.
+**Updated:** 2026-12-28. **Latest product checkpoint:** Phase 24, commit `31f4950c13d713038ced0f7389c26d5d13f8cdb8` on `origin/main`.
 
 All 25 planned development phases (0–24) are complete for development. Several phases have explicit research-quality, rights, creative-quality or production limitations; completion does not imply that the system is production-ready. The [roadmap](ROADMAP.md) is the concise phase index. Technical details belong in the component references and [architecture decisions](DECISIONS.md), not repeated here.
 
@@ -11,6 +11,7 @@ All 25 planned development phases (0–24) are complete for development. Several
 - CLI help and a read-only Microsoft Edge/API smoke check passed. The local app and `/api/state` returned HTTP 200 with zero page errors.
 - `git diff --check` and Git privacy checks passed. No ignored file is tracked.
 - Reported additional expenditure for the latest validation is $0. No live provider requests were made for repository cleanup.
+- Gemini run-recovery refinement: ReelStudio-local daily Gemini request/token caps are disabled; usage and uncertain failed-call reservations remain tracked. The web worker now resumes saved work automatically up to three times after HTTP 503. Focused validation passed 108 tests with one FFmpeg-dependent test skipped; account-specific Google quota remains unknown.
 
 Detailed Phase 23 integration evidence remains in [the validation record](history/phase23-validation.md). Current maintenance findings and test qualifications are in [the cleanup report](REPOSITORY_CLEANUP.md).
 

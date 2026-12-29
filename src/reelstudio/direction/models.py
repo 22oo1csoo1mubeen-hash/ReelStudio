@@ -156,6 +156,8 @@ class PlaybackDirection:
     motion_start_scale: float
     motion_end_scale: float
     crop_strategy: str = "center"
+    motion_start_focal: tuple[float, float] = (0.5, 0.5)
+    motion_end_focal: tuple[float, float] = (0.5, 0.5)
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.duration_seconds) or not 1 <= self.duration_seconds <= 60:
@@ -254,7 +256,11 @@ class CreativeBrief:
             background["search_concepts"] = tuple(background.get("search_concepts", ()))
             data["background"] = BackgroundDirection(**background)
             data["typography"] = TypographyDirection(**data["typography"])
-            data["playback"] = PlaybackDirection(**data["playback"])
+            pb_raw = dict(data["playback"])
+            for fk in ("motion_start_focal", "motion_end_focal"):
+                if fk in pb_raw and pb_raw[fk] is not None:
+                    pb_raw[fk] = tuple(pb_raw[fk])
+            data["playback"] = PlaybackDirection(**pb_raw)
             data["warnings"] = tuple(data.get("warnings", ()))
             return cls(**data)
         except (KeyError, TypeError, json.JSONDecodeError) as exc:
@@ -278,10 +284,18 @@ def composition_request(
             motion = MotionSpec()
         else:
             playback = brief.playback
+            start_focal = tuple(playback.motion_start_focal)
+            end_focal = tuple(playback.motion_end_focal)
+            if playback.photo_motion == "pan_horizontal" and start_focal[0] == end_focal[0]:
+                start_focal, end_focal = (0.30, 0.50), (0.70, 0.50)
+            elif playback.photo_motion == "pan_vertical" and start_focal[1] == end_focal[1]:
+                start_focal, end_focal = (0.50, 0.30), (0.50, 0.70)
             motion = MotionSpec(
                 mode=playback.photo_motion,
                 start_scale=playback.motion_start_scale,
                 end_scale=playback.motion_end_scale,
+                start_focal=start_focal,
+                end_focal=end_focal,
             )
     playback = brief.playback
     treatment = brief.visual_treatment
@@ -322,6 +336,9 @@ def composition_request(
         font_italic=brief.typography.italic,
         line_height=brief.typography.line_height,
         alignment=brief.typography.alignment if brief.typography.alignment != "auto" else None,
+        anchor=_resolve_composition_anchor(
+            brief.typography.preferred_anchor, brief.typography.alignment
+        ),
         color=None,
         aesthetic=brief.typography.composition_aesthetic,
         safe_area=SafeArea(),
@@ -333,6 +350,33 @@ def composition_request(
         diagnostics_dir=diagnostics_dir,
         overwrite=overwrite,
     )
+
+
+def _resolve_composition_anchor(preferred: str, alignment: str) -> str | None:
+    value = (preferred or "").strip().casefold()
+    if not value or value == "auto":
+        return None
+    valid = {
+        "top-left",
+        "top-center",
+        "top-right",
+        "center-left",
+        "center",
+        "center-right",
+        "bottom-left",
+        "bottom-center",
+        "bottom-right",
+    }
+    if value in valid:
+        return value
+    h = "left" if alignment == "left" else "right" if alignment == "right" else "center"
+    if value == "top":
+        return f"top-{h}"
+    if value == "middle":
+        return "center" if h == "center" else f"center-{h}"
+    if value == "bottom":
+        return f"bottom-{h}"
+    return None
 
 
 def _natural_lines(text: str, *, maximum: int = 32) -> str:

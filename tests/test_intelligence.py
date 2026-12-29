@@ -170,7 +170,8 @@ def test_repeated_http_503_sets_cooldown_before_a_new_reservation(tmp_path):
     assert error.value.code == "provider_http_503"
     assert provider.calls == 2
     assert client.ledger.summary()["reservations"] == 1
-    assert client.ledger.cooldown_remaining("gemini") > 299
+    cooldown_left = client.ledger.cooldown_remaining("gemini")
+    assert 1 <= cooldown_left <= 15
     with pytest.raises(IntelligenceError) as cooled:
         client.generate(request)
     assert cooled.value.code == "provider_cooldown"
@@ -187,6 +188,23 @@ def test_local_daily_request_budget_stops_before_provider_call(tmp_path):
     with pytest.raises(IntelligenceError, match="daily request budget"):
         client.generate(request)
     assert provider.calls == 1
+
+
+def test_unbounded_local_caps_allow_requested_calls_and_output_reservations(tmp_path):
+    provider = SequenceProvider(["ok"] * 17)
+    client = IntelligenceClient(
+        tmp_path,
+        daily_request_limit=None,
+        daily_estimated_token_limit=None,
+        providers={"gemini": provider},
+        minimum_interval_seconds=0,
+    )
+    for index in range(17):
+        client.generate(
+            IntelligenceRequest(f"request_{index}", "Write a short line", max_output_tokens=2_000)
+        )
+    assert provider.calls == 17
+    assert client.ledger.summary()["reservations"] == 17
 
 
 def test_router_rejects_unavailable_or_unsupported_capability(tmp_path):
@@ -208,7 +226,8 @@ def test_free_model_config_is_strict(tmp_path):
     source_root = Path(__file__).parents[1]
     shutil.copytree(source_root / "config", tmp_path / "config")
     client = load_intelligence_client(tmp_path)
-    assert client.daily_request_limit == 16
+    assert client.daily_request_limit is None
+    assert client.daily_estimated_token_limit is None
     path = tmp_path / "config"
     (path / "intelligence.yaml").write_text(
         (path / "intelligence.yaml")

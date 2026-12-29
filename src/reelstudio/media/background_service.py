@@ -8,6 +8,7 @@ import time
 import unicodedata
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 from reelstudio.knowledge.base import KnowledgeError, query_knowledge
 from reelstudio.media.background_library import BackgroundLibrary
@@ -22,8 +23,16 @@ from reelstudio.media.background_providers import (
     PixabayProvider,
     ProviderPage,
     ProviderRequestError,
+    WikimediaCommonsProvider,
 )
 from reelstudio.media.background_settings import load_background_settings
+from reelstudio.media.extra_providers import (
+    CoverrProvider,
+    InternetArchiveProvider,
+    NasaMediaProvider,
+    PexelsProvider,
+    UnsplashProvider,
+)
 
 
 class BackgroundDiscovery:
@@ -35,7 +44,13 @@ class BackgroundDiscovery:
         self.settings = load_background_settings(project_root)
         self.providers = providers or [
             PixabayProvider(project_root),
+            WikimediaCommonsProvider(project_root),
+            NasaMediaProvider(project_root),
+            InternetArchiveProvider(project_root),
             OpenverseProvider(project_root),
+            CoverrProvider(project_root),
+            UnsplashProvider(project_root),
+            PexelsProvider(project_root),
         ]
         self.last_failures: list[dict[str, str]] = []
         self._last_network_request = 0.0
@@ -178,6 +193,365 @@ class BackgroundDiscovery:
         values = sorted(ranked.values(), key=lambda item: (-item.suitability_score, item.asset_id))
         self.library.save_candidates(values)
         return values
+
+    def replenish_for_queries(
+        self,
+        *,
+        queries: tuple[str, ...],
+        media_kinds: tuple[str, ...] = ("photo", "video"),
+        max_requests: int | None = None,
+        max_downloads: int | None = None,
+        category: str = "",
+        emotional_tone: str = "",
+        preferred_providers: tuple[str, ...] | None = None,
+    ) -> dict[str, Any]:
+        """Bounded, cursor-rotating fresh acquisition with strict visual deduplication."""
+        from reelstudio.media.background_download import BackgroundProviderError, download_candidate
+        from reelstudio.media.background_memory import BackgroundMemory
+        from reelstudio.media.background_models import BackgroundError
+
+        memory = BackgroundMemory(
+            self.root,
+            cooldown_reels=self.settings.cooldown_reels,
+            allow_reuse_after_cooldown=self.settings.allow_reuse_after_cooldown,
+        )
+        req_budget = (
+            self.settings.max_search_requests_per_run
+            if max_requests is None
+            else max(0, max_requests)
+        )
+        dl_budget = (
+            self.settings.max_downloads_per_run if max_downloads is None else max(0, max_downloads)
+        )
+        provider_order = preferred_providers or self.settings.providers
+        provider_stats = memory.provider_metrics()
+
+        def _provider_rank(prov: BackgroundProvider) -> tuple[float, str, int, str]:
+            st = provider_stats.get(prov.name) or {}
+            searches = int(st.get("searches", 0))
+            sr = float(st.get("search_ok", 0)) / searches if searches >= 3 else 0.75
+            dls = int(st.get("downloads", 0))
+            dup_rate = float(st.get("dup_rejects", 0)) / max(1, dls) if dls >= 3 else 0.0
+            # Higher reliability and lower duplicate rate first; rotate by oldest last_used_at.
+            reliability = round(sr - (0.35 * dup_rate), 2)
+            last_used = str(st.get("last_used_at") or "")
+            config_idx = provider_order.index(prov.name) if prov.name in provider_order else 99
+            return (-reliability, last_used, config_idx, prov.name)
+
+        active_providers = [
+            p
+            for name in provider_order
+            for p in self.providers
+            if p.name == name and p.available() and not self.library.cooldown_remaining(p.name)
+        ]
+        if preferred_providers is None:
+            active_providers.sort(key=_provider_rank)
+        summary: dict[str, Any] = {
+            "requests_made": 0,
+            "cache_hits": 0,
+            "candidates_seen": 0,
+            "downloaded": [],
+            "downloaded_by_provider": {},
+            "providers_tried": [],
+            "skipped_existing_or_cooldown": 0,
+            "rejected_duplicates": 0,
+            "quality_rejected": 0,
+            "failures": [],
+        }
+        if not active_providers or not queries or req_budget <= 0 or dl_budget <= 0:
+            return summary
+
+        existing_assets = self.library.list()
+        known_ids = {item.asset_id for item in existing_assets if item.file_path}
+        recent_creators = memory.recent_creators(limit=12)
+        requests_used = 0
+        downloads_used = 0
+        candidate_pool: list[BackgroundCandidate] = []
+        seen_in_batch: set[str] = set()
+        providers_tried: set[str] = set()
+        video_unsupported = {"openverse", "unsplash"}
+        photo_unsupported = {"archive", "coverr"}
+        other_photo_providers = {
+            p.name
+            for p in active_providers
+            if p.name not in photo_unsupported and p.name != "pixabay"
+        }
+
+        for query in queries:
+            if requests_used >= req_budget or downloads_used >= dl_budget:
+                break
+            for kind in media_kinds:
+                if requests_used >= req_budget or downloads_used >= dl_budget:
+                    break
+                for provider in active_providers:
+                    if requests_used >= req_budget:
+                        break
+                    if kind == "video" and provider.name in video_unsupported:
+                        continue
+                    if kind == "photo" and provider.name in photo_unsupported:
+                        continue
+                    # Standard Pixabay keys cap photos at 1280px (below 1080x1920 crop gate).
+                    if kind == "photo" and provider.name == "pixabay" and other_photo_providers:
+                        continue
+                    page_num, order = memory.next_search_cursor(
+                        provider=provider.name, query=query, media_kind=kind
+                    )
+                    request = BackgroundSearch(
+                        query=query,
+                        media_kind=kind,  # type: ignore[arg-type]
+                        page=page_num,
+                        per_page=self.settings.per_query_limit,
+                        orientation="vertical",
+                        order=order,  # type: ignore[arg-type]
+                    )
+                    providers_tried.add(provider.name)
+                    t0 = time.perf_counter()
+                    try:
+                        page = self.search(request, provider_name=provider.name)
+                    except (OSError, RuntimeError, ValueError) as exc:
+                        elapsed_ms = int((time.perf_counter() - t0) * 1000)
+                        memory.record_provider_metric(
+                            provider.name,
+                            searches=1,
+                            latency_ms=elapsed_ms,
+                            error=str(exc)[:240],
+                        )
+                        summary["failures"].append(
+                            {
+                                "provider": provider.name,
+                                "query": query,
+                                "kind": kind,
+                                "error": str(exc)[:240],
+                            }
+                        )
+                        continue
+                    elapsed_ms = int((time.perf_counter() - t0) * 1000)
+                    if page.cached:
+                        summary["cache_hits"] += 1
+                    else:
+                        requests_used += 1
+                        memory.record_provider_metric(
+                            provider.name,
+                            searches=1,
+                            search_ok=1,
+                            latency_ms=elapsed_ms,
+                        )
+                    memory.record_search_history(
+                        provider=provider.name,
+                        media_kind=kind,
+                        query=query,
+                        page=page_num,
+                        sort_order=order,
+                        result_count=len(page.candidates),
+                    )
+                    memory.advance_search_cursor(
+                        provider=provider.name,
+                        query=query,
+                        media_kind=kind,
+                        page_used=page_num,
+                        order_used=order,
+                        total_hits=page.total_results,
+                        per_page=self.settings.per_query_limit,
+                    )
+                    for item in page.candidates:
+                        summary["candidates_seen"] += 1
+                        if item.asset_id in seen_in_batch or item.asset_id in known_ids:
+                            summary["skipped_existing_or_cooldown"] += 1
+                            continue
+                        seen_in_batch.add(item.asset_id)
+                        eligibility = memory.check_eligibility(
+                            asset_id=item.asset_id,
+                            provider=item.provider,
+                            provider_asset_id=item.provider_asset_id,
+                            source_url=item.listing_url,
+                        )
+                        if not eligibility.eligible:
+                            summary["skipped_existing_or_cooldown"] += 1
+                            continue
+                        # Quick crop resolution gate before spending bandwidth.
+                        cw, ch = portrait_crop_resolution(item.width, item.height)
+                        if (
+                            cw < self.settings.minimum_portrait_width
+                            or ch < self.settings.minimum_portrait_height
+                        ):
+                            summary["quality_rejected"] += 1
+                            memory.record_provider_metric(provider.name, quality_rejects=1)
+                            continue
+                        candidate_pool.append(
+                            replace(
+                                item,
+                                category=category or item.category,
+                                emotional_tone=emotional_tone or item.emotional_tone,
+                            )
+                        )
+
+        # Diversify downloads & prefer aestheticness: native portrait, cinematic/candid cues,
+        # quality engagement signals, unseen creators, and balanced provider spread.
+        def _rank_key(cand: BackgroundCandidate) -> tuple[int, int, float, str]:
+            kind_pref = 0 if cand.media_kind in media_kinds else 1
+            creator_repeat = 1 if cand.creator.casefold() in recent_creators else 0
+            aesthetic = _aesthetic_candidate_score(cand)
+            return (kind_pref, creator_repeat, -aesthetic, cand.asset_id)
+
+        candidate_pool.sort(key=_rank_key)
+        used_creators_now: set[str] = set()
+        used_providers_now: dict[str, int] = {}
+        # Prefer spreading downloads across distinct providers (keyed + no-key) before doubling up.
+        for cand in candidate_pool:
+            if downloads_used >= dl_budget:
+                break
+            ck = cand.creator.casefold()
+            if ck and ck in used_creators_now and len(candidate_pool) > dl_budget:
+                continue
+            if (
+                used_providers_now.get(cand.provider, 0) >= 2
+                and len({c.provider for c in candidate_pool}) > 1
+            ):
+                continue
+            try:
+                downloaded = download_candidate(
+                    self.root,
+                    cand,
+                    library=self.library,
+                    reject_near_duplicates=True,
+                )
+            except BackgroundProviderError as exc:
+                memory.record_provider_metric(cand.provider, downloads=1, error=str(exc)[:240])
+                summary["failures"].append(
+                    {"provider": cand.provider, "asset_id": cand.asset_id, "error": str(exc)[:240]}
+                )
+                if exc.status == 429:
+                    break
+                continue
+            except BackgroundError as exc:
+                msg = str(exc)
+                if "duplicate" in msg.casefold():
+                    summary["rejected_duplicates"] += 1
+                    memory.record_provider_metric(
+                        cand.provider, downloads=1, dup_rejects=1, error=msg[:240]
+                    )
+                else:
+                    summary["quality_rejected"] += 1
+                    memory.record_provider_metric(
+                        cand.provider, downloads=1, quality_rejects=1, error=msg[:240]
+                    )
+                    summary["failures"].append(
+                        {"provider": cand.provider, "asset_id": cand.asset_id, "error": msg[:240]}
+                    )
+                continue
+            downloads_used += 1
+            used_providers_now[cand.provider] = used_providers_now.get(cand.provider, 0) + 1
+            memory.record_provider_metric(cand.provider, downloads=1, download_ok=1)
+            if ck:
+                used_creators_now.add(ck)
+            known_ids.add(downloaded.asset_id)
+            summary["downloaded"].append(downloaded.asset_id)
+            summary["downloaded_by_provider"][cand.provider] = (
+                summary["downloaded_by_provider"].get(cand.provider, 0) + 1
+            )
+
+        summary["requests_made"] = requests_used
+        summary["providers_tried"] = sorted(providers_tried)
+        return summary
+
+
+_AESTHETIC_POS_TERMS = {
+    "aesthetic",
+    "rain",
+    "rainy",
+    "window",
+    "light",
+    "sunlight",
+    "shadow",
+    "morning",
+    "evening",
+    "dusk",
+    "twilight",
+    "night",
+    "street",
+    "alley",
+    "train",
+    "bus",
+    "railway",
+    "cafe",
+    "coffee",
+    "sky",
+    "clouds",
+    "fog",
+    "mist",
+    "reflection",
+    "balcony",
+    "corridor",
+    "vintage",
+    "film",
+    "quiet",
+    "minimal",
+    "calm",
+    "bokeh",
+    "silhouette",
+    "sunset",
+    "sunrise",
+    "horizon",
+    "empty",
+    "candid",
+    "cinematic",
+    "moody",
+}
+_AESTHETIC_NEG_TERMS = {
+    "corporate",
+    "office",
+    "meeting",
+    "business",
+    "handshake",
+    "logo",
+    "banner",
+    "sale",
+    "poster",
+    "infographic",
+    "chart",
+    "diagram",
+    "screenshot",
+    "meme",
+    "cartoon",
+    "illustration",
+    "vector",
+    "clipart",
+    "icon",
+    "watermark",
+    "selfie",
+    "conference",
+    "lecture",
+    "news",
+    "advertisement",
+    "promo",
+}
+
+
+def _aesthetic_candidate_score(cand: BackgroundCandidate) -> float:
+    """Rank candidates by aesthetic suitability: portrait framing, mood cues & engagement."""
+    score = 0.0
+    if cand.height >= cand.width:
+        score += 2.0
+    cw, ch = portrait_crop_resolution(cand.width, cand.height)
+    if cw >= 1080 and ch >= 1920:
+        score += 1.0
+    if cw >= 1440 and ch >= 2560:
+        score += 0.4
+    words = set(_words(" ".join((cand.title, *cand.tags))))
+    pos_hits = len(words & _AESTHETIC_POS_TERMS)
+    neg_hits = len(words & _AESTHETIC_NEG_TERMS)
+    score += min(2.0, pos_hits * 0.35)
+    score -= neg_hits * 1.25
+    tech = cand.technical if isinstance(cand.technical, dict) else {}
+    likes = tech.get("likes")
+    if isinstance(likes, (int, float)) and likes > 0:
+        import math
+
+        score += min(1.5, math.log10(likes + 1) * 0.45)
+    d2v = tech.get("d2v_ratio")
+    if isinstance(d2v, (int, float)) and d2v > 0:
+        score += min(0.8, float(d2v) * 2.0)
+    return score
 
 
 def score_candidate(

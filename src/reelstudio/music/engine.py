@@ -435,6 +435,11 @@ class MusicRecommendationEngine:
         recent_artist_names: tuple[str, ...] = (),
         historical_music_traits: dict[str, object] | None = None,
         feedback_preferences: dict[str, float] | None = None,
+        allow_live_discovered: bool = False,
+        trending_track_ids: frozenset[str] = frozenset(),
+        recent_identity_keys: tuple[str, ...] = (),
+        exclude_track_ids: frozenset[str] = frozenset(),
+        exclude_identity_keys: frozenset[str] = frozenset(),
     ) -> MusicRecommendation:
         prefs = preferences or OwnerMusicPreferences()
         traits = historical_music_traits or {}
@@ -475,7 +480,16 @@ class MusicRecommendationEngine:
             scored.append((score, index, direction, factors))
         scored.sort(key=lambda item: (-item[0], item[1]))
         matching_tracks = _rank_tracks(
-            context, tracks, prefs, recent_track_ids, recent_artist_names
+            context,
+            tracks,
+            prefs,
+            recent_track_ids,
+            recent_artist_names,
+            allow_live_discovered=allow_live_discovered,
+            trending_track_ids=trending_track_ids,
+            recent_identity_keys=recent_identity_keys,
+            exclude_track_ids=exclude_track_ids,
+            exclude_identity_keys=exclude_identity_keys,
         )
         learned = feedback_preferences or {}
         if learned:
@@ -522,15 +536,33 @@ class MusicRecommendationEngine:
                 else option
                 for option in options
             )
-            provider_status = "offline verified metadata catalog; current popularity unavailable"
-            limitations = (
-                "Identity is verified against the Apple India Store metadata record; "
-                "editorial tags are subjective.",
-                "Popularity and Instagram trend status are unknown; "
-                "no current trend claim is made.",
-                "Instagram availability and usage rights require account, region "
-                "and use-specific checks.",
-            )
+            if allow_live_discovered and any(
+                t.editorial_source in {"live_discovery", "live_chart_trending"} for _, t in selected
+            ):
+                provider_status = (
+                    "live trending charts + Apple iTunes discovery; "
+                    "Instagram availability and rights require manual check"
+                )
+                limitations = (
+                    "Tracks are freshly discovered from Apple Music RSS charts and/or iTunes "
+                    "metadata search; tags are heuristic matches, not human acoustic reviews.",
+                    "Chart trending reflects Apple Music/YouTube popularity, not guaranteed "
+                    "Instagram Reels audio trends or availability.",
+                    "Instagram availability and usage rights require account, region "
+                    "and use-specific checks.",
+                )
+            else:
+                provider_status = (
+                    "offline verified metadata catalog; current popularity unavailable"
+                )
+                limitations = (
+                    "Identity is verified against the Apple India Store metadata record; "
+                    "editorial tags are subjective.",
+                    "Popularity and Instagram trend status are unknown; "
+                    "no current trend claim is made.",
+                    "Instagram availability and usage rights require account, region "
+                    "and use-specific checks.",
+                )
         else:
             options = tuple(
                 _option(context, direction, factors, score, rank, traits)
@@ -560,17 +592,34 @@ def _rank_tracks(
     preferences: OwnerMusicPreferences,
     recent_track_ids: tuple[str, ...],
     recent_artist_names: tuple[str, ...] = (),
+    *,
+    allow_live_discovered: bool = False,
+    trending_track_ids: frozenset[str] = frozenset(),
+    recent_identity_keys: tuple[str, ...] = (),
+    exclude_track_ids: frozenset[str] = frozenset(),
+    exclude_identity_keys: frozenset[str] = frozenset(),
 ) -> list[tuple[float, MusicTrack]]:
     tone = context.emotional_tone.casefold()
     atmosphere = context.visual_atmosphere.casefold()
     ranked: list[tuple[float, MusicTrack]] = []
     seen_ids: set[str] = set()
     seen_versions: set[tuple[str, str]] = set()
+    recent_ident_set = {k.casefold() for k in recent_identity_keys}
+    excluded_ident_set = {k.casefold() for k in exclude_identity_keys}
     for track in tracks:
-        if not track.curated or track.track_id in seen_ids:
+        is_live = allow_live_discovered and track.editorial_source in {
+            "live_discovery",
+            "live_chart_trending",
+        }
+        if (
+            (not track.curated and not is_live)
+            or track.track_id in seen_ids
+            or track.track_id in exclude_track_ids
+        ):
             continue
         identity = (track.title.casefold(), track.artist.casefold())
-        if identity in seen_versions:
+        ident_key_check = f"{track.title.strip().casefold()}|{track.artist.strip().casefold()}"
+        if identity in seen_versions or ident_key_check in excluded_ident_set:
             continue
         seen_ids.add(track.track_id)
         seen_versions.add(identity)
@@ -627,8 +676,17 @@ def _rank_tracks(
             + 0.03 * track.editorial_confidence
             - situation_penalty
         )
-        if track.track_id in recent_track_ids:
-            score -= 0.16
+        ident_key = f"{track.title.strip().casefold()}|{track.artist.strip().casefold()}"
+        if is_live:
+            if (
+                track.track_id in trending_track_ids
+                or track.editorial_source == "live_chart_trending"
+            ):
+                score += 0.14
+            else:
+                score += 0.08
+        if track.track_id in recent_track_ids or ident_key in recent_ident_set:
+            score -= 0.18 if allow_live_discovered else 0.16
         if track.artist.casefold() in recent_artist_names:
             score -= 0.08
         ranked.append((score, track))
@@ -743,19 +801,31 @@ def _diverse_tracks(
 
 def _track_option(context: MusicContext, track: MusicTrack, score: float, rank: int) -> MusicOption:
     category = context.category.casefold()
-    rationale = (
-        f"Editorially tagged for {', '.join(track.category_tags)} and "
-        f"{', '.join(track.mood_tags)}; selected for the {category} context and "
-        f"{context.visual_atmosphere} background. Tags are subjective editorial guidance, "
-        "not catalog facts or a prediction of engagement."
-    )
+    is_live = track.editorial_source in {"live_discovery", "live_chart_trending"}
+    if is_live:
+        rationale = (
+            f"Live discovery ({track.editorial_source.replace('_', ' ')}): "
+            f"{track.editorial_note} Matched for the {category} context and "
+            f"{context.visual_atmosphere} background."
+        )
+    else:
+        rationale = (
+            f"Editorially tagged for {', '.join(track.category_tags)} and "
+            f"{', '.join(track.mood_tags)}; selected for the {category} context and "
+            f"{context.visual_atmosphere} background. Tags are subjective editorial guidance, "
+            "not catalog facts or a prediction of engagement."
+        )
     return MusicOption(
         option_id=f"{context.context_id}-track-{track.track_id}",
         rank=rank,
         title=f"{track.title} — {track.artist}",
         status="verified_track",
         suitability_status=(
-            "owner_approved" if track.owner_approved_at else "editorially_assessed"
+            "owner_approved"
+            if track.owner_approved_at
+            else "unreviewed"
+            if is_live
+            else "editorially_assessed"
         ),
         track_title=track.title,
         artist_name=track.artist,

@@ -107,11 +107,38 @@ export type ScheduleView = {
   latest_execution?: ScheduleExecution | null
   executions: ScheduleExecution[]
 }
+export type ProviderBudget = {
+  status: string
+  provider?: string
+  quota_day_pacific?: string
+  quota_reset_at_utc?: string
+  usage?: {
+    reservations?: number
+    successful?: number
+    failed?: number
+    pending?: number
+    estimated_input_tokens?: number
+    reserved_output_tokens?: number
+    reported_input_tokens?: number
+    reported_output_tokens?: number
+    failed_unconfirmed_estimated_tokens?: number
+  }
+  configured_request_limit?: number | null
+  configured_estimated_token_limit?: number | null
+  remaining_requests?: number | null
+  estimated_tokens_used?: number
+  remaining_estimated_tokens?: number | null
+  remaining_estimated_input_tokens?: number | null
+  cooldown_seconds_remaining?: number
+  provider_validity?: string
+}
 export type State = {
   ready: boolean
   status: string
   live_provider: string
   active_session_id: string | null
+  pending_review_count?: number
+  storage?: { reels_used_mb: number; reels_limit_mb: number }
   sessions: Session[]
   packages: Package[]
   preferences: Record<string, unknown>
@@ -121,4 +148,5 @@ export type State = {
     learned_preferences: Array<{ dimension: string; trait: string; support: number; mean_rating: number; confidence: number; direction: string }>
   }
   schedule: { config: ScheduleConfig; phase: number }
+  provider_budget?: ProviderBudget
 }

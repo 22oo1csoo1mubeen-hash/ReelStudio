@@ -207,9 +207,6 @@ schedule_app = typer.Typer(help="Inspect and control local Windows daily Reel sc
 reliability_app = typer.Typer(
     no_args_is_help=True, help="Check local health, storage and private backups."
 )
-reliability_app = typer.Typer(
-    no_args_is_help=True, help="Check local health, storage and private backups."
-)
 _RESEARCH_CATEGORY_OPTION = typer.Option(
     [], "--category", help="Category; repeat for multiple categories."
 )

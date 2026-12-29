@@ -13,12 +13,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from reelstudio.intelligence.usage import _pacific_quota_day
+from reelstudio.intelligence.usage import UsageLedger, _pacific_quota_day
 from reelstudio.pipeline.store import PipelineStore
 from reelstudio.reliability.operations import (
     BackupError,
     CleanupError,
     InsufficientStorageSpace,
+    _next_quota_reset_utc,
     backup_state,
     cleanup_temporary_files,
     health_snapshot,
@@ -299,16 +300,57 @@ def test_provider_budget_diagnostics_use_local_ledger_without_secrets(tmp_path: 
             "INSERT INTO intelligence_requests VALUES('gemini',?,'success',NULL,100,50,80,25)",
             (quota_day,),
         )
+        db.execute(
+            "INSERT INTO intelligence_requests VALUES('gemini',?,'failed',NULL,20,40,NULL,NULL)",
+            (quota_day,),
+        )
         db.execute("CREATE TABLE intelligence_provider_state(provider TEXT,cooldown_until REAL)")
         db.execute(
             "INSERT INTO intelligence_provider_state VALUES('gemini',?)", (time.time() + 30,)
         )
     result = provider_budget_snapshot(tmp_path)
-    assert result["remaining_requests"] == 15
-    assert result["estimated_tokens_used"] == 105
-    assert result["remaining_estimated_tokens"] == 19_895
+    assert result["remaining_requests"] == 14
+    assert result["estimated_tokens_used"] == 165
+    assert result["remaining_estimated_tokens"] == 19_835
+    assert result["usage"]["successful"] == 1
+    assert result["usage"]["failed"] == 1
+    assert result["usage"]["pending"] == 0
+    assert result["usage"]["reported_input_tokens"] == 80
+    assert result["usage"]["reported_output_tokens"] == 25
+    assert result["usage"]["failed_unconfirmed_estimated_tokens"] == 60
     assert result["cooldown_seconds_remaining"] > 0
     assert result["provider_validity"] == "not_checked"
+    assert datetime.fromisoformat(result["quota_reset_at_utc"]).tzinfo == UTC
+
+
+def test_provider_budget_snapshot_tracks_usage_without_local_daily_caps(tmp_path: Path) -> None:
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "intelligence.yaml").write_text(
+        "provider: gemini\ndaily_request_limit: null\ndaily_estimated_input_token_limit: null\n",
+        encoding="utf-8",
+    )
+    UsageLedger(tmp_path / "data" / "intelligence.sqlite3")
+    result = provider_budget_snapshot(tmp_path)
+    assert result["status"] == "local_ledger_only"
+    assert result["configured_request_limit"] is None
+    assert result["configured_estimated_token_limit"] is None
+    assert result["remaining_requests"] is None
+    assert result["remaining_estimated_tokens"] is None
+
+
+@pytest.mark.parametrize(
+    ("now", "expected"),
+    [
+        ("2026-12-27T17:21:44+00:00", "2026-12-28T08:00:00+00:00"),
+        ("2026-07-01T12:00:00+00:00", "2026-07-02T07:00:00+00:00"),
+        ("2026-03-08T12:00:00+00:00", "2026-03-09T07:00:00+00:00"),
+        ("2026-11-01T08:30:00+00:00", "2026-11-02T08:00:00+00:00"),
+    ],
+)
+def test_quota_reset_utc_tracks_pacific_daylight_saving(now: str, expected: str) -> None:
+    actual = _next_quota_reset_utc(datetime.fromisoformat(now))
+    assert actual == datetime.fromisoformat(expected)
 
 
 @pytest.mark.skipif(

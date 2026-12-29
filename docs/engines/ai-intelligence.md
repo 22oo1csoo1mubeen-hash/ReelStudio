@@ -16,13 +16,14 @@ Research checked against official provider documentation on 2026-12-21:
 Official references: [Gemini models](https://ai.google.dev/gemini-api/docs/models), [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), [Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits), [Gemini available regions](https://ai.google.dev/gemini-api/docs/available-regions), [Gemini Additional Terms](https://aistudio.google.com/docs/terms), [Groq Qwen 3.8 model](https://console.groq.com/docs/model/qwen/qwen3.8-27b), [Groq rate limits](https://console.groq.com/docs/rate-limits).
 
 Google states that quotas vary by project and model; the active RPM, input TPM and RPD are visible to the account in AI
-Studio but not exposed by the currently available application lookup. No exact account quota is asserted here. The local
-policy of 16 reservations and 20,000 estimated input plus reserved output tokens per provider per Google quota day
-(midnight Pacific) is a conservative application limit, not a provider quota. Successful requests are accounted with
-provider-reported token counts when available; estimates and output reservations remain for failed/unknown requests.
-Only requests definitively denied before inference by the local sandbox are reconciled out. HTTP failures and timeouts
-remain conservatively counted. Requests are paced at 1.5-second intervals, retried at most once
-after a retryable failure, and stopped with a persisted cooldown on rate limits. A configured 90-second timeout is used.
+Studio but not exposed by the currently available application lookup. No exact account quota is asserted here. The
+owner has disabled ReelStudio-local daily request and estimated-token ceilings; this does not change Google's Free
+Tier limits. The local ledger still records each request reservation, provider-reported usage, failures and cooldowns.
+Successful requests are accounted with provider-reported token counts when available; estimates and output reservations
+remain for failed/unknown requests. Only requests definitively denied before inference by the local sandbox are
+reconciled out. HTTP failures and timeouts remain conservatively counted. Requests are paced at 1.5-second intervals,
+retried at most once within a request, and use a persisted provider backoff after rate limits or repeated 503s. A
+configured 90-second timeout is used.
 
 The project owner confirmed the Google project is unbilled and remains on its Free tier. The selected model is listed
 with free Standard inference. No paid endpoint, paid model, grounding tool, billing mutation or second provider is used.
@@ -111,6 +112,20 @@ count, local approximate input tokens, reserved output tokens, provider-reported
 and a safe error code. It never stores prompts, images, responses or credentials. Request pacing and provider cooldowns
 persist there. Usage from the mock provider is counted separately from Gemini and Groq. Estimated input-token figures
 and output reservations are local bounds, not official provider usage.
+
+The loopback UI's generation screen reads this same local ledger through `/api/state` and `/api/budget`.
+It shows tracked usage, actual provider-reported tokens, unconfirmed failed-call estimates, cooldown and the next
+ledger rollover converted to Indian Standard Time. The underlying provider quota day still changes at midnight
+Pacific. Raw exception text and credential values are not displayed. Google account quota is not queried, so the
+panel is not a live RPM/TPM/RPD meter.
+
+The budget card separates Gemini-reported tokens from estimates held for failed calls. A failed HTTP 503
+reservation remains counted because the app cannot establish from that response alone whether inference began;
+the held estimate is not confirmed provider consumption. One Generate action can issue multiple provider requests.
+HTTP 503 is temporary service unavailability, not a daily quota verdict. The web worker waits through the recorded
+backoff and automatically resumes saved work up to three times, reusing completed language tasks. A persistent outage
+or provider rate/quota response can still pause a run; no local configuration can guarantee continuous Gemini
+availability or reveal account-specific Google limits.
 
 The private synthetic evaluation report is written under
 `references/reports/ai-intelligence/phase9-evaluation/`. Each successful case is atomically written immediately, so

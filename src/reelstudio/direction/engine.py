@@ -109,6 +109,13 @@ class CreativeDirectionEngine:
         exclude_asset_hashes: set[str] | None = None,
         learned_background_preferences: tuple[str, ...] = (),
         learned_font_families: tuple[str, ...] = (),
+        include_legacy_gallery: bool | None = None,
+        cooldown_memory: Any | None = None,
+        session_id: str | None = None,
+        recent_environment_fps: list[Any] | tuple[Any, ...] = (),
+        recent_creators: set[str] | None = None,
+        recent_recipes: list[str] | tuple[str, ...] = (),
+        prefer_asset_ids: set[str] | None = None,
     ) -> CreativeBrief:
         """Resolve one previously accepted Phase 10 candidate into a safe local brief."""
         candidate = self.content.get_candidate(candidate_id)
@@ -129,6 +136,14 @@ class CreativeDirectionEngine:
                 "quietly expressive",
             ),
         )
+        from reelstudio.media.visual_brief import build_visual_brief
+
+        vbrief = build_visual_brief(
+            str(candidate.get("display_text", "")),
+            category=category,
+            emotional_tone=str(candidate.get("emotional_tone", tone)),
+            seed=candidate_id,
+        )
         selected_mode, selected_asset, match_score, reason = self._select_background(
             candidate,
             mode,
@@ -136,10 +151,18 @@ class CreativeDirectionEngine:
             exclude_asset_ids=exclude_asset_ids,
             exclude_asset_hashes=exclude_asset_hashes,
             learned_background_preferences=learned_background_preferences,
+            include_legacy_gallery=include_legacy_gallery,
+            cooldown_memory=cooldown_memory,
+            session_id=session_id,
+            visual_brief=vbrief,
+            recent_environment_fps=recent_environment_fps,
+            recent_creators=recent_creators,
+            prefer_asset_ids=prefer_asset_ids,
         )
         if selected_asset is None:
             raise DirectionError(
-                "No local background meets the requested media and provenance requirements."
+                "No cooldown-eligible local background meets the requested media "
+                "and provenance requirements."
             )
         if not evaluation_mode and not selected_asset.production_eligible:
             raise DirectionError("Selected background is evaluation-only or not owner-accepted.")
@@ -219,7 +242,14 @@ class CreativeDirectionEngine:
             contrast_treatment="subtle renderer-selected shadow or scrim only when needed",
             composition_aesthetic=aesthetic,
         )
-        duration = min(9.0, max(5.0, reading + 1.2))
+        duration = _choose_reel_duration(
+            candidate_id=candidate_id,
+            category=category,
+            reading_seconds=reading,
+            word_count=len(text.split()),
+            mode=selected_mode,
+            source_duration_seconds=selected_asset.source_duration_seconds,
+        )
         playback = PlaybackDirection(
             duration_seconds=duration,
             trim_start_seconds=0.0,
@@ -258,22 +288,59 @@ class CreativeDirectionEngine:
         if mode is not None or asset_id is not None:
             decision_method += " with explicit gallery mode/asset input"
         visual_grade, visual_effects = _visual_treatment(category, tone)
+        from reelstudio.media.background_similarity import VisualProperties
+        from reelstudio.media.background_transform import select_recipe
+
+        approx_props = VisualProperties(
+            width=selected_asset.dimensions[0],
+            height=selected_asset.dimensions[1],
+            mean_luminance=0.45,
+            luminance_std=0.2,
+            shadow_fraction=0.2,
+            highlight_fraction=0.1,
+            mean_saturation=0.35,
+            warmth_index=0.0,
+            edge_clutter_overall=0.15,
+            edge_clutter_top=0.15,
+            edge_clutter_middle=0.15,
+            edge_clutter_bottom=0.15,
+            quietest_zone="middle",
+            vertical_luma_gradient=0.0,
+            dominant_mood_bucket="balanced_natural",
+        )
+        planned_recipe = select_recipe(
+            category=category,
+            emotional_tone=tone,
+            preferred_recipe=vbrief.preferred_mood_recipe,
+            props=approx_props,
+            recent_recipes=recent_recipes,
+            seed=f"{candidate_id}|{selected_asset.asset_id}",
+        )
         return CreativeBrief(
             brief_id=str(uuid.uuid4()),
             schema_version=1,
             created_at=datetime.now(UTC).isoformat(timespec="seconds"),
             content=content,
             creative_intent=content.creative_intent,
-            emotional_visual_direction=visual,
+            emotional_visual_direction=vbrief.primary_scene,
             reference_guidance=guidance,
             background=selected_asset,
             typography=typography,
             playback=playback,
             visual_treatment={
-                "color_grade": "restrained context grade" if visual_grade else "neutral",
+                "color_grade": "content_aware_filmic_transform",
+                "recipe_id": planned_recipe.recipe_id,
+                "recipe_label": planned_recipe.label,
+                "origin_label": "creatively_transformed_external",
+                "visual_brief": {
+                    "primary_scene": vbrief.primary_scene,
+                    "visual_directions": list(vbrief.visual_directions),
+                    "basis": vbrief.basis,
+                    "atmosphere": vbrief.atmosphere,
+                },
                 "grade": visual_grade,
                 "effects": visual_effects,
-                "selection_basis": "theme and tone rules; no pixel-level scene understanding",
+                "selection_basis": "contextual text brief + pixel-level filmic transform planning",
             },
             validation={
                 "candidate_accepted": True,
@@ -326,11 +393,39 @@ class CreativeDirectionEngine:
         exclude_asset_ids: set[str] | None = None,
         exclude_asset_hashes: set[str] | None = None,
         learned_background_preferences: tuple[str, ...] = (),
+        include_legacy_gallery: bool | None = None,
+        cooldown_memory: Any | None = None,
+        session_id: str | None = None,
+        visual_brief: Any | None = None,
+        recent_environment_fps: list[Any] | tuple[Any, ...] = (),
+        recent_creators: set[str] | None = None,
+        prefer_asset_ids: set[str] | None = None,
     ) -> tuple[str, BackgroundDirection | None, float, str]:
+        from reelstudio.media.background_similarity import compare_fingerprints
+
         blocked_ids = exclude_asset_ids or set()
         blocked_hashes = {value.casefold() for value in exclude_asset_hashes or set()}
+        cid = str(candidate.get("candidate_id") or "")
+        recent_creator_set = recent_creators or set()
+        use_legacy = include_legacy_gallery
+        if use_legacy is None:
+            # Explicit asset_id lookups (e.g. legacy CLI/tests) can still find dev gallery items,
+            # while automatic normal selection honors quarantine_legacy_gallery in backgrounds.yaml.
+            if asset_id:
+                use_legacy = True
+            else:
+                try:
+                    from reelstudio.media.background_settings import load_background_settings
+
+                    use_legacy = not load_background_settings(self.root).quarantine_legacy_gallery
+                except Exception:
+                    use_legacy = False
         assets = []
-        for asset in self._local_assets():
+        try:
+            local_pool = self._local_assets(include_legacy_gallery=bool(use_legacy))
+        except TypeError:
+            local_pool = self._local_assets()
+        for asset in local_pool:
             if asset.asset_id in blocked_ids:
                 continue
             asset_hash = str(getattr(asset, "sha256", "") or "").casefold()
@@ -338,6 +433,20 @@ class CreativeDirectionEngine:
                 asset_hash = str(_file_sha256(Path(asset.file_path)) or "").casefold()
             if asset_hash and asset_hash in blocked_hashes:
                 continue
+            if cooldown_memory is not None and not asset_id:
+                fp = cooldown_memory.get_fingerprint(str(asset.asset_id))
+                decision = cooldown_memory.check_eligibility(
+                    asset_id=str(asset.asset_id),
+                    provider=str(asset.provider),
+                    provider_asset_id=str(getattr(asset, "provider_asset_id", "")),
+                    source_url=str(getattr(asset, "listing_url", "")),
+                    sha256=asset_hash or None,
+                    fingerprint=fp,
+                    session_id=session_id,
+                    candidate_id=cid or None,
+                )
+                if not decision.eligible:
+                    continue
             assets.append(asset)
         if asset_id:
             assets = [x for x in assets if x.asset_id == asset_id]
@@ -362,22 +471,93 @@ class CreativeDirectionEngine:
                 )
                 if actual_mode != wanted:
                     continue
-                score, subject_match = _asset_relevance(candidate, asset)
-                if asset_id or (subject_match and score >= 0.38):
-                    cue_bonus, cue_label = _background_preference_bonus(
-                        asset, learned_background_preferences
+                score, subject_match = _asset_relevance(candidate, asset, visual_brief=visual_brief)
+                if not (asset_id or (subject_match and score >= 0.30)):
+                    continue
+                cue_bonus, cue_label = _background_preference_bonus(
+                    asset, learned_background_preferences
+                )
+                # Diversity-aware soft penalties: similar environment & recently used creator.
+                env_penalty = 0.0
+                if cooldown_memory is not None and recent_environment_fps:
+                    asset_fp = cooldown_memory.get_fingerprint(str(asset.asset_id))
+                    if asset_fp is not None:
+                        for recent_fp in recent_environment_fps:
+                            sim = compare_fingerprints(asset_fp, recent_fp)
+                            if sim.classification == "similar_environment":
+                                env_penalty = max(env_penalty, sim.diversity_penalty)
+                creator_penalty = (
+                    0.08
+                    if str(getattr(asset, "creator", "")).casefold() in recent_creator_set
+                    else 0.0
+                )
+                # Deterministic micro-jitter by candidate_id so tied candidates diversify naturally.
+                jitter = (
+                    int(hashlib.sha256(f"{cid}|{asset.asset_id}".encode()).hexdigest()[:4], 16)
+                    / 65535.0
+                ) * 0.04
+                # Aestheticness bonus from pixel-level composition (uncluttered, balanced light).
+                aesthetic_bonus = 0.0
+                if cooldown_memory is not None and hasattr(cooldown_memory, "get_properties"):
+                    props = cooldown_memory.get_properties(str(asset.asset_id))
+                    if isinstance(props, dict):
+                        clutter = float(props.get("edge_clutter_overall") or 0.18)
+                        luma = float(props.get("mean_luminance") or 0.45)
+                        sat = float(props.get("mean_saturation") or 0.35)
+                        if clutter <= 0.16:
+                            aesthetic_bonus += 0.07
+                        elif clutter >= 0.32:
+                            aesthetic_bonus -= 0.08
+                        if 0.16 <= luma <= 0.68:
+                            aesthetic_bonus += 0.05
+                        if 0.12 <= sat <= 0.52:
+                            aesthetic_bonus += 0.04
+                asset_dims = getattr(asset, "dimensions", None)
+                if isinstance(asset_dims, (tuple, list)) and len(asset_dims) == 2:
+                    asset_w, asset_h = int(asset_dims[0]), int(asset_dims[1])
+                else:
+                    asset_w = int(getattr(asset, "width", 0) or 0)
+                    asset_h = int(getattr(asset, "height", 0) or 0)
+                if asset_h > 0 and asset_h >= asset_w:
+                    aesthetic_bonus += 0.05
+                fresh_bonus = (
+                    0.18 if prefer_asset_ids and str(asset.asset_id) in prefer_asset_ids else 0.0
+                )
+                adjusted = max(
+                    0.0,
+                    min(
+                        1.0,
+                        score
+                        + cue_bonus
+                        + fresh_bonus
+                        + aesthetic_bonus
+                        + jitter
+                        - env_penalty
+                        - creator_penalty,
+                    ),
+                )
+                direction = _direction_from_asset(asset, wanted, adjusted)
+                notes = []
+                if fresh_bonus > 0:
+                    notes.append("Prioritized freshly discovered external media.")
+                if aesthetic_bonus >= 0.09:
+                    notes.append(f"Aesthetic composition bonus: +{aesthetic_bonus:.2f}.")
+                if visual_brief is not None:
+                    notes.append(
+                        f"Visual brief: {visual_brief.primary_scene} ({visual_brief.basis})."
                     )
-                    adjusted = min(1.0, score + cue_bonus)
-                    direction = _direction_from_asset(asset, wanted, adjusted)
-                    if cue_label:
-                        direction = replace(
-                            direction,
-                            selection_reason=(
-                                direction.selection_reason
-                                + f" Soft owner-feedback cue: {cue_label}."
-                            ),
-                        )
-                    matches.append((adjusted, direction))
+                if env_penalty > 0:
+                    notes.append(f"Environment diversity penalty: -{env_penalty:.2f}.")
+                if creator_penalty > 0:
+                    notes.append("Creator recently used penalty: -0.08.")
+                if cue_label:
+                    notes.append(f"Soft owner-feedback cue: {cue_label}.")
+                if notes:
+                    direction = replace(
+                        direction,
+                        selection_reason=direction.selection_reason + " " + " ".join(notes),
+                    )
+                matches.append((adjusted, direction))
             if matches:
                 score, result = max(matches, key=lambda item: item[0])
                 if mode_index:
@@ -385,8 +565,7 @@ class CreativeDirectionEngine:
                         result,
                         fallback_used=True,
                         selection_reason=(
-                            f"Preferred mode unavailable; used {wanted}. "
-                            f"Metadata-only score {score:.2f}; no visual subject detection."
+                            f"Preferred mode unavailable; used {wanted}. " + result.selection_reason
                         ),
                     )
                 return (
@@ -395,14 +574,23 @@ class CreativeDirectionEngine:
                     score,
                     result.selection_reason,
                 )
-        return requested_mode or "static_photo", None, 0.0, "No local eligible match."
+        return (
+            requested_mode or "static_photo",
+            None,
+            0.0,
+            "No cooldown-eligible local match."
+            if cooldown_memory is not None
+            else "No local eligible match.",
+        )
 
-    def _local_assets(self) -> list[Any]:
+    def _local_assets(self, *, include_legacy_gallery: bool = False) -> list[Any]:
         assets = [
             item
             for item in self.backgrounds.list()
             if item.file_path and Path(item.file_path).is_file()
         ]
+        if not include_legacy_gallery:
+            return assets
         gallery = (
             self.root
             / "references"
@@ -482,7 +670,9 @@ def _background_preference_bonus(
     return 0.0, None
 
 
-def _asset_relevance(candidate: dict[str, Any], asset: Any) -> tuple[float, bool]:
+def _asset_relevance(
+    candidate: dict[str, Any], asset: Any, *, visual_brief: Any | None = None
+) -> tuple[float, bool]:
     category = _canonical_category(str(candidate.get("primary_category", "")))
     asset_category = _canonical_category(str(getattr(asset, "category", "")))
     if asset_category and asset_category != category:
@@ -492,6 +682,10 @@ def _asset_relevance(candidate: dict[str, Any], asset: Any) -> tuple[float, bool
             ("life", "motivation"),
             ("romance", "shayari"),
             ("shayari", "romance"),
+            ("nostalgia", "life"),
+            ("life", "nostalgia"),
+            ("heartbreak", "shayari"),
+            ("shayari", "heartbreak"),
         }
         if (asset_category, category) not in generic_pairs:
             return 0.0, False
@@ -531,22 +725,26 @@ def _asset_relevance(candidate: dict[str, Any], asset: Any) -> tuple[float, bool
         )
     }
     subject_terms = {_SYNONYMS.get(x, x) for x in _SUBJECT_TERMS.get(category, {category})}
-    subject_overlap = subject_terms & asset_source_terms
+    brief_terms: set[str] = set()
+    if visual_brief is not None:
+        brief_terms = {_SYNONYMS.get(x, x) for x in getattr(visual_brief, "match_terms", ())}
+    subject_overlap = (subject_terms | brief_terms) & asset_source_terms
+    brief_overlap = brief_terms & (asset_source_terms | asset_intent_terms)
     context_overlap = text_terms & asset_source_terms
     query_overlap = text_terms & asset_intent_terms
     aesthetic_overlap = {_SYNONYMS.get(x, x) for x in _AESTHETIC_TERMS.get(category, set())} & (
         asset_source_terms | asset_intent_terms
     )
-    # Provider quality is only a small tie breaker. It cannot rescue a subject mismatch.
     score = min(
         1.0,
-        0.68 * min(1.0, len(subject_overlap) / 2)
-        + 0.17 * min(1.0, len(context_overlap) / 2)
-        + 0.10 * min(1.0, len(query_overlap) / 2)
+        0.48 * min(1.0, len(subject_overlap) / 2)
+        + 0.28 * min(1.0, len(brief_overlap) / 2)
+        + 0.12 * min(1.0, len(context_overlap) / 2)
+        + 0.08 * min(1.0, len(query_overlap) / 2)
         + 0.02 * min(1.0, len(aesthetic_overlap) / 2)
         + 0.05 * min(1.0, float(getattr(asset, "suitability_score", 0))),
     )
-    return score, bool(subject_overlap)
+    return score, bool(subject_overlap or brief_overlap)
 
 
 def _terms(text: str) -> list[str]:
@@ -988,3 +1186,36 @@ def _target_typography_size(language: str, category: str, char_count: int) -> in
     elif language == "Hindi":
         target = round(target * 0.94)
     return max(48, min(100, target))
+
+
+def _choose_reel_duration(
+    *,
+    candidate_id: str,
+    category: str,
+    reading_seconds: int,
+    word_count: int,
+    mode: str,
+    source_duration_seconds: float | None = None,
+) -> float:
+    """Pick a natural varied duration in [8.0, 15.0] seconds matching text & mood."""
+    cat = category.casefold()
+    if cat in {"humor", "pov"}:
+        base_min, base_max = 8.0, 10.5
+    elif cat in {"nostalgia", "heartbreak", "shayari", "sadness"}:
+        base_min, base_max = 11.2, 15.0
+    else:
+        base_min, base_max = 9.2, 13.0
+    # Reading time + word density naturally pushes longer lines upward.
+    reading_target = max(8.0, reading_seconds + 3.8 + min(2.2, word_count * 0.08))
+    # Deterministic seeded variation so Reels feel naturally mixed across 8-15s.
+    jitter_unit = int(hashlib.sha256(f"dur:{candidate_id}".encode()).hexdigest()[:6], 16) / 0xFFFFFF
+    mood_pick = base_min + (base_max - base_min) * jitter_unit
+    duration = max(8.0, min(15.0, (0.55 * mood_pick) + (0.45 * reading_target)))
+    # Avoid looping a moving clip that already naturally sits in [8.0, 15.0] seconds.
+    if (
+        mode == "moving_footage"
+        and source_duration_seconds is not None
+        and 8.0 <= source_duration_seconds < duration
+    ):
+        duration = float(source_duration_seconds)
+    return round(max(8.0, min(15.0, duration)), 1)

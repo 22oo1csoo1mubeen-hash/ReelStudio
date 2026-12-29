@@ -144,12 +144,12 @@ class CreativeMemory:
     def history(
         self,
         *,
-        limit: int = 30,
+        limit: int | None = 30,
         days: int = 3650,
         states: tuple[str, ...] = ("selected", "exported", "published"),
         include_rejected: bool = False,
     ) -> list[CreativeFingerprint]:
-        if not 1 <= limit <= 1000 or not 1 <= days <= 36500:
+        if (limit is not None and limit < 1) or not 1 <= days <= 36500:
             raise ValueError("History limits must be within supported bounds.")
         valid_states = tuple(state for state in states if state in LIFECYCLE_STATES)
         if include_rejected:
@@ -158,13 +158,17 @@ class CreativeMemory:
             return []
         cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="seconds")
         placeholders = ",".join("?" for _ in valid_states)
+        limit_sql = " LIMIT ?" if limit is not None else ""
+        params: list[object] = [cutoff, *valid_states]
+        if limit is not None:
+            params.append(limit)
         query = f"""
             SELECT fingerprint_json FROM creative_fingerprints
             WHERE created_at>=? AND latest_state IN ({placeholders})
-            ORDER BY created_at DESC LIMIT ?
+            ORDER BY created_at DESC{limit_sql}
         """
         with self.connect() as db:
-            rows = db.execute(query, (cutoff, *valid_states, limit)).fetchall()
+            rows = db.execute(query, tuple(params)).fetchall()
         return [CreativeFingerprint.from_dict(json.loads(row[0])) for row in rows]
 
     def recent_all(self, *, limit: int = 100, days: int = 3650) -> list[CreativeFingerprint]:

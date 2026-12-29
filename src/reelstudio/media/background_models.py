@@ -56,12 +56,15 @@ class BackgroundSearch:
     page: int = 1
     per_page: int = 20
     orientation: Literal["vertical", "horizontal", "all"] = "vertical"
+    order: Literal["popular", "latest"] = "popular"
 
     def __post_init__(self) -> None:
         if not self.query.strip() or len(self.query) > 100:
             raise ValueError("Search query must contain 1–100 characters.")
         if self.media_kind not in {"photo", "video"}:
             raise ValueError("media_kind must be photo or video.")
+        if self.order not in {"popular", "latest"}:
+            raise ValueError("order must be popular or latest.")
         if not 1 <= self.page <= 50 or not 3 <= self.per_page <= 50:
             raise ValueError("Pagination exceeds conservative provider bounds.")
 

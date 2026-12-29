@@ -10,7 +10,7 @@ import sqlite3
 import sys
 import time
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -272,12 +272,15 @@ def provider_budget_snapshot(root: Path) -> dict[str, Any]:
     request_cap = config.get("daily_request_limit")
     token_cap = config.get("daily_estimated_input_token_limit")
     database = root / _STATE_DB
-    quota_day = _pacific_quota_day(datetime.now(UTC))
+    now = datetime.now(UTC)
+    quota_day = _pacific_quota_day(now)
+    reset_at = _next_quota_reset_utc(now).isoformat()
     if not database.is_file():
         return {
             "status": "ledger_missing",
             "provider": provider,
             "quota_day_pacific": quota_day,
+            "quota_reset_at_utc": reset_at,
             "configured_request_limit": request_cap,
             "configured_estimated_input_token_limit": token_cap,
             "remaining_requests": request_cap if isinstance(request_cap, int) else None,
@@ -291,10 +294,27 @@ def provider_budget_snapshot(root: Path) -> dict[str, Any]:
             str(row[0]) for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
         if "intelligence_requests" not in tables:
-            usage = {"reservations": 0, "estimated_input_tokens": 0, "reserved_output_tokens": 0}
+            usage = {
+                "reservations": 0,
+                "successful": 0,
+                "failed": 0,
+                "pending": 0,
+                "estimated_input_tokens": 0,
+                "reserved_output_tokens": 0,
+                "reported_input_tokens": 0,
+                "reported_output_tokens": 0,
+                "failed_unconfirmed_estimated_tokens": 0,
+            }
         else:
             row = db.execute(
-                "SELECT COUNT(*) reservations, SUM(CASE WHEN status='success' AND "
+                "SELECT COUNT(*) reservations, SUM(status='success') successful, "
+                "SUM(status='failed') failed, SUM(status='reserved') pending, "
+                "SUM(COALESCE(reported_input_tokens,0)) reported_input_tokens, "
+                "SUM(COALESCE(reported_output_tokens,0)) reported_output_tokens, "
+                "SUM(CASE WHEN status='failed' AND reported_input_tokens IS NULL "
+                "THEN estimated_input_tokens + estimated_output_token_reservation ELSE 0 END) "
+                "failed_unconfirmed_estimated_tokens, "
+                "SUM(CASE WHEN status='success' AND "
                 "reported_input_tokens IS NOT NULL THEN reported_input_tokens ELSE "
                 "estimated_input_tokens END) input_tokens, SUM(CASE WHEN status='success' AND "
                 "reported_output_tokens IS NOT NULL THEN reported_output_tokens ELSE "
@@ -304,8 +324,16 @@ def provider_budget_snapshot(root: Path) -> dict[str, Any]:
             ).fetchone()
             usage = {
                 "reservations": int(row["reservations"] or 0),
+                "successful": int(row["successful"] or 0),
+                "failed": int(row["failed"] or 0),
+                "pending": int(row["pending"] or 0),
                 "estimated_input_tokens": int(row["input_tokens"] or 0),
                 "reserved_output_tokens": int(row["output_tokens"] or 0),
+                "reported_input_tokens": int(row["reported_input_tokens"] or 0),
+                "reported_output_tokens": int(row["reported_output_tokens"] or 0),
+                "failed_unconfirmed_estimated_tokens": int(
+                    row["failed_unconfirmed_estimated_tokens"] or 0
+                ),
             }
         cooldown = 0.0
         if "intelligence_provider_state" in tables:
@@ -320,6 +348,7 @@ def provider_budget_snapshot(root: Path) -> dict[str, Any]:
         "status": "local_ledger_only",
         "provider": provider,
         "quota_day_pacific": quota_day,
+        "quota_reset_at_utc": reset_at,
         "usage": usage,
         "configured_request_limit": request_cap,
         "configured_estimated_token_limit": token_cap,
@@ -334,6 +363,21 @@ def provider_budget_snapshot(root: Path) -> dict[str, Any]:
         "provider_validity": "not_checked",
         "token_expiry": "not_stored_locally",
     }
+
+
+def _next_quota_reset_utc(now: datetime) -> datetime:
+    """Find the next exact UTC instant when the Pacific quota day changes."""
+    current = now.astimezone(UTC)
+    current_day = _pacific_quota_day(current)
+    lower = int(current.timestamp())
+    upper = int((current + timedelta(days=2)).timestamp())
+    while upper - lower > 1:
+        midpoint = (lower + upper) // 2
+        if _pacific_quota_day(datetime.fromtimestamp(midpoint, UTC)) == current_day:
+            lower = midpoint
+        else:
+            upper = midpoint
+    return datetime.fromtimestamp(upper, UTC)
 
 
 def recovery_snapshot(root: Path) -> dict[str, Any]:

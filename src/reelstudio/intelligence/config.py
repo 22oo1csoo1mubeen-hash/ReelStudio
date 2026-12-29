@@ -29,12 +29,23 @@ def load_intelligence_client(project_root: Path) -> IntelligenceClient:
         raise ValueError("Configured model is outside the verified model allowlist")
     return IntelligenceClient(
         project_root,
-        daily_request_limit=_integer(value, "daily_request_limit", 12),
-        daily_estimated_token_limit=_integer(value, "daily_estimated_input_token_limit", 20_000),
+        daily_request_limit=_optional_positive_integer(value, "daily_request_limit"),
+        daily_estimated_token_limit=_optional_positive_integer(
+            value, "daily_estimated_input_token_limit"
+        ),
         minimum_interval_seconds=_number(value, "minimum_interval_seconds", 1.5),
         max_attempts=_integer(value, "max_attempts", 2),
         timeout_seconds=_number(value, "timeout_seconds", 90),
     )
+
+
+def _optional_positive_integer(value: dict[str, Any], name: str) -> int | None:
+    result = value.get(name)
+    if result is None:
+        return None
+    if isinstance(result, bool) or not isinstance(result, int) or result < 1:
+        raise ValueError(f"{name} must be null or a positive integer")
+    return result
 
 
 def _integer(value: dict[str, Any], name: str, default: int) -> int:

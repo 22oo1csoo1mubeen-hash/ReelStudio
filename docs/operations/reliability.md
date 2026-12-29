@@ -247,6 +247,12 @@ current Pacific quota day `2026-12-26`, the local Gemini ledger reported **0/16 
 Provider validity was not tested and token expiry is not stored. Health reports configured-secret
 presence only and makes no provider call.
 
+That 2026-12-26 health snapshot documents the prior local caps. On 2026-12-28, the owner directed
+ReelStudio to disable its local daily Gemini request/token ceilings. The live ledger still records
+usage and conservative failed-call reservations; Google's Free Tier quota and temporary service
+availability remain in force. Repeated HTTP 503 now triggers automatic saved-session retry, bounded
+to three recoveries per web worker.
+
 Existing controlled tests cover Gemini bounded retry, HTTP 429, repeated HTTP 503 cooldown,
 request/token budget stops, malformed structured responses, network permission denial, timeouts and
 invalid/expired Meta credentials. The final expanded suite also checks stale shared leases,

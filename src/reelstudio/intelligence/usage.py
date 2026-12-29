@@ -78,7 +78,7 @@ class UsageLedger:
         task: str,
         estimated_tokens: int,
         output_reservation: int,
-        daily_limit: int,
+        daily_limit: int | None,
     ) -> int:
         now = datetime.now(UTC)
         quota_day = _pacific_quota_day(now)
@@ -90,7 +90,7 @@ class UsageLedger:
                      AND accounting_note IS NULL""",
                 (quota_day, provider),
             ).fetchone()[0]
-            if count >= daily_limit:
+            if daily_limit is not None and count >= daily_limit:
                 raise RuntimeError("Local daily request budget is exhausted")
             cursor = db.execute(
                 """INSERT INTO intelligence_requests

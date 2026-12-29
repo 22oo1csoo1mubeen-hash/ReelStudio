@@ -1,11 +1,33 @@
 provider: pixabay
+providers:
+  - pixabay
+  - wikimedia
+  - nasa
+  - archive
+  - openverse
+  - coverr
+  - unsplash
+  - pexels
 search_cache_hours: 24
 minimum_request_interval_seconds: 1.0
 per_query_limit: 12
+cooldown_reels: 100
+allow_reuse_after_cooldown: false
+fresh_discovery_primary: true
+auto_discover_enabled: true
+min_unused_photos: 12
+min_unused_videos: 12
+max_search_requests_per_run: 10
+max_downloads_per_run: 6
+creative_transform_enabled: true
+quarantine_legacy_gallery: true
+prune_unused_cache_days: 14
 download:
   photo_max_mb: 25
   video_max_mb: 45
-  library_max_mb: 600
+  library_max_mb: 5000
+  approved_reels_max_mb: 5000
+  auto_cleanup_consumed_raw: true
   max_video_seconds: 120
   minimum_portrait_width: 1080
   minimum_portrait_height: 1920

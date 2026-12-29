@@ -67,3 +67,46 @@ Provider metadata is not pixel-level semantic analysis. There is no reliable sub
 ## Final validation
 
 The owner-approved reduced evaluation contains 10 videos and two photographs. Provider status is: Pixabay video workflow operational; Pixabay full-resolution photo access pending; Openverse two-photo pilot demonstrated with anonymous limits remaining a constraint; Pexels integration waiting on key availability. Final native Windows regression passed 224 tests in 65.79 seconds, including FFmpeg/FFprobe integration and previous content-generation/rendering coverage. Ruff lint, formatting (123 files), `git diff --check` and privacy-ignore checks passed. No additional expenditure was reported. Keep all downloaded media, local database, credentials, private references and galleries ignored. Do not begin Phase 12 without explicit authorization.
+
+## Background pipeline redesign (2026-12-28)
+
+Following real product testing, the background system was redesigned around persistent repetition prevention, automatic fresh discovery, multi-signal visual deduplication, contextual briefs, and content-aware creative transformations:
+
+- **Strict cooldown memory (`background_memory.py`):** Independent tables in `data/backgrounds.sqlite3` track a monotonic `current_seq`, source families, usage ledger, concurrency-safe reservations (`BEGIN IMMEDIATE`), query pagination cursors, and recent recipe history. Default cooldown is **100 completed Reels** (configurable minimum **70**). Deleting visible Reel history does not erase cooldown memory. Historical usage from existing package manifests is backfilled idempotently, and the 15 legacy Phase 5 dev-gallery photos are quarantined from normal selection (`quarantine_legacy_gallery: true`).
+- **Multi-signal visual similarity (`background_similarity.py`):** Computes photo descriptors (direct + mirrored `dHash`, `aHash`, 80%/70% center-crop `dHash`, 16×16 normalized structural grid, 24-bin RGB histogram) and 5-frame sampled video descriptors. Distinguishes `exact_duplicate` / `near_duplicate` (hard-blocked and merged into the same source family), `similar_environment` (soft diversity penalty only), and `distinct`.
+- **Fresh multi-provider discovery (`background_providers.py`, `background_service.py`):** Adds zero-key **Wikimedia Commons** photo search (CC0/PD/CC BY/CC BY-SA allowlist, concise queries, API error handling), Pixabay `order=popular|latest` cursor rotation, bounded proactive + on-demand replenishment inside `PipelineEngine._prepare_candidates()`, and duplicate rejection before admission. No silent fallback to recently used or cooldown-blocked backgrounds.
+- **Contextual visual briefs (`visual_brief.py`):** Maps English, Roman Hindi, and Hinglish text cues to varied realistic photographic scenes rather than naive category clichés.
+- **Creative transformation engine (`background_transform.py`):** Produces verified pre-text transformed PNG/MP4 artifacts using 10 distinct understated filmic recipes (creative off-center reframing, adaptive exposure, RGB S-curve, split-tone color grading, matte lift, highlight halation, directional light wash, optical vignette, organic grain, varied animated-photo motion paths with focal points, and non-zero video segment selection). Outputs are explicitly labeled `creatively_transformed_external` and never claim original generation or waive source licensing.
+- **Original generation feasibility:** Host hardware (Snapdragon X ARM64, 15.6 GB RAM / ~3.5 GB free, integrated Adreno X1-45 GPU, 0 MB dedicated VRAM) makes local diffusion impractical for daily use. Gemini API image generation requires billing. Zero-cost local execution therefore combines Wikimedia/Pixabay/Openverse discovery with genuine creative transformation.
+- **Validation & private gallery:** Verified with `tests/test_background_redesign.py` (including 210 sequential Reels over 120 assets with zero repeat within 100, concurrency reservation races, mirror/crop/grade dedup, and contextual Hinglish brief tests) and a 12-example 3-column comparison gallery at `references/reports/background-redesign/index.html`.
+
+## Continuous fresh discovery & multi-provider expansion (2026-12-28)
+
+Owner policy clarification: ReelStudio must **not** cycle through a fixed pool of 70–500 backgrounds. Fresh external discovery is now the **primary acquisition strategy** on every normal online generation (`fresh_discovery_primary: true`), and previously used backgrounds are **never automatically recycled** even after the 100-Reel default / 70-Reel minimum cooldown expires (`allow_reuse_after_cooldown: false`). Previously unused local media acts strictly as a supplementary reserve if discovery fails or yields nothing.
+
+### Unified provider roster (8 adapters)
+
+| Provider | Category | Media | Auth / Env | Limits & key terms | Status |
+| --- | --- | --- | --- | --- | --- |
+| **Pixabay** | B | Photo (≤1280px std key) & Video (up to 4K) | `PIXABAY_API_KEY` | ~100 req/60s, 5k/hr, 24h cache required | Live (key set) |
+| **Wikimedia Commons** | A | Photo & WebM/MP4 Video | None | Polite User-Agent; CC0/PD/CC BY/CC BY-SA; occasional `cirrussearch-too-busy` | Live (photo + video) |
+| **NASA Image & Video Library** | A | Photo & Video | None | Public Domain; no implied endorsement; `images-api.nasa.gov` | Live (no key) |
+| **Internet Archive** | A | Video | None | Strict PD/CC0/CC BY/CC BY-SA filter; rejects NC/ND & meeting/news titles | Live (no key) |
+| **Openverse** | A | Photo | None | Tight anonymous quota; CC0/CC BY; many hits decode <1080×1920 | Live (limited) |
+| **Coverr** | B | Video (HD/4K) | `COVERR_API_KEY` | 50 req/hr demo, no card; skips sponsored partner clips; app-level credit | Adapter ready, awaiting key |
+| **Unsplash** | B | Photo | `UNSPLASH_ACCESS_KEY` | 50 req/hr demo, no card; hotlinking, UTM & `download_location` ping required; no permanent mirror | Adapter ready, awaiting key |
+| **Pexels** | C | Photo & Video | `PEXELS_API_KEY` | 200 req/hr, 20k/mo; new key issuance currently paused by Pexels | Adapter ready, awaiting key |
+
+### Researched and excluded / manual-only sources
+
+- **Category D/E (no self-service API / automated scraping prohibited):** Mixkit, Videvo, Life of Vids, StockSnap, Kaboompics, Burst by Shopify, Rawpixel.
+- **Category F (paid / subscription):** Flickr (new API keys and >1024px originals restricted to Flickr Pro).
+- **Optional archival (not integrated):** The Met Open Access (artworks/textures CC0, not modern candid photography), Smithsonian Open Access (`api.data.gov` archival CC0), Europeana (item rights vary).
+
+### Architecture & safeguards added
+
+- **Intelligent rotation & metrics (`background_service.py`, `background_memory.py`):** Providers rotate by reliability (`search_ok/searches`), duplicate rejection rate, and oldest `last_used_at`. `background_provider_stats` and `background_search_history` persist per-provider health and search history. Media-kind skipping routes around unsupported kinds (`openverse`/`unsplash` photo-only; `archive`/`coverr` video-only; standard-key `pixabay` photos deprioritized when high-res photo providers exist).
+- **Fresh-first pipeline (`pipeline/engine.py`, `direction/engine.py`):** On live runs with `fresh_discovery_primary: true`, contextual queries run before selection, freshly downloaded asset IDs receive priority (`prefer_asset_ids` +0.18), and each brief/manifest records `acquisition_source` (`fresh_discovery` vs `unused_local_reserve`) and `duplicate_check_status`.
+- **Bounded storage (`prune_disposable_downloads`):** Safely expires old (>14 days) unused, unaccepted, unreserved downloads when library usage approaches `library_max_mb`, while keeping accepted/used/reserved media and **all** source-family fingerprints in SQLite.
+- **Private diagnostics report (`background_diagnostics.py`):** Generates `references/reports/background-providers/index.html` and `diagnostics.json` showing provider health, credential presence (booleans only, never secret values), budgets, rejections, inventory, and storage.
+- **Official docs:** [NASA Image & Video Library](https://images.nasa.gov/docs/images.nasa.gov_api_docs.pdf), [Internet Archive API](https://archive.org/developers/), [Wikimedia Commons API](https://commons.wikimedia.org/w/api.php), [Coverr API](https://coverr.co/developers), [Unsplash API](https://unsplash.com/documentation), [Pexels API](https://www.pexels.com/api/documentation/), [Pixabay API](https://pixabay.com/api/docs/), [Openverse API](https://api.openverse.org/v1/).

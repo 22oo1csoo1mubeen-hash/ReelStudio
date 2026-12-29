@@ -30,20 +30,22 @@ class IntelligenceClient:
         self,
         project_root: Path,
         *,
-        daily_request_limit: int = 10,
-        daily_estimated_token_limit: int = 20_000,
+        daily_request_limit: int | None = None,
+        daily_estimated_token_limit: int | None = None,
         minimum_interval_seconds: float = 1.5,
         max_attempts: int = 2,
         timeout_seconds: float = 90,
         providers: dict[str, Provider] | None = None,
         sleep=time.sleep,
     ) -> None:
-        if daily_request_limit < 1 or daily_estimated_token_limit < 1:
-            raise ValueError("Local request and token budgets must be positive")
+        if (daily_request_limit is not None and daily_request_limit < 1) or (
+            daily_estimated_token_limit is not None and daily_estimated_token_limit < 1
+        ):
+            raise ValueError("Configured local request and token limits must be positive")
         if not 0 <= minimum_interval_seconds <= 60:
             raise ValueError("Request pacing must be between zero and 60 seconds")
-        if not 1 <= max_attempts <= 3:
-            raise ValueError("Maximum attempts must be between one and three")
+        if not 1 <= max_attempts <= 4:
+            raise ValueError("Maximum attempts must be between one and four")
         self.project_root = project_root
         self.daily_request_limit = daily_request_limit
         self.daily_estimated_token_limit = daily_estimated_token_limit
@@ -126,16 +128,17 @@ class IntelligenceClient:
             // 4,
         )
         usage = self.ledger.summary(provider=provider.spec.provider)
-        if (
-            usage["estimated_input_tokens"]
-            + usage["reserved_output_tokens"]
-            + estimate
-            + request.max_output_tokens
-            > self.daily_estimated_token_limit
-        ):
-            raise IntelligenceError(
-                "Local estimated-token budget is exhausted", code="local_token_budget"
-            )
+        if self.daily_estimated_token_limit is not None:
+            if (
+                usage["estimated_input_tokens"]
+                + usage["reserved_output_tokens"]
+                + estimate
+                + request.max_output_tokens
+                > self.daily_estimated_token_limit
+            ):
+                raise IntelligenceError(
+                    "Local estimated-token budget is exhausted", code="local_token_budget"
+                )
         try:
             request_id = self.ledger.reserve(
                 provider.spec.provider,
@@ -195,9 +198,9 @@ class IntelligenceClient:
                             provider.spec.provider, exc.retry_after_seconds or 900
                         )
                     elif _status(exc) == 503:
-                        # Retry within this reservation, then pause before another new
-                        # reservation can be consumed by an unavailable provider.
-                        self.ledger.set_cooldown(provider.spec.provider, 300)
+                        # HTTP 503 is temporary server unavailability, not a daily quota limit.
+                        # Use a brief 15s cooldown instead of locking the owner out for 5 minutes.
+                        self.ledger.set_cooldown(provider.spec.provider, 15)
                     self.ledger.finish(
                         request_id,
                         status="failed",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import time
 import uuid
@@ -621,7 +622,10 @@ class PipelineEngine:
             )
             rejected += rejected_pre
             if not prepared:
-                warnings.append("No candidate passed pre-render validation and local asset lookup.")
+                warnings.append(
+                    "insufficient_background_inventory: No candidate passed pre-render "
+                    "validation and strict cooldown-eligible background lookup."
+                )
                 return self._finish(
                     session_id,
                     mode,
@@ -704,6 +708,18 @@ class PipelineEngine:
             )
             return replace(result, gallery_path=gallery)
         except Exception as exc:
+            try:
+                from reelstudio.media.background_memory import BackgroundMemory
+                from reelstudio.media.background_settings import load_background_settings
+
+                bg_settings = load_background_settings(self.root)
+                BackgroundMemory(
+                    self.root,
+                    cooldown_reels=bg_settings.cooldown_reels,
+                    allow_reuse_after_cooldown=bg_settings.allow_reuse_after_cooldown,
+                ).release_session_reservations(session_id)
+            except Exception:
+                pass
             current = self.store.session(session_id) or {}
             self.store.finish(
                 session_id,
@@ -729,6 +745,14 @@ class PipelineEngine:
                 raise PipelineError("Resume mode must match the persisted session mode.")
             if session["status"] == "completed":
                 return session
+            if session["status"] != "running":
+                clean_state = {
+                    k: v
+                    for k, v in (session.get("state") or {}).items()
+                    if k not in {"last_error", "last_error_message", "safe_error"}
+                }
+                self.store.finish(resume_id, "running", clean_state)
+                session = self.store.session(resume_id) or {**session, "status": "running"}
             return session
         session_id = str(uuid.uuid4())
         self.store.create(session_id, mode, self.config.to_dict())
@@ -779,22 +803,39 @@ class PipelineEngine:
         if status is None or not status.configured or not status.eligible:
             raise PipelineError("Verified free-tier Gemini is not configured or eligible.")
         usage = client.ledger.summary(provider="gemini")
-        expected_requests = len(self._languages_needing_generation(session_id))
-        if usage["reservations"] + expected_requests > client.daily_request_limit:
+        target_languages = (
+            (preferences["language"],)
+            if preferences and preferences.get("language")
+            else self.config.languages
+        )
+        expected_requests = len(self._languages_needing_generation(session_id, target_languages))
+        remaining_requests = (
+            max(0, client.daily_request_limit - usage["reservations"])
+            if client.daily_request_limit is not None
+            else None
+        )
+        if remaining_requests is not None and expected_requests > remaining_requests:
             raise PipelineError(
-                "Local daily Gemini request budget cannot fit the generation batch."
+                "Local daily Gemini request budget cannot fit the generation batch "
+                f"(needs {expected_requests}; {remaining_requests} remain)."
             )
-        if (
-            usage["estimated_input_tokens"]
-            + usage["reserved_output_tokens"]
-            + expected_requests * 1200
-            > client.daily_estimated_token_limit
-        ):
-            raise PipelineError("Local token budget cannot safely fit the generation batch.")
+        if client.daily_estimated_token_limit is not None:
+            estimated_batch_tokens = expected_requests * 1200
+            remaining_tokens = max(
+                0,
+                client.daily_estimated_token_limit
+                - usage["estimated_input_tokens"]
+                - usage["reserved_output_tokens"],
+            )
+            if estimated_batch_tokens > remaining_tokens:
+                raise PipelineError(
+                    "Local token budget cannot safely fit the generation batch "
+                    f"(estimated batch {estimated_batch_tokens}; {remaining_tokens} remain)."
+                )
         generator = ContentGenerationEngine(self.root, client)
         results: list[dict[str, Any]] = []
         requests = 0
-        for language in self.config.languages:
+        for language in target_languages:
             key = f"phase19:{session_id}:{language.casefold()}"
             event = self.store.event(session_id, f"generation:{language}")
             if event and event["status"] == "complete":
@@ -849,18 +890,30 @@ class PipelineEngine:
                     },
                 )
                 continue
-            slots = _diverse_generation_slots(language, self.content.candidates(), session_id)
+            slots = _diverse_generation_slots(
+                language, self.content.candidates(), session_id, preferences=preferences
+            )
             slot_pairs = tuple((slot["category"], slot["format"]) for slot in slots)
             matching = _matching_research(research, language, slot_pairs)
             trend_notes = tuple(
                 f"{signal['category']} public research signal; not Instagram popularity."
                 for signal in matching[:3]
             )
+            custom_category = preferences.get("category") if preferences else None
+            custom_tone = preferences.get("tone") if preferences else None
+            custom_format = (
+                _format_instruction(preferences["format"])
+                if preferences and preferences.get("format")
+                else None
+            )
             try:
                 result = generator._generate(
                     ContentRequest(
                         language=language,
+                        category=custom_category,
                         count=self.config.candidates_per_language,
+                        emotional_tone=custom_tone,
+                        format=custom_format,
                         creative_guidance=FeedbackMemory(
                             self.root / "data" / "intelligence.sqlite3"
                         ).guidance(language, preferences),
@@ -912,9 +965,11 @@ class PipelineEngine:
             )
         return results, requests
 
-    def _languages_needing_generation(self, session_id: str) -> tuple[str, ...]:
+    def _languages_needing_generation(
+        self, session_id: str, languages: tuple[str, ...] | None = None
+    ) -> tuple[str, ...]:
         pending = []
-        for language in self.config.languages:
+        for language in languages or self.config.languages:
             event = self.store.event(session_id, f"generation:{language}")
             if event and event["status"] == "complete":
                 continue
@@ -950,6 +1005,130 @@ class PipelineEngine:
         learned_fonts = feedback.typography_family_preferences()
         quality_engine = QualityEngine()
         creative_memory = CreativeMemory(self.root)
+
+        # Strict persistent background cooldown & family memory (independent of visible history).
+        from reelstudio.media.background_memory import BackgroundMemory
+        from reelstudio.media.background_service import BackgroundDiscovery
+        from reelstudio.media.background_settings import load_background_settings
+        from reelstudio.media.visual_brief import build_visual_brief
+
+        bg_settings = load_background_settings(self.root)
+        bg_memory = BackgroundMemory(
+            self.root,
+            cooldown_reels=bg_settings.cooldown_reels,
+            allow_reuse_after_cooldown=bg_settings.allow_reuse_after_cooldown,
+        )
+        try:
+            bg_memory.backfill_from_pipeline_history(
+                quarantine_legacy_gallery=bg_settings.quarantine_legacy_gallery
+            )
+        except Exception:
+            pass
+        recent_env_fps = bg_memory.recent_environments(limit=10)
+        recent_creators = bg_memory.recent_creators(limit=12)
+        recent_recipes = bg_memory.recent_recipes(limit=8)
+
+        # Fresh external discovery is PRIMARY during normal online generation.
+        # Unused local assets act only as a supplementary reserve if discovery fails/yields none.
+        preflight = self.store.event(session_id, "preflight")
+        is_live_run = bool(
+            preflight
+            and preflight.get("payload", {}).get("plan", {}).get("live_generation") is True
+        )
+        discovery_budget_remaining = (
+            bg_settings.max_search_requests_per_run
+            if (is_live_run and bg_settings.auto_discover_enabled)
+            else 0
+        )
+        download_budget_remaining = (
+            bg_settings.max_downloads_per_run
+            if (is_live_run and bg_settings.auto_discover_enabled)
+            else 0
+        )
+        fresh_downloaded_ids: set[str] = set()
+        if discovery_budget_remaining > 0 and download_budget_remaining > 0:
+            bg_lib = BackgroundLibrary(self.root)
+            dl_assets = [a for a in bg_lib.list() if a.file_path and Path(a.file_path).is_file()]
+            try:
+                # Safely expire old disposable unused downloads before adding fresh ones.
+                bg_memory.prune_disposable_downloads(
+                    downloaded_assets=dl_assets,
+                    max_library_bytes=int(bg_settings.library_max_mb * 1024 * 1024 * 0.9),
+                    max_age_days=bg_settings.prune_unused_cache_days,
+                )
+            except Exception:
+                pass
+            inv = bg_memory.inventory_summary(downloaded_assets=dl_assets)
+            need_photos = (
+                bg_settings.fresh_discovery_primary
+                or inv["unused_eligible_images"] < bg_settings.min_unused_photos
+            )
+            need_videos = (
+                bg_settings.fresh_discovery_primary
+                or inv["unused_eligible_videos"] < bg_settings.min_unused_videos
+            )
+            if (need_photos or need_videos) and records:
+                sample_queries: list[str] = []
+                for rec in records[:4]:
+                    vb = build_visual_brief(
+                        str(rec.get("display_text", "")),
+                        category=str(rec.get("primary_category", "")),
+                        emotional_tone=str(rec.get("emotional_tone", "")),
+                        seed=f"{session_id}:{rec.get('candidate_id', '')}",
+                    )
+                    sample_queries.extend(vb.search_queries[:2])
+                target_kinds: list[str] = []
+                if need_photos:
+                    target_kinds.append("photo")
+                if need_videos:
+                    target_kinds.append("video")
+                if sample_queries and target_kinds:
+                    try:
+                        repl = BackgroundDiscovery(self.root).replenish_for_queries(
+                            queries=tuple(dict.fromkeys(sample_queries))[:6],
+                            media_kinds=tuple(target_kinds),
+                            max_requests=discovery_budget_remaining,
+                            max_downloads=download_budget_remaining,
+                            category=str(records[0].get("primary_category", "")),
+                            emotional_tone=str(records[0].get("emotional_tone", "")),
+                        )
+                        fresh_downloaded_ids.update(str(x) for x in repl.get("downloaded", ()))
+                        discovery_budget_remaining = max(
+                            0, discovery_budget_remaining - int(repl.get("requests_made", 0))
+                        )
+                        download_budget_remaining = max(
+                            0, download_budget_remaining - len(repl.get("downloaded", ()))
+                        )
+                        self.store.record(
+                            session_id,
+                            "brief_background_music",
+                            "background_replenishment:proactive",
+                            "complete",
+                            {
+                                "strategy": (
+                                    "fresh_discovery_primary"
+                                    if bg_settings.fresh_discovery_primary
+                                    else "low_inventory_replenishment"
+                                ),
+                                "inventory_before": inv,
+                                "providers_tried": repl.get("providers_tried", []),
+                                "requests_made": repl.get("requests_made", 0),
+                                "downloaded": repl.get("downloaded", []),
+                                "downloaded_by_provider": repl.get("downloaded_by_provider", {}),
+                                "rejected_duplicates": repl.get("rejected_duplicates", 0),
+                                "quality_rejected": repl.get("quality_rejected", 0),
+                                "failures": repl.get("failures", [])[:6],
+                            },
+                        )
+                    except Exception as exc:
+                        self.store.record(
+                            session_id,
+                            "brief_background_music",
+                            "background_replenishment:proactive",
+                            "partial",
+                            {"error": str(exc)[:240]},
+                        )
+
         for saved_record in self.content.candidates():
             candidate_id = str(saved_record.get("candidate_id", ""))
             if candidate_id and creative_memory.get(candidate_id) is None:
@@ -967,7 +1146,7 @@ class PipelineEngine:
         history = [
             item
             for item in creative_memory.history(
-                limit=1000,
+                limit=None,
                 states=("generated", "evaluated", "selected", "exported", "published"),
                 include_rejected=True,
             )
@@ -977,22 +1156,16 @@ class PipelineEngine:
         prepared = []
         used_background_ids: set[str] = set()
         used_background_hashes: set[str] = set()
-        recent_selected_backgrounds = {
-            fingerprint.background.asset_id
-            for fingerprint in creative_memory.history(
-                limit=30,
-                states=("selected", "exported", "published"),
-            )
-            if fingerprint.background.asset_id
-        }
-        recent_selected_background_hashes = {
-            fingerprint.background.sha256.casefold()
-            for fingerprint in creative_memory.history(
-                limit=30,
-                states=("selected", "exported", "published"),
-            )
-            if fingerprint.background.sha256
-        }
+        # Permanent music cooldown memory (backfilled once from existing manifests).
+        from reelstudio.music.discovery import FreshMusicDiscovery
+
+        music_store.backfill_music_usage_from_manifests(self.root)
+        recent_music_ids = list(music_store.recent_used_track_ids(limit=10))
+        recent_music_idents = list(music_store.recent_used_identity_keys(limit=10))
+        recent_music_artists = list(music_store.recent_used_artists(limit=5))
+        batch_music_ids: set[str] = set()
+        batch_music_idents: set[str] = set()
+        music_discovery = FreshMusicDiscovery(self.root)
         rejected = 0
         preferences = preferences or {}
         filtered_records = [item for item in records if _matches_preferences(item, preferences)]
@@ -1020,59 +1193,107 @@ class PipelineEngine:
                 if existing_brief and brief_path.is_file():
                     brief = CreativeBrief.from_json(brief_path.read_text(encoding="utf-8"))
                 else:
-                    excluded_backgrounds = recent_selected_backgrounds | used_background_ids
-                    excluded_hashes = recent_selected_background_hashes | used_background_hashes
+                    # Exclude only in-batch assets + cooldown-blocked assets via BackgroundMemory.
+                    # NEVER silently drop cooldown or fall back to recently used assets!
                     try:
                         brief = director.create_brief(
                             cid,
                             mode=preferences.get("background_mode"),
                             evaluation_mode=mode == "evaluation",
-                            exclude_asset_ids=excluded_backgrounds,
-                            exclude_asset_hashes=excluded_hashes,
+                            exclude_asset_ids=used_background_ids,
+                            exclude_asset_hashes=used_background_hashes,
                             learned_background_preferences=learned_backgrounds,
                             learned_font_families=learned_fonts,
+                            include_legacy_gallery=not bg_settings.quarantine_legacy_gallery,
+                            cooldown_memory=bg_memory,
+                            session_id=session_id,
+                            recent_environment_fps=recent_env_fps,
+                            recent_creators=recent_creators,
+                            recent_recipes=recent_recipes,
+                            prefer_asset_ids=fresh_downloaded_ids,
                         )
-                    except DirectionError:
-                        if not excluded_backgrounds:
-                            raise
-                        try:
-                            brief = director.create_brief(
-                                cid,
-                                mode=preferences.get("background_mode"),
-                                evaluation_mode=mode == "evaluation",
-                                exclude_asset_ids=recent_selected_backgrounds,
-                                exclude_asset_hashes=recent_selected_background_hashes,
-                                learned_background_preferences=learned_backgrounds,
-                                learned_font_families=learned_fonts,
+                    except DirectionError as dir_err:
+                        # Attempt on-demand contextual discovery before reporting shortage.
+                        if discovery_budget_remaining > 0 and download_budget_remaining > 0:
+                            vb = build_visual_brief(
+                                str(item.get("display_text", "")),
+                                category=str(item.get("primary_category", "")),
+                                emotional_tone=str(item.get("emotional_tone", "")),
+                                seed=f"{session_id}:{cid}",
                             )
-                        except DirectionError:
-                            brief = director.create_brief(
-                                cid,
-                                mode=preferences.get("background_mode"),
-                                evaluation_mode=mode == "evaluation",
-                                learned_background_preferences=learned_backgrounds,
-                                learned_font_families=learned_fonts,
+                            wanted_mode = preferences.get("background_mode")
+                            kinds = (
+                                ("video",)
+                                if wanted_mode == "moving_footage"
+                                else ("photo",)
+                                if wanted_mode in {"static_photo", "animated_photo"}
+                                else ("photo", "video")
                             )
-                        reused_id = brief.background.asset_id
-                        reused_hash = str(brief.background.asset_sha256 or "").casefold()
-                        if reused_id in excluded_backgrounds or reused_hash in excluded_hashes:
-                            brief = replace(
-                                brief,
-                                background=replace(
-                                    brief.background,
-                                    selection_reason=(
-                                        brief.background.selection_reason
-                                        + " Reused because no suitable distinct local asset "
-                                        "was available."
+                            repl = BackgroundDiscovery(self.root).replenish_for_queries(
+                                queries=vb.search_queries,
+                                media_kinds=kinds,
+                                max_requests=min(4, discovery_budget_remaining),
+                                max_downloads=min(3, download_budget_remaining),
+                                category=str(item.get("primary_category", "")),
+                                emotional_tone=str(item.get("emotional_tone", "")),
+                            )
+                            discovery_budget_remaining = max(
+                                0, discovery_budget_remaining - int(repl.get("requests_made", 0))
+                            )
+                            download_budget_remaining = max(
+                                0, download_budget_remaining - len(repl.get("downloaded", ()))
+                            )
+                            if repl.get("downloaded"):
+                                fresh_downloaded_ids.update(
+                                    str(x) for x in repl.get("downloaded", ())
+                                )
+                                brief = director.create_brief(
+                                    cid,
+                                    mode=wanted_mode,
+                                    evaluation_mode=mode == "evaluation",
+                                    exclude_asset_ids=used_background_ids,
+                                    exclude_asset_hashes=used_background_hashes,
+                                    learned_background_preferences=learned_backgrounds,
+                                    learned_font_families=learned_fonts,
+                                    include_legacy_gallery=(
+                                        not bg_settings.quarantine_legacy_gallery
                                     ),
-                                ),
-                                overrides={
-                                    **brief.overrides,
-                                    "background_reuse_fallback": (
-                                        "no suitable asset outside recent and in-run history"
-                                    ),
-                                },
-                            )
+                                    cooldown_memory=bg_memory,
+                                    session_id=session_id,
+                                    recent_environment_fps=recent_env_fps,
+                                    recent_creators=recent_creators,
+                                    recent_recipes=recent_recipes,
+                                    prefer_asset_ids=fresh_downloaded_ids,
+                                )
+                            else:
+                                raise DirectionError(
+                                    "insufficient_background_inventory: No cooldown-eligible "
+                                    "unused background matched and discovery yielded no new asset."
+                                ) from dir_err
+                        else:
+                            raise DirectionError(
+                                "insufficient_background_inventory: No cooldown-eligible "
+                                "unused background is available; cooldown was strictly enforced."
+                            ) from dir_err
+                    # Atomically reserve this source family so same-batch Reels cannot reuse it.
+                    reserved = bg_memory.reserve(
+                        session_id=session_id,
+                        candidate_id=cid,
+                        asset_id=brief.background.asset_id,
+                        provider=brief.background.provider,
+                        provider_asset_id=brief.background.asset_id,
+                        source_url=brief.background.source_page,
+                        creator=brief.background.creator,
+                        media_kind="video"
+                        if brief.background.mode == "moving_footage"
+                        else "photo",
+                        sha256=brief.background.asset_sha256,
+                        fingerprint=bg_memory.get_fingerprint(brief.background.asset_id),
+                    )
+                    if reserved is None:
+                        raise DirectionError(
+                            f"Background {brief.background.asset_id} is reserved or under cooldown."
+                        )
             except Exception as exc:
                 self.store.record(
                     session_id,
@@ -1092,18 +1313,85 @@ class PipelineEngine:
                 used_background_ids.add(brief.background.asset_id)
                 if brief.background.asset_sha256:
                     used_background_hashes.add(brief.background.asset_sha256.casefold())
-            music = (
-                prior_music
-                or music_engine.recommend(
-                    MusicContext.from_brief(brief),
+                planned_recipe_id = str(brief.visual_treatment.get("recipe_id") or "")
+                if planned_recipe_id:
+                    recent_recipes.insert(0, planned_recipe_id)
+                chosen_fp = bg_memory.get_fingerprint(brief.background.asset_id)
+                if chosen_fp is not None:
+                    recent_env_fps.insert(0, chosen_fp)
+            if prior_music is not None:
+                music = prior_music
+            else:
+                music_ctx = MusicContext.from_brief(brief)
+                candidate_tracks = list(music_store.tracks(curated_only=False))
+                trending_ids: frozenset[str] = frozenset()
+                if is_live_run:
+                    try:
+                        batch = music_discovery.discover_for_context(
+                            music_ctx,
+                            exclude_track_ids=set(recent_music_ids) | batch_music_ids,
+                            max_search_queries=1,
+                        )
+                        trending_ids = batch.trending_track_ids
+                        if batch.tracks:
+                            by_id = {t.track_id: t for t in candidate_tracks}
+                            for fresh_t in batch.tracks:
+                                by_id[fresh_t.track_id] = fresh_t
+                            candidate_tracks = list(by_id.values())
+                    except Exception:
+                        pass
+                rec_obj = music_engine.recommend(
+                    music_ctx,
                     preferences=music_store.preferences(),
                     recent_styles=music_store.recent_primary_styles(limit=6),
-                    tracks=tuple(music_store.tracks(curated_only=True)),
-                    recent_track_ids=music_store.recently_selected_track_ids(limit=12),
-                    recent_artist_names=music_store.recent_primary_artists(limit=12),
+                    tracks=tuple(candidate_tracks),
+                    recent_track_ids=tuple(
+                        dict.fromkeys(
+                            (*recent_music_ids, *music_store.recently_selected_track_ids(limit=10))
+                        )
+                    ),
+                    recent_artist_names=tuple(
+                        dict.fromkeys(
+                            (*recent_music_artists, *music_store.recent_primary_artists(limit=5))
+                        )
+                    ),
                     feedback_preferences=learned_music,
-                ).to_dict()
-            )
+                    allow_live_discovered=True,
+                    trending_track_ids=trending_ids,
+                    recent_identity_keys=tuple(recent_music_idents),
+                    exclude_track_ids=frozenset(batch_music_ids),
+                    exclude_identity_keys=frozenset(batch_music_idents),
+                )
+                try:
+                    music_store.save_recommendation(rec_obj)
+                except Exception:
+                    pass
+                music = rec_obj.to_dict()
+                # Reserve ALL shown options (primary + alternatives) within this batch so two
+                # Reels never display identical song alternatives.
+                for shown_opt in music.get("options") or []:
+                    if not shown_opt.get("track_title"):
+                        continue
+                    s_opt_id = str(shown_opt.get("option_id") or "")
+                    if "-track-" in s_opt_id:
+                        batch_music_ids.add(s_opt_id.rsplit("-track-", 1)[-1])
+                    batch_music_idents.add(
+                        f"{str(shown_opt.get('track_title', '')).strip().casefold()}|"
+                        f"{str(shown_opt.get('artist_name', '')).strip().casefold()}"
+                    )
+                primary_opts = music.get("options") or []
+                if primary_opts and primary_opts[0].get("track_title"):
+                    p_opt = primary_opts[0]
+                    opt_id = str(p_opt.get("option_id") or "")
+                    if "-track-" in opt_id:
+                        recent_music_ids.insert(0, opt_id.rsplit("-track-", 1)[-1])
+                    recent_music_idents.insert(
+                        0,
+                        f"{str(p_opt.get('track_title', '')).strip().casefold()}|"
+                        f"{str(p_opt.get('artist_name', '')).strip().casefold()}",
+                    )
+                    if p_opt.get("artist_name"):
+                        recent_music_artists.insert(0, str(p_opt["artist_name"]).strip().casefold())
             fingerprint = fingerprint_from_record(
                 item, background=asdict(brief.background), music=music
             )
@@ -1183,6 +1471,11 @@ class PipelineEngine:
             )
             prepared.append(candidate)
             creative_memory.save_fingerprint(fingerprint, state="evaluated")
+            acq_source = (
+                "fresh_discovery"
+                if brief.background.asset_id in fresh_downloaded_ids
+                else "unused_local_reserve"
+            )
             self.store.record(
                 session_id,
                 "brief_background_music",
@@ -1191,6 +1484,9 @@ class PipelineEngine:
                 {
                     "brief_path": str(brief_path),
                     "asset_id": brief.background.asset_id,
+                    "provider": brief.background.provider,
+                    "acquisition_source": acq_source,
+                    "duplicate_check_status": "passed_family_cooldown_and_visual_dedup",
                     "mode": brief.background.mode,
                     "music_recommendation": music,
                     "elapsed_seconds": round(time.perf_counter() - candidate_started, 4),
@@ -1505,9 +1801,124 @@ class PipelineEngine:
         render_dir: Path,
         tools: Any,
     ) -> dict[str, Any]:
+        from reelstudio.media.background_memory import BackgroundMemory
+        from reelstudio.media.background_settings import load_background_settings
+        from reelstudio.media.background_transform import transform_photo, transform_video
+        from reelstudio.paths import find_project_root
+
         final_path = render_dir / f"{candidate.candidate_id}-{uuid.uuid4().hex[:8]}.mp4"
+        transform_info: dict[str, Any] | None = None
+        effective_brief = brief
+        try:
+            project_root = find_project_root(brief_path)
+            bg_settings = load_background_settings(project_root)
+            transform_enabled = bg_settings.creative_transform_enabled
+            recent_recipes = BackgroundMemory(
+                project_root,
+                cooldown_reels=bg_settings.cooldown_reels,
+                allow_reuse_after_cooldown=bg_settings.allow_reuse_after_cooldown,
+            ).recent_recipes(limit=8)
+        except Exception:
+            transform_enabled = True
+            recent_recipes = []
+
+        if transform_enabled and Path(brief.background.source_path).is_file():
+            preferred_recipe = str(brief.visual_treatment.get("recipe_id") or "") or None
+            transform_dir = render_dir / "transformed"
+            transform_dir.mkdir(exist_ok=True)
+            seed = f"{candidate.candidate_id}:{brief.background.asset_id}"
+            if brief.background.mode == "moving_footage":
+                t_out = transform_dir / f"{candidate.candidate_id}-{uuid.uuid4().hex[:6]}.mp4"
+                t_result = transform_video(
+                    Path(brief.background.source_path),
+                    t_out,
+                    duration_seconds=brief.playback.duration_seconds,
+                    category=brief.content.category,
+                    emotional_tone=brief.content.emotional_tone,
+                    preferred_recipe=preferred_recipe,
+                    recent_recipes=recent_recipes,
+                    seed=seed,
+                    tools=tools,
+                )
+                effective_brief = replace(
+                    brief,
+                    background=replace(
+                        brief.background,
+                        source_path=str(t_result.output_path),
+                    ),
+                    playback=replace(
+                        brief.playback,
+                        trim_start_seconds=0.0,
+                        trim_end_seconds=brief.playback.duration_seconds,
+                        playback_speed=1.0,
+                    ),
+                    visual_treatment={
+                        **brief.visual_treatment,
+                        "recipe_id": t_result.recipe_id,
+                        "recipe_label": t_result.recipe_label,
+                        "origin_label": t_result.origin_label,
+                        "techniques_applied": list(t_result.techniques_applied),
+                        "transformed_background_path": str(t_result.output_path),
+                        "transformed_background_sha256": t_result.transformed_sha256,
+                        "pixel_mean_diff": t_result.pixel_mean_diff,
+                        "transform_seconds": t_result.transform_seconds,
+                        "trim_start_seconds": t_result.trim_start_seconds,
+                        "playback_speed": t_result.playback_speed,
+                        "grade": {},
+                        "effects": {},
+                    },
+                )
+            else:
+                t_out = transform_dir / f"{candidate.candidate_id}-{uuid.uuid4().hex[:6]}.png"
+                t_result = transform_photo(
+                    Path(brief.background.source_path),
+                    t_out,
+                    category=brief.content.category,
+                    emotional_tone=brief.content.emotional_tone,
+                    background_mode=brief.background.mode,
+                    preferred_recipe=preferred_recipe,
+                    recent_recipes=recent_recipes,
+                    seed=seed,
+                )
+                effective_brief = replace(
+                    brief,
+                    background=replace(
+                        brief.background,
+                        source_path=str(t_result.output_path),
+                        dimensions=(1080, 1920),
+                    ),
+                    playback=replace(
+                        brief.playback,
+                        photo_motion=t_result.motion_plan.mode,
+                        motion_start_scale=t_result.motion_plan.start_scale,
+                        motion_end_scale=t_result.motion_plan.end_scale,
+                        motion_start_focal=t_result.motion_plan.start_focal,
+                        motion_end_focal=t_result.motion_plan.end_focal,
+                    ),
+                    visual_treatment={
+                        **brief.visual_treatment,
+                        "recipe_id": t_result.recipe_id,
+                        "recipe_label": t_result.recipe_label,
+                        "origin_label": t_result.origin_label,
+                        "techniques_applied": list(t_result.techniques_applied),
+                        "transformed_background_path": str(t_result.output_path),
+                        "transformed_background_sha256": t_result.transformed_sha256,
+                        "pixel_mean_diff": t_result.pixel_mean_diff,
+                        "transform_seconds": t_result.transform_seconds,
+                        "crop_anchor": list(t_result.crop_anchor),
+                        "crop_zoom": t_result.crop_zoom,
+                        "motion_plan": asdict(t_result.motion_plan),
+                        "grade": {},
+                        "effects": {},
+                    },
+                )
+            transform_info = t_result.to_dict()
+            # Keep source SHA256 intact in lineage while feeding transformed media to renderer.
+            assert t_result.output_path.is_file()
+            assert _sha256(t_result.output_path) == t_result.transformed_sha256
+
         request = composition_request(
-            brief,
+            effective_brief,
             final_path,
             diagnostics_dir=render_dir / "diagnostics" / candidate.candidate_id,
         )
@@ -1531,6 +1942,9 @@ class PipelineEngine:
             renderer_manifest,
             final_path,
             output_manifest=evidence_path,
+            transformed_source_path=(
+                Path(str(transform_info["output_path"])) if transform_info else None
+            ),
         )
         assessment = quality_engine.assess_post_render(
             final_path,
@@ -1561,7 +1975,7 @@ class PipelineEngine:
             "brief_path": str(brief_path),
             "render_count": 1,
             "sha256": _sha256(final_path),
-            "visual_treatment": brief.visual_treatment,
+            "visual_treatment": effective_brief.visual_treatment,
             "transformation_lineage": {
                 "source_asset_id": brief.background.asset_id,
                 "source_sha256": brief.background.asset_sha256,
@@ -1571,7 +1985,20 @@ class PipelineEngine:
                 "license": license_name,
                 "license_url": brief.background.license_url,
                 "modification_permission_status": modification_status,
-                "treatment": brief.visual_treatment,
+                "origin_label": (
+                    transform_info.get("origin_label")
+                    if transform_info
+                    else "unmodified_external_source"
+                ),
+                "recipe_id": transform_info.get("recipe_id") if transform_info else None,
+                "transformed_background_sha256": (
+                    transform_info.get("transformed_sha256") if transform_info else None
+                ),
+                "transformed_background_consumed": bool(transform_info),
+                "techniques_applied": (
+                    transform_info.get("techniques_applied") if transform_info else []
+                ),
+                "treatment": effective_brief.visual_treatment,
                 "derived_render_sha256": _sha256(final_path),
                 "production_eligible": brief.background.production_eligible,
             },
@@ -1674,6 +2101,17 @@ class PipelineEngine:
                 "tone": candidate.tone,
                 "writing_format": candidate.writing_format,
                 "background": candidate.background,
+                "background_evidence": {
+                    "provider": (candidate.background or {}).get("provider"),
+                    "asset_id": (candidate.background or {}).get("asset_id"),
+                    "acquisition_source": (
+                        (self.store.event(session_id, f"brief:{candidate.candidate_id}") or {})
+                        .get("payload", {})
+                        .get("acquisition_source", "unknown")
+                    ),
+                    "duplicate_check_status": "passed_family_cooldown_and_visual_dedup",
+                    "previously_consumed": False,
+                },
                 "typography": candidate.typography,
                 "music_recommendation": candidate.music_recommendation,
                 "visual_treatment": candidate.render.get("visual_treatment"),
@@ -1696,7 +2134,91 @@ class PipelineEngine:
                 creative_memory.record_state(
                     candidate.candidate_id, "selected", "Selected in pipeline package."
                 )
+            # Commit permanent cooldown usage memory for every finalized selected Reel.
+            try:
+                from reelstudio.media.background_memory import BackgroundMemory
+                from reelstudio.media.background_settings import load_background_settings
+
+                bg_settings = load_background_settings(self.root)
+                bg_memory = BackgroundMemory(
+                    self.root,
+                    cooldown_reels=bg_settings.cooldown_reels,
+                    allow_reuse_after_cooldown=bg_settings.allow_reuse_after_cooldown,
+                )
+                bg_info = candidate.background or {}
+                lineage = candidate.render.get("transformation_lineage") or {}
+                if bg_info.get("asset_id"):
+                    bg_memory.commit_usage(
+                        asset_id=str(bg_info["asset_id"]),
+                        provider=str(bg_info.get("provider") or "unknown"),
+                        provider_asset_id=str(bg_info["asset_id"]),
+                        source_url=str(
+                            bg_info.get("source_page") or bg_info.get("provenance") or ""
+                        ),
+                        creator=str(bg_info.get("creator") or ""),
+                        media_kind="video"
+                        if str(bg_info.get("mode", "")).startswith("moving")
+                        else "photo",
+                        sha256=str(bg_info.get("asset_sha256") or "") or None,
+                        fingerprint=bg_memory.get_fingerprint(str(bg_info["asset_id"])),
+                        reel_id=f"{candidate.candidate_id}:{candidate.revision_id}",
+                        session_id=session_id,
+                        candidate_id=candidate.candidate_id,
+                        usage_type="completed_reel",
+                        source_mode=str(bg_info.get("mode") or ""),
+                        transformation_recipe=str(lineage.get("recipe_id") or ""),
+                        transformed_sha256=str(lineage.get("transformed_background_sha256") or ""),
+                    )
+            except Exception:
+                pass
+            # Commit permanent music cooldown memory for every finalized selected Reel.
+            try:
+                from reelstudio.music.store import MusicStore
+
+                m_rec = candidate.music_recommendation or {}
+                m_opts = m_rec.get("options") or []
+                if m_opts and m_opts[0].get("track_title"):
+                    m_opt = m_opts[0]
+                    m_opt_id = str(m_opt.get("option_id") or "")
+                    m_track_id = (
+                        m_opt_id.rsplit("-track-", 1)[-1]
+                        if "-track-" in m_opt_id
+                        else f"apple-in-{m_opt.get('metadata_source_id') or ''}"
+                    )
+                    MusicStore(self.root).record_music_usage(
+                        track_id=m_track_id,
+                        title=str(m_opt["track_title"]),
+                        artist=str(m_opt.get("artist_name") or ""),
+                        reel_id=f"{candidate.candidate_id}:{candidate.revision_id}",
+                        source_type=str(m_opt.get("metadata_source") or "live_discovery"),
+                    )
+            except Exception:
+                pass
             packages.append(str(folder))
+        # Release any leftover uncommitted reservations (e.g. shortlisted/unselected candidates).
+        try:
+            from reelstudio.media.background_memory import BackgroundMemory
+            from reelstudio.media.background_settings import load_background_settings
+
+            bg_settings = load_background_settings(self.root)
+            BackgroundMemory(
+                self.root,
+                cooldown_reels=bg_settings.cooldown_reels,
+                allow_reuse_after_cooldown=bg_settings.allow_reuse_after_cooldown,
+            ).release_session_reservations(session_id)
+        except Exception:
+            pass
+        # Clean up dead unselected working renders. Raw backgrounds stay until Approve/Reject
+        # so Transformation & Typography regeneration work on the untouched original source.
+        try:
+            from reelstudio.media.storage_policy import cleanup_unselected_renders
+
+            selected_cids = {str(c.candidate_id) for c in selected}
+            cleanup_unselected_renders(
+                self.root, session_id=session_id, selected_candidate_ids=selected_cids
+            )
+        except Exception:
+            pass
         return packages
 
     def _knowledge_research(self) -> dict[str, Any]:
@@ -1878,17 +2400,50 @@ def _validate_run_preferences(values: dict[str, str]) -> dict[str, str]:
     return normalized
 
 
-def _matches_preferences(candidate: dict[str, Any], preferences: dict[str, str]) -> bool:
-    checks = {
-        "language": candidate.get("language"),
-        "category": candidate.get("primary_category"),
-        "format": candidate.get("format"),
-        "tone": candidate.get("emotional_tone"),
+def _format_instruction(value: str) -> str:
+    mapping = {
+        "one_liner": "one-liner",
+        "short_expression": "short expression",
+        "multiline": "short multiline",
+        "POV": "short POV expression",
+        "shayari": "concise natural shayari",
+        "dialogue": "short natural dialogue",
+        "observation": "concise observation",
+        "question": "thoughtful question",
     }
-    return all(
-        key not in preferences or str(checks[key] or "").casefold() == preferences[key].casefold()
-        for key in checks
-    )
+    return mapping.get(value, value)
+
+
+def _normalize_match_token(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
+
+
+def _matches_preferences(candidate: dict[str, Any], preferences: dict[str, str]) -> bool:
+    if "language" in preferences:
+        if str(candidate.get("language") or "").casefold() != preferences["language"].casefold():
+            return False
+    if "category" in preferences:
+        if (
+            str(candidate.get("primary_category") or "").casefold()
+            != preferences["category"].casefold()
+        ):
+            return False
+    if "format" in preferences:
+        want = _normalize_match_token(_format_instruction(preferences["format"]))
+        raw_want = _normalize_match_token(preferences["format"])
+        got = _normalize_match_token(str(candidate.get("format") or ""))
+        if not got or (
+            raw_want not in got
+            and want not in got
+            and not any(tok in got for tok in want.split() if len(tok) >= 4)
+        ):
+            return False
+    if "tone" in preferences:
+        want_tone = _normalize_match_token(preferences["tone"])
+        got_tone = _normalize_match_token(str(candidate.get("emotional_tone") or ""))
+        if want_tone not in got_tone:
+            return False
+    return True
 
 
 def _atomic_json(path: Path, value: dict[str, Any]) -> None:
@@ -2163,12 +2718,17 @@ def _elapsed_metrics(
 
 
 def _diverse_generation_slots(
-    language: str, history: list[dict[str, Any]], session_id: str
+    language: str,
+    history: list[dict[str, Any]],
+    session_id: str,
+    *,
+    preferences: dict[str, str] | None = None,
 ) -> tuple[dict[str, str], ...]:
-    """Choose distinct low-repetition category/format slots from recent local history."""
+    """Choose distinct low-repetition slots, or honor explicit custom requirements strictly."""
     pool = _DIVERSITY_POOLS.get(language)
     if pool is None:
         raise PipelineError(f"No creative diversity pool exists for {language}.")
+    prefs = preferences or {}
     recent = history[-36:]
     counts: dict[str, int] = {}
     for record in recent:
@@ -2178,7 +2738,20 @@ def _diverse_generation_slots(
     offset = int(hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:8], 16) % len(pool)
     rotated = pool[offset:] + pool[:offset]
     ranked = sorted(rotated, key=lambda slot: counts.get(slot["category"].casefold(), 0))
-    return tuple(ranked[:3])
+    selected = list(ranked[:3])
+    if any(k in prefs for k in ("category", "format", "tone")):
+        custom_slots: list[dict[str, str]] = []
+        for idx in range(3):
+            base = dict(selected[idx % len(selected)])
+            if prefs.get("category"):
+                base["category"] = prefs["category"]
+            if prefs.get("format"):
+                base["format"] = _format_instruction(prefs["format"])
+            if prefs.get("tone"):
+                base["emotional_tone"] = prefs["tone"]
+            custom_slots.append(base)
+        return tuple(custom_slots)
+    return tuple(selected)
 
 
 def _matching_research(

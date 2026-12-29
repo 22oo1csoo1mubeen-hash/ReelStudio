@@ -58,9 +58,6 @@ def write_evaluation_report(root: Path) -> Path:
     pilot_candidates = store.candidates_for_prefix("phase10-pilot:live:v")
     client = load_intelligence_client(root)
     usage = client.ledger.summary(provider="gemini")
-    local_tokens_used = usage["estimated_input_tokens"] + usage["reserved_output_tokens"]
-    local_tokens_remaining = max(0, client.daily_estimated_token_limit - local_tokens_used)
-    local_requests_remaining = max(0, client.daily_request_limit - usage["reservations"])
     evaluation_usable = sum(item.get("record_status") == "usable" for item in candidates)
     selected_model = (
         pilot_runs[-1].get("model")
@@ -114,10 +111,9 @@ def write_evaluation_report(root: Path) -> Path:
             f"{usage['reconciled_pre_inference']} such row(s) are excluded."
         ),
         (
-            f"Remaining local allowance: {local_requests_remaining} reservation(s) and "
-            f"{local_tokens_remaining} estimated-plus-reserved tokens; configured caps "
-            f"remain {client.daily_request_limit} requests and "
-            f"{client.daily_estimated_token_limit} tokens."
+            "ReelStudio-local daily request and token ceilings are disabled. The ledger tracks "
+            "reservations and provider-reported usage for diagnostics; Google's account quota "
+            "still applies."
         ),
         (
             "Failure reservation history: retained failed-service reservations total 3,268 "
@@ -374,10 +370,9 @@ def write_evaluation_report(root: Path) -> Path:
             ),
             (
                 f"Current Pacific quota-day Gemini usage is {usage['reported_input_tokens']} "
-                f"reported input plus {usage['reported_output_tokens']} reported output tokens; "
-                f"{local_tokens_remaining} of the local {client.daily_estimated_token_limit}-token "
-                f"cap remains, with {local_requests_remaining} of {client.daily_request_limit} "
-                "request slots available. The previous quota day ended at 19,380/20,000 because "
+                f"reported input plus {usage['reported_output_tokens']} reported output tokens. "
+                "ReelStudio-local daily request/token ceilings are disabled now. The historical "
+                "prompt-v4 pilot day ended at 19,380/20,000 under the prior local cap because "
                 "failed HTTP 503 reservations were retained (3,268 estimated input and 13,635 "
                 "reserved output tokens); one proven pre-inference denial was reconciled. These "
                 "are local caps and records, not Google's account quota."

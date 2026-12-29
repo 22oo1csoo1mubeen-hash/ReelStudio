@@ -1,4 +1,4 @@
-import type { ScheduleView, State } from './types'
+import type { ProviderBudget, ScheduleView, State } from './types'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -11,6 +11,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const getState = (limit = 20) => request<State>(`/api/state?limit=${limit}`)
+export const getProviderBudget = () => request<ProviderBudget>('/api/budget')
 export const savePreferences = (value: Record<string, unknown>) =>
   request<{ preferences: Record<string, unknown> }>('/api/preferences', { method: 'POST', body: JSON.stringify(value) })
 export const startRun = (value: Record<string, unknown>) =>
@@ -33,6 +34,16 @@ export const recordRegenerationRequest = (value: Record<string, unknown>) =>
   request('/api/feedback/regeneration-request', { method: 'POST', body: JSON.stringify(value) })
 export const regenerateMusic = (candidate: string, revision: string) =>
   request(`/api/regenerate/music/${candidate}/${encodeURIComponent(revision)}`, { method: 'POST', body: '{}' })
+export const regenerateComponent = (
+  component: 'background' | 'transformation' | 'typography' | 'content',
+  candidate: string,
+  revision: string,
+  options: Record<string, unknown> = {},
+) =>
+  request(`/api/regenerate/${component}/${candidate}/${encodeURIComponent(revision)}`, {
+    method: 'POST',
+    body: JSON.stringify(options),
+  })
 export const reviewBackground = (candidate: string, revision: string, status: 'accepted' | 'rejected', rightsConfirmed: boolean) =>
   request('/api/background-review', { method: 'POST', body: JSON.stringify({ candidate_id: candidate, revision_id: revision, status, rights_confirmed: rightsConfirmed }) })
 export const resumeRun = (sessionId: string, live = true) =>

@@ -52,17 +52,75 @@ class _OpenverseRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+class _WikimediaRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        _validate_wikimedia_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_TRUSTED_PROVIDERS = {
+    "pixabay",
+    "openverse",
+    "wikimedia",
+    "nasa",
+    "archive",
+    "coverr",
+    "unsplash",
+    "pexels",
+}
+
+
+class _AllowlistRedirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self, validator) -> None:  # type: ignore[no-untyped-def]
+        self._validator = validator
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        self._validator(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def download_candidate(
     project_root: Path,
     candidate: BackgroundCandidate,
     *,
     library: BackgroundLibrary | None = None,
+    reject_near_duplicates: bool = False,
 ) -> BackgroundCandidate:
-    if candidate.provider not in {"pixabay", "openverse"}:
+    if candidate.provider not in _TRUSTED_PROVIDERS:
         raise BackgroundError(f"No trusted downloader is configured for {candidate.provider}.")
     if candidate.provider == "pixabay":
         _validate_pixabay_url(candidate.download_url)
         redirect_handler: urllib.request.HTTPRedirectHandler = _PixabayRedirect()
+    elif candidate.provider == "wikimedia":
+        _validate_wikimedia_url(candidate.download_url)
+        redirect_handler = _WikimediaRedirect()
+    elif candidate.provider == "nasa":
+        _validate_host_suffix(candidate.download_url, ("images-assets.nasa.gov",), "NASA")
+        redirect_handler = _AllowlistRedirect(
+            lambda u: _validate_host_suffix(u, ("images-assets.nasa.gov",), "NASA")
+        )
+    elif candidate.provider == "archive":
+        _validate_host_suffix(candidate.download_url, ("archive.org",), "Internet Archive")
+        redirect_handler = _AllowlistRedirect(
+            lambda u: _validate_host_suffix(u, ("archive.org",), "Internet Archive")
+        )
+    elif candidate.provider == "coverr":
+        _validate_host_suffix(candidate.download_url, ("coverr.co",), "Coverr")
+        redirect_handler = _AllowlistRedirect(
+            lambda u: _validate_host_suffix(u, ("coverr.co",), "Coverr")
+        )
+    elif candidate.provider == "unsplash":
+        _validate_host_suffix(candidate.download_url, ("images.unsplash.com",), "Unsplash")
+        redirect_handler = _AllowlistRedirect(
+            lambda u: _validate_host_suffix(u, ("images.unsplash.com",), "Unsplash")
+        )
+    elif candidate.provider == "pexels":
+        _validate_host_suffix(
+            candidate.download_url, ("images.pexels.com", "videos.pexels.com"), "Pexels"
+        )
+        redirect_handler = _AllowlistRedirect(
+            lambda u: _validate_host_suffix(u, ("images.pexels.com", "videos.pexels.com"), "Pexels")
+        )
     else:
         _validate_openverse_media_url(candidate.download_url)
         if not candidate.license_name.startswith(("CC0 ", "CC BY ")):
@@ -96,13 +154,22 @@ def download_candidate(
             "limit has been reached."
         )
     final_path: Path | None = None
-    temporary_suffix = ".part.mp4" if candidate.media_kind == "video" else ".part"
+    if candidate.media_kind == "video":
+        url_path = urllib.parse.urlparse(candidate.download_url).path.casefold()
+        temporary_suffix = ".part.webm" if url_path.endswith(".webm") else ".part.mp4"
+    else:
+        temporary_suffix = ".part"
     temp_path = root / f".{candidate.asset_id}-{uuid.uuid4().hex}{temporary_suffix}"
     opener = urllib.request.build_opener(redirect_handler)
+    user_agent = (
+        "ReelStudio/0.1 (local-first creative workbench; https://commons.wikimedia.org)"
+        if candidate.provider == "wikimedia"
+        else "ReelStudio/0.1 local-background-discovery"
+    )
     request = urllib.request.Request(
         candidate.download_url,
         headers={
-            "User-Agent": "ReelStudio/0.1 local-background-discovery",
+            "User-Agent": user_agent,
             "Accept": "image/*,video/mp4,*/*",
         },
     )
@@ -170,6 +237,69 @@ def download_candidate(
                 settings.minimum_portrait_width,
                 settings.minimum_portrait_height,
             )
+        # Compute multi-signal visual fingerprint & check against BackgroundMemory before admitting.
+        visual_fp = None
+        visual_props = None
+        try:
+            from reelstudio.media.background_memory import BackgroundMemory
+            from reelstudio.media.background_similarity import (
+                analyze_video_properties,
+                analyze_visual_properties,
+                fingerprint_media,
+            )
+
+            visual_fp = fingerprint_media(
+                temp_path,
+                candidate.media_kind,
+                duration_seconds=(
+                    float(technical.get("duration_seconds"))
+                    if technical.get("duration_seconds")
+                    else candidate.duration_seconds
+                ),
+            )
+            if candidate.media_kind == "photo":
+                with Image.open(temp_path) as probe_img:
+                    visual_props = analyze_visual_properties(probe_img).to_dict()
+            else:
+                vp, mi = analyze_video_properties(
+                    temp_path,
+                    duration_seconds=float(technical.get("duration_seconds") or 0) or None,
+                )
+                visual_props = {**vp.to_dict(), "motion_intensity": round(mi, 4)}
+            memory = BackgroundMemory(project_root, cooldown_reels=settings.cooldown_reels)
+            matches = memory.find_visual_matches(visual_fp)
+            dup_match = next(
+                (
+                    m
+                    for m in matches
+                    if m.similarity.classification in {"exact_duplicate", "near_duplicate"}
+                    and m.asset_id != candidate.asset_id
+                ),
+                None,
+            )
+            if dup_match is not None:
+                if reject_near_duplicates:
+                    temp_path.unlink(missing_ok=True)
+                    target_lib = library or BackgroundLibrary(project_root)
+                    target_lib.record_rejection(
+                        candidate.asset_id,
+                        candidate.query,
+                        f"Visual {dup_match.similarity.classification} of {dup_match.asset_id}: "
+                        f"{dup_match.similarity.reason}",
+                    )
+                    raise BackgroundError(
+                        f"Rejected visual {dup_match.similarity.classification} of "
+                        f"{dup_match.asset_id}: {dup_match.similarity.reason}"
+                    )
+                warnings = (
+                    *warnings,
+                    f"Visual {dup_match.similarity.classification} of {dup_match.asset_id}: "
+                    f"{dup_match.similarity.reason}",
+                )
+        except BackgroundError:
+            raise
+        except Exception:
+            pass
         final_path = root / f"{candidate.asset_id}{extension}"
         if final_path.exists():
             final_path = root / f"{candidate.asset_id}-{hexdigest[:10]}{extension}"
@@ -189,6 +319,27 @@ def download_candidate(
         target_library = library or BackgroundLibrary(project_root)
         target_library.save_candidates([updated])
         target_library.clear_rejections(updated.asset_id)
+        if visual_fp is not None:
+            try:
+                from reelstudio.media.background_memory import BackgroundMemory
+
+                BackgroundMemory(
+                    project_root, cooldown_reels=settings.cooldown_reels
+                ).register_family(
+                    asset_id=updated.asset_id,
+                    provider=updated.provider,
+                    provider_asset_id=updated.provider_asset_id,
+                    source_url=updated.listing_url,
+                    creator=updated.creator,
+                    media_kind=updated.media_kind,
+                    sha256=updated.sha256,
+                    fingerprint=visual_fp,
+                    properties=visual_props,
+                )
+            except Exception:
+                pass
+        if candidate.provider == "unsplash":
+            _ping_unsplash_download(project_root, candidate)
         return updated
     except BackgroundError:
         raise
@@ -299,8 +450,11 @@ def _validate_video(
     min_width: int = 1080,
     min_height: int = 1920,
 ) -> tuple[str, dict[str, object], tuple[str, ...]]:
-    if content_type not in {"video/mp4", "application/octet-stream"}:
-        raise BackgroundError(f"Downloaded video content type {content_type!r} is not MP4.")
+    if content_type not in {"video/mp4", "video/webm", "application/octet-stream"}:
+        raise BackgroundError(f"Downloaded video content type {content_type!r} is not MP4 or WebM.")
+    extension = (
+        ".webm" if content_type == "video/webm" or path.suffix.lower() == ".webm" else ".mp4"
+    )
     try:
         tools = resolve_media_tools()
         metadata = inspect_video(path, tools)
@@ -362,7 +516,7 @@ def _validate_video(
     if stream.get("color_transfer") in {None, "unknown"}:
         warnings.append("Missing transfer metadata; renderer assumes SDR/BT.709 as documented.")
     return (
-        ".mp4",
+        extension,
         {
             "container": metadata.get("container"),
             "codec": stream.get("codec"),
@@ -387,6 +541,45 @@ def _validate_pixabay_url(url: str) -> None:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https" or parsed.hostname not in {"pixabay.com", "cdn.pixabay.com"}:
         raise BackgroundError("Provider media URL is outside the Pixabay HTTPS allowlist.")
+
+
+def _validate_wikimedia_url(url: str) -> None:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or (parsed.hostname or "").casefold() not in {
+        "upload.wikimedia.org",
+        "commons.wikimedia.org",
+    }:
+        raise BackgroundError("Provider media URL is outside the Wikimedia HTTPS allowlist.")
+
+
+def _validate_host_suffix(url: str, suffixes: tuple[str, ...], label: str) -> None:
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").casefold()
+    if parsed.scheme != "https" or not host or parsed.username is not None:
+        raise BackgroundError(f"Provider media URL is outside the {label} HTTPS allowlist.")
+    if not any(host == s or host.endswith(f".{s}") for s in suffixes):
+        raise BackgroundError(f"Provider media URL is outside the {label} HTTPS allowlist.")
+
+
+def _ping_unsplash_download(project_root: Path, candidate: BackgroundCandidate) -> None:
+    """Unsplash API requires triggering download_location when a photo is selected/downloaded."""
+    dl_loc = str((candidate.technical or {}).get("unsplash_download_location") or "")
+    if not dl_loc or not dl_loc.startswith("https://api.unsplash.com/"):
+        return
+    from reelstudio.media.background_providers import load_local_api_key
+
+    key = load_local_api_key(project_root, "UNSPLASH_ACCESS_KEY")
+    if not key:
+        return
+    try:
+        req = urllib.request.Request(
+            dl_loc,
+            headers={"Authorization": f"Client-ID {key}", "User-Agent": "ReelStudio/0.1"},
+            method="GET",
+        )
+        urllib.request.urlopen(req, timeout=8).close()
+    except Exception:
+        pass
 
 
 def _validate_openverse_media_url(url: str) -> None:

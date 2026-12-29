@@ -95,11 +95,14 @@ class RankingEngine:
                     ),
                 )
         elif selection_pool:
-            # Exact pair search is bounded by 20 candidates and gives reproducible, pair-aware
-            # selection without imposing language/category quotas.
+            # Exact pair search bounded by 20 candidates. Prefer distinct categories whenever
+            # multiple categories pass the gate so daily pairs stay genuinely varied.
             from itertools import combinations
 
-            for combo in combinations(selection_pool, min(target_count, len(selection_pool))):
+            combo_size = min(target_count, len(selection_pool))
+            distinct_total = -1.0
+            distinct_selection: tuple[int, ...] = ()
+            for combo in combinations(selection_pool, combo_size):
                 total = sum(prelim[i][3] for i in combo)
                 pair_values: list[PairEvaluation] = []
                 blocked = False
@@ -122,6 +125,13 @@ class RankingEngine:
                 best_key = tuple(prelim[i][0].candidate_id for i in best_selection)
                 if total > best_total or (total == best_total and key < best_key):
                     best_total, best_selection = total, combo
+                cats = {prelim[i][0].category.casefold().strip() for i in combo}
+                if len(cats) == combo_size:
+                    d_key = tuple(prelim[i][0].candidate_id for i in distinct_selection)
+                    if total > distinct_total or (total == distinct_total and key < d_key):
+                        distinct_total, distinct_selection = total, combo
+            if distinct_selection:
+                best_selection = distinct_selection
 
         if not best_selection and selection_pool:
             best_selection = (

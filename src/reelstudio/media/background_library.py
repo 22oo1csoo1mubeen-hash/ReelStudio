@@ -332,12 +332,13 @@ def sha256_file(path: Path) -> str:
 
 def _cache_key(request: BackgroundSearch, provider: str = "pixabay") -> str:
     value: dict[str, Any] = {
-        "schema": 3,
+        "schema": 4,
         "provider": provider.casefold(),
         "query": request.query.casefold().strip(),
         "kind": request.media_kind,
         "page": request.page,
         "per_page": request.per_page,
         "orientation": request.orientation,
+        "order": getattr(request, "order", "popular"),
     }
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode("utf-8")).hexdigest()

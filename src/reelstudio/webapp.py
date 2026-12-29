@@ -7,6 +7,7 @@ import mimetypes
 import re
 import sqlite3
 import threading
+import time
 import uuid
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,9 +19,11 @@ from reelstudio.feedback import FeedbackMemory
 from reelstudio.feedback.memory import traits_from_package
 from reelstudio.pipeline.engine import PipelineEngine
 from reelstudio.pipeline.store import PipelineStore
+from reelstudio.reliability.operations import provider_budget_snapshot
 from reelstudio.scheduling.service import ScheduleService
 
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+_AUTOMATIC_503_RESUME_LIMIT = 3
 _PREFERENCE_VALUES = {
     "category": {
         "humor",
@@ -30,10 +33,35 @@ _PREFERENCE_VALUES = {
         "motivation",
         "heartbreak",
         "romance",
+        "POV",
         "shayari",
     },
-    "format": {"one_liner", "short_expression", "POV", "shayari", "dialogue"},
-    "tone": {"warm", "playful", "reflective", "romantic", "melancholic", "hopeful", "bold"},
+    "format": {
+        "one_liner",
+        "short_expression",
+        "multiline",
+        "POV",
+        "shayari",
+        "dialogue",
+        "observation",
+        "question",
+    },
+    "tone": {
+        "warm",
+        "playful",
+        "reflective",
+        "romantic",
+        "melancholic",
+        "nostalgic",
+        "wistful",
+        "hopeful",
+        "bold",
+        "witty",
+        "tender",
+        "bittersweet",
+        "determined",
+        "calm",
+    },
 }
 _STAGES = (
     "preflight",
@@ -63,6 +91,33 @@ class WebApplication:
         self.lock = threading.RLock()
         self.active_session: str | None = None
         self._init_tables()
+        self._recover_orphaned_sessions()
+
+    def _recover_orphaned_sessions(self) -> None:
+        """Mark stale 'running' sessions from a prior crashed/restarted server as interrupted."""
+        try:
+            from reelstudio.media.background_memory import BackgroundMemory
+
+            stale = [s for s in self.store.recent_sessions(50) if s.get("status") == "running"]
+            if not stale:
+                return
+            bg_mem = BackgroundMemory(self.root)
+            for sess in stale:
+                sid = str(sess["session_id"])
+                state = dict(sess.get("state") or {})
+                state.setdefault("last_error", "interrupted_by_restart")
+                state.setdefault(
+                    "last_error_message",
+                    "Previous run was interrupted by a server restart. "
+                    "Click Resume saved session or start a fresh run.",
+                )
+                self.store.finish(sid, "interrupted", state)
+                try:
+                    bg_mem.release_session_reservations(sid)
+                except Exception:
+                    pass
+        except Exception:
+            pass
 
     def _init_tables(self) -> None:
         with sqlite3.connect(self.db_path) as db:
@@ -157,6 +212,16 @@ class WebApplication:
         reviews = self._review_map([item["candidate_id"] for item in packages])
         for package in packages:
             package["review"] = reviews.get(package["candidate_id"])
+        from reelstudio.media.background_settings import load_background_settings
+        from reelstudio.media.storage_policy import pending_unreviewed_reels, pipeline_video_bytes
+
+        latest_view = next((v for v in session_views if v), None)
+        latest_pkgs = latest_view["packages"] if latest_view else []
+        pending_reviews = pending_unreviewed_reels(latest_pkgs)
+        try:
+            approved_limit_mb = load_background_settings(self.root).approved_reels_max_mb
+        except Exception:
+            approved_limit_mb = 5000
         return {
             "ready": self.db_path.parent.is_dir(),
             "status": "Local pipeline connected",
@@ -165,12 +230,32 @@ class WebApplication:
                 "offline saved-candidate evaluation is explicit"
             ),
             "active_session_id": active_session,
+            "pending_review_count": len(pending_reviews),
+            "storage": {
+                "reels_used_mb": round(pipeline_video_bytes(self.root) / (1024 * 1024), 1),
+                "reels_limit_mb": approved_limit_mb,
+            },
             "sessions": [view for view in session_views if view],
             "packages": packages,
             "preferences": self.preferences(),
             "personalization": self.feedback.summary(),
             "schedule": {"config": self.schedule.store.config().to_dict(), "phase": 21},
+            "provider_budget": self._provider_budget(),
         }
+
+    def _provider_budget(self) -> dict[str, Any]:
+        """Expose the local ledger only; never query or imply Google's live quota."""
+        try:
+            return provider_budget_snapshot(self.root)
+        except (OSError, sqlite3.Error, ValueError):
+            return {
+                "status": "unavailable",
+                "provider": "gemini",
+                "provider_validity": "not_checked",
+            }
+
+    def provider_budget(self) -> dict[str, Any]:
+        return self._provider_budget()
 
     def session_view(
         self, session_id: str, *, include_lifecycle: bool = True
@@ -202,7 +287,8 @@ class WebApplication:
                         packages.append(child)
                 except (OSError, json.JSONDecodeError):
                     continue
-        state = _safe_state(session.get("state", {}))
+        raw_state = session.get("state", {})
+        state = _safe_state(raw_state)
         generation_summary = next(
             (
                 event["payload"]
@@ -229,16 +315,64 @@ class WebApplication:
             failure_message = (
                 str(failed_events[-1]["payload"].get("message", "")) if failed_events else ""
             )
-            provider_code = re.search(r"\bprovider_http_(\d{3})\b", failure_message)
-            state["failure_summary"] = (
-                f"The configured provider returned HTTP {provider_code.group(1)}. "
-                "The session remains resumable; no saved-candidate substitution was made."
-                if provider_code
-                else (
-                    f"The run stopped during {current.replace('_', ' ')}. "
-                    "Saved session state is retained."
-                )
+            stored_error = str(raw_state.get("last_error", ""))
+            stored_message = str(raw_state.get("last_error_message", ""))
+            failure_details = " ".join((stored_error, stored_message, failure_message))
+            provider_code = re.search(r"\bprovider_http_(\d{3})\b", failure_details)
+            local_token_failure = bool(
+                re.search(r"local[_ ]token[_ ]budget", failure_details, re.IGNORECASE)
             )
+            local_request_lower = failure_details.casefold()
+            local_request_failure = "local_request_budget" in local_request_lower or (
+                "local" in local_request_lower and "request budget" in local_request_lower
+            )
+            if provider_code:
+                code = provider_code.group(1)
+                state["failure_code"] = f"provider_http_{code}"
+                if code == "429":
+                    state["failure_summary"] = (
+                        "Gemini returned HTTP 429 (rate limit). This is a provider response, "
+                        "separate from ReelStudio's local allowance. The session remains "
+                        "resumable; no saved-candidate substitution was made."
+                    )
+                elif code == "503":
+                    state["failure_summary"] = (
+                        "Gemini returned HTTP 503 (temporarily unavailable). This is a provider "
+                        "response, not a local budget stop. The session remains resumable."
+                    )
+                else:
+                    state["failure_summary"] = (
+                        f"Gemini returned HTTP {code}. The session remains resumable; "
+                        "no saved-candidate substitution was made."
+                    )
+            elif local_token_failure:
+                state["failure_code"] = "local_token_budget"
+                state["failure_summary"] = (
+                    "Stopped before Gemini was called: the estimated generation batch does not "
+                    "fit ReelStudio's remaining local token allowance. This is an app safety "
+                    "limit, not Google's live quota. The allowance panel shows the current "
+                    "remaining estimate and reset time in IST."
+                )
+            elif local_request_failure:
+                state["failure_code"] = "local_request_budget"
+                state["failure_summary"] = (
+                    "Stopped before Gemini was called: the generation batch does not fit "
+                    "ReelStudio's remaining local request allowance. This is an app safety "
+                    "limit, not Google's live quota. See the allowance panel for remaining "
+                    "requests and the reset time in IST."
+                )
+            elif "provider_cooldown" in failure_details:
+                state["failure_code"] = "provider_cooldown"
+                state["failure_summary"] = (
+                    "Generation stopped because ReelStudio's provider cooldown is still active. "
+                    "No new inference was sent; the saved session can be resumed after cooldown."
+                )
+            else:
+                state["failure_code"] = stored_error or "generation_failed"
+                state["failure_summary"] = (
+                    f"The run stopped during {current.replace('_', ' ')}. "
+                    "Saved session state is retained; no saved-candidate substitution was made."
+                )
         for package in packages:
             package["generation_mode"] = generation_mode
         if "generated" not in state and generation_summary:
@@ -521,6 +655,24 @@ class WebApplication:
         from datetime import UTC, datetime
 
         with sqlite3.connect(self.db_path) as db:
+            existing_row = db.execute(
+                "SELECT decision FROM web_reviews "
+                "WHERE candidate_id=? AND revision_id=? ORDER BY rowid DESC LIMIT 1",
+                (candidate_id, revision_id),
+            ).fetchone()
+            if existing_row is not None:
+                prior_decision = str(existing_row[0])
+                if prior_decision != decision:
+                    raise RuntimeError(
+                        f"This Reel is already {prior_decision} and cannot be changed to "
+                        f"{decision}."
+                    )
+                return {
+                    "candidate_id": candidate_id,
+                    "revision_id": revision_id,
+                    "decision": prior_decision,
+                    "duplicate": True,
+                }
             db.execute(
                 "INSERT INTO web_reviews(candidate_id,revision_id,decision,reason,created_at) "
                 "VALUES(?,?,?,?,?)",
@@ -581,7 +733,52 @@ class WebApplication:
                 "selected" if decision == "approved" else "rejected",
                 f"Owner review: {decision}.",
             )
-        return {"candidate_id": candidate_id, "revision_id": revision_id, "decision": decision}
+        storage_result: dict[str, Any] = {}
+        try:
+            from reelstudio.media.background_settings import load_background_settings
+            from reelstudio.media.storage_policy import (
+                delete_reel_media,
+                enforce_approved_storage_cap,
+            )
+
+            if decision == "rejected":
+                storage_result = delete_reel_media(
+                    self.root,
+                    candidate_id=candidate_id,
+                    revision_id=revision_id,
+                    session_id=str(manifest.get("session_id") or "") or None,
+                    reason="rejected_by_owner",
+                )
+            else:
+                all_reviews: dict[str, dict[str, Any]] = {}
+                with sqlite3.connect(self.db_path) as db:
+                    db.row_factory = sqlite3.Row
+                    for row in db.execute(
+                        "SELECT candidate_id, revision_id, decision, created_at "
+                        "FROM web_reviews ORDER BY rowid ASC"
+                    ).fetchall():
+                        all_reviews[str(row["candidate_id"])] = dict(row)
+                cap_mb = load_background_settings(self.root).approved_reels_max_mb
+                storage_result = enforce_approved_storage_cap(
+                    self.root, max_mb=cap_mb, reviews_by_candidate=all_reviews
+                )
+            # Clean up raw downloaded source background once the owner finalizes review.
+            if load_background_settings(self.root).auto_cleanup_consumed_raw:
+                from reelstudio.media.storage_policy import cleanup_consumed_raw_background
+
+                bg_info = manifest.get("background") or {}
+                aid = str(bg_info.get("asset_id") or "")
+                fpath = str(bg_info.get("source_path") or "") or None
+                if aid and fpath:
+                    cleanup_consumed_raw_background(self.root, asset_id=aid, file_path=fpath)
+        except Exception:
+            pass
+        return {
+            "candidate_id": candidate_id,
+            "revision_id": revision_id,
+            "decision": decision,
+            "storage": storage_result,
+        }
 
     def record_feedback(self, value: dict[str, Any]) -> dict[str, Any]:
         candidate_id = str(value.get("candidate_id", ""))
@@ -764,7 +961,12 @@ class WebApplication:
                 render={"path": str(folder / "reel.mp4")},
                 source_authorized=manifest.get("production_eligible") is True,
             )
-            recommendation = recommend_music_alternative(self.root, candidate)
+            from reelstudio.pipeline.regenerate import regenerate_music_live
+
+            try:
+                recommendation = regenerate_music_live(self.root, manifest)
+            except Exception:
+                recommendation = recommend_music_alternative(self.root, candidate)
             revised = apply_revision(candidate, action, music_recommendation=recommendation)
             music_assessment = (
                 QualityEngine()
@@ -846,6 +1048,77 @@ class WebApplication:
                 "music": recommendation,
             }
 
+    def regenerate_component(
+        self,
+        component: str,
+        candidate_id: str,
+        revision_id: str,
+        options: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Run a real component regeneration and persist the new revision cleanly."""
+        from reelstudio.pipeline.regenerate import (
+            regenerate_background,
+            regenerate_content,
+            regenerate_transformation,
+            regenerate_typography,
+        )
+
+        if component not in {"background", "transformation", "typography", "content"}:
+            raise ValueError(f"Unsupported regeneration component: {component}")
+        with self.lock:
+            if self.active_session:
+                raise RuntimeError("A pipeline operation is already active.")
+            found = self.find_package(candidate_id, revision_id)
+            if found is None:
+                raise ValueError("Saved candidate revision was not found.")
+            manifest, folder = found
+            if component == "background":
+                child, destination, new_rev = regenerate_background(self.root, manifest, folder)
+            elif component == "transformation":
+                child, destination, new_rev = regenerate_transformation(self.root, manifest, folder)
+            elif component == "typography":
+                child, destination, new_rev = regenerate_typography(
+                    self.root, manifest, folder, overrides=options
+                )
+            else:
+                child, destination, new_rev = regenerate_content(self.root, manifest, folder)
+
+            from datetime import UTC, datetime
+
+            with sqlite3.connect(self.db_path) as db:
+                db.execute(
+                    "INSERT INTO web_revisions VALUES(?,?,?,?,?)",
+                    (
+                        candidate_id,
+                        new_rev,
+                        str(destination),
+                        revision_id,
+                        datetime.now(UTC).isoformat(),
+                    ),
+                )
+            self.store.record(
+                str(manifest["session_id"]),
+                "owner_correction",
+                f"correction:{new_rev}",
+                "complete",
+                {
+                    "candidate_id": candidate_id,
+                    "parent_revision_id": revision_id,
+                    "revision_id": new_rev,
+                    "component": component,
+                    "render_reused": False,
+                    "provider_requests": 1 if component == "content" else 0,
+                },
+            )
+            return {
+                "candidate_id": candidate_id,
+                "revision_id": new_rev,
+                "parent_revision_id": revision_id,
+                "component": component,
+                "render_reused": False,
+                "manifest": child,
+            }
+
     def start_run(self, request_id: str, value: dict[str, Any]) -> dict[str, Any]:
         if not _IDENTIFIER.fullmatch(request_id):
             raise ValueError("Request id is invalid.")
@@ -878,6 +1151,7 @@ class WebApplication:
             live = value.get("live", not offline_evaluation)
             if not isinstance(live, bool):
                 raise ValueError("Live generation must be a boolean.")
+            self._require_provider_ready(live)
             if any(
                 session["status"] == "running" and _recently_active(session.get("updated_at"))
                 for session in self.store.recent_sessions(20)
@@ -885,6 +1159,27 @@ class WebApplication:
                 raise RuntimeError(
                     "A recent pipeline session is still active. Refresh before starting another."
                 )
+            # Strict approval gate: every Reel in the latest session must be explicitly
+            # approved or rejected before generating a new batch.
+            from reelstudio.media.storage_policy import pending_unreviewed_reels
+
+            recent_list = self.store.recent_sessions(1)
+            if recent_list:
+                latest_view = self.session_view(
+                    recent_list[0]["session_id"], include_lifecycle=False
+                )
+                if latest_view and latest_view.get("packages"):
+                    lpkgs = latest_view["packages"]
+                    rmap = self._review_map([str(p["candidate_id"]) for p in lpkgs])
+                    for p in lpkgs:
+                        p["review"] = rmap.get(str(p["candidate_id"]))
+                    unreviewed = pending_unreviewed_reels(lpkgs)
+                    if unreviewed:
+                        n = len(unreviewed)
+                        raise RuntimeError(
+                            f"Please approve or reject all {n} pending "
+                            f"Reel{'s' if n != 1 else ''} in Today's reels before generating again."
+                        )
             base = self.pipeline.config
             config = replace(base, final_count=quantity)
             engine = PipelineEngine(self.root, config)
@@ -921,25 +1216,130 @@ class WebApplication:
         self, engine: PipelineEngine, session_id: str, preferences: dict[str, str], live: bool
     ) -> None:
         try:
-            engine.run(
+            self._run_with_provider_recovery(
+                engine,
+                session_id,
                 mode="evaluation",
                 live=live,
                 saved_only=not live,
-                resume_session_id=session_id,
                 preferences=preferences,
             )
-        except Exception as exc:
-            current = engine.store.session(session_id)
-            if current and current["status"] == "running":
-                engine.store.finish(
-                    session_id,
-                    "failed",
-                    {**current.get("state", {}), "safe_error": type(exc).__name__},
-                )
         finally:
             with self.lock:
                 if self.active_session == session_id:
                     self.active_session = None
+
+    def _run_with_provider_recovery(
+        self,
+        engine: PipelineEngine,
+        session_id: str,
+        *,
+        mode: str,
+        live: bool,
+        saved_only: bool,
+        preferences: dict[str, str] | None = None,
+    ) -> None:
+        retry_count = 0
+        if live:
+            cooldown = self._provider_budget().get("cooldown_seconds_remaining", 0)
+            if isinstance(cooldown, (int, float)) and cooldown > 0:
+                wait_seconds = max(1, int(float(cooldown) + 0.999))
+                current = engine.store.session(session_id)
+                state = current.get("state", {}) if current else {}
+                engine.store.record(
+                    session_id,
+                    "generation",
+                    "provider-auto-retry:initial-cooldown",
+                    "waiting",
+                    {"reason": "provider_cooldown", "wait_seconds": wait_seconds},
+                )
+                engine.store.finish(
+                    session_id,
+                    "running",
+                    {
+                        **state,
+                        "provider_retry_pending": True,
+                        "provider_retry_attempt": 0,
+                        "provider_retry_limit": _AUTOMATIC_503_RESUME_LIMIT,
+                    },
+                )
+                time.sleep(wait_seconds + 1)
+                current = engine.store.session(session_id)
+                if current:
+                    engine.store.finish(
+                        session_id,
+                        "running",
+                        {
+                            **current.get("state", {}),
+                            "provider_retry_pending": False,
+                            "provider_retry_attempt": 0,
+                            "provider_retry_limit": _AUTOMATIC_503_RESUME_LIMIT,
+                        },
+                    )
+        while True:
+            try:
+                engine.run(
+                    mode=mode,
+                    live=live,
+                    saved_only=saved_only,
+                    resume_session_id=session_id,
+                    preferences=preferences,
+                )
+                return
+            except Exception as exc:
+                current = engine.store.session(session_id)
+                if current is None:
+                    return
+                state = current.get("state", {})
+                provider_error = state.get("last_error")
+                if provider_error != "provider_http_503":
+                    for event in reversed(engine.store.events(session_id)):
+                        payload = event.get("payload", {})
+                        if event.get("status") == "failed" and isinstance(payload, dict):
+                            provider_error = payload.get("error", provider_error)
+                            break
+                if (
+                    not live
+                    or provider_error != "provider_http_503"
+                    or retry_count >= _AUTOMATIC_503_RESUME_LIMIT
+                ):
+                    if current["status"] == "running":
+                        engine.store.finish(
+                            session_id,
+                            "failed",
+                            {**state, "safe_error": type(exc).__name__},
+                        )
+                    return
+                retry_count += 1
+                cooldown = self._provider_budget().get("cooldown_seconds_remaining", 0)
+                wait_seconds = max(1, int(float(cooldown or 0) + 0.999))
+                retry_state = {
+                    **state,
+                    "provider_retry_pending": True,
+                    "provider_retry_attempt": retry_count,
+                    "provider_retry_limit": _AUTOMATIC_503_RESUME_LIMIT,
+                }
+                engine.store.record(
+                    session_id,
+                    "generation",
+                    f"provider-auto-retry:{retry_count}",
+                    "waiting",
+                    {"reason": "provider_http_503", "wait_seconds": wait_seconds},
+                )
+                engine.store.finish(session_id, "running", retry_state)
+                time.sleep(wait_seconds + 1)
+                state = engine.store.session(session_id)
+                if state:
+                    engine.store.finish(
+                        session_id,
+                        "running",
+                        {
+                            **state.get("state", {}),
+                            "provider_retry_pending": False,
+                            "provider_retry_attempt": retry_count,
+                            "provider_retry_limit": _AUTOMATIC_503_RESUME_LIMIT,
+                        },
+                    )
 
     def resume(self, session_id: str, live: bool) -> dict[str, Any]:
         with self.lock:
@@ -960,19 +1360,25 @@ class WebApplication:
             ).start()
             return {"session_id": session_id, "resuming": True}
 
+    def _require_provider_ready(self, live: bool) -> None:
+        if not live:
+            return
+        cooldown = self._provider_budget().get("cooldown_seconds_remaining", 0)
+        if isinstance(cooldown, (int, float)) and not isinstance(cooldown, bool) and cooldown > 0:
+            raise RuntimeError(
+                "Gemini is temporarily unavailable. Wait about "
+                f"{int(cooldown + 0.999)} seconds for the cooldown; no new inference was sent."
+            )
+
     def _resume_worker(self, engine: PipelineEngine, session_id: str, live: bool) -> None:
         try:
-            engine.run(
-                mode="evaluation", live=live, saved_only=not live, resume_session_id=session_id
+            self._run_with_provider_recovery(
+                engine,
+                session_id,
+                mode="evaluation",
+                live=live,
+                saved_only=not live,
             )
-        except Exception as exc:
-            current = engine.store.session(session_id)
-            if current and current["status"] == "running":
-                engine.store.finish(
-                    session_id,
-                    "failed",
-                    {**current.get("state", {}), "safe_error": type(exc).__name__},
-                )
         finally:
             with self.lock:
                 if self.active_session == session_id:
@@ -993,6 +1399,9 @@ def _safe_state(state: dict[str, Any]) -> dict[str, Any]:
         "warnings",
         "safe_error",
         "failure_summary",
+        "provider_retry_pending",
+        "provider_retry_attempt",
+        "provider_retry_limit",
     }
     return {key: state[key] for key in allowed if key in state}
 
@@ -1090,6 +1499,9 @@ class _Handler(BaseHTTPRequestHandler):
                     return
                 self._json(200, self.app.state(history_limit=limit))
                 return
+            if path == "/api/budget":
+                self._json(200, self.app.provider_budget())
+                return
             if path == "/api/schedule":
                 self._json(200, self.app.schedule.status())
                 return
@@ -1184,9 +1596,17 @@ class _Handler(BaseHTTPRequestHandler):
                     raise ValueError("Candidate revision is invalid.")
                 self._json(201, self.app.regenerate_music(parts[3], parts[4]))
             elif path.startswith("/api/regenerate/"):
+                parts = path.strip("/").split("/")
+                if len(parts) != 5 or parts[2] not in {
+                    "background",
+                    "transformation",
+                    "typography",
+                    "content",
+                }:
+                    raise ValueError("Unsupported regeneration route.")
                 self._json(
-                    409,
-                    {"error": "Regeneration needs unavailable inference, media, or render."},
+                    201,
+                    self.app.regenerate_component(parts[2], parts[3], parts[4], value),
                 )
             elif path.startswith("/api/published/"):
                 self._json(

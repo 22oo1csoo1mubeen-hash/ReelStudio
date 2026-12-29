@@ -44,6 +44,7 @@ def build_evidence(
     encoded_path: Path,
     *,
     output_manifest: Path | None = None,
+    transformed_source_path: Path | None = None,
 ) -> QualityEvidence:
     """Check artifact identity and record hashes before assessment or later reuse."""
     brief = _load(brief_path)
@@ -69,7 +70,8 @@ def build_evidence(
     if not measured_text and blocks[0].get("spans"):
         measured_text = "".join(str(span.get("text", "")) for span in blocks[0]["spans"])
     text = str(content.get("display_text", ""))
-    if measured_text != text:
+    # Compare after collapsing layout line-wrap whitespace while requiring exact text & punctuation.
+    if " ".join(measured_text.split()) != " ".join(text.split()):
         raise EvidenceAssociationError(
             "Composition text does not exactly match its candidate brief."
         )
@@ -79,8 +81,12 @@ def build_evidence(
     renderer_source = str(renderer.get("source_path", ""))
     if not brief_source or not composition_source or not renderer_source:
         raise EvidenceAssociationError("Source provenance is incomplete in linked render records.")
+    expected_render_source = (
+        str(transformed_source_path) if transformed_source_path is not None else brief_source
+    )
     if not (
-        _same_path(brief_source, composition_source) and _same_path(brief_source, renderer_source)
+        _same_path(expected_render_source, composition_source)
+        and _same_path(expected_render_source, renderer_source)
     ):
         raise EvidenceAssociationError(
             "Brief, composition and renderer name different backgrounds."

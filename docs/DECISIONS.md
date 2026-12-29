@@ -1,5 +1,13 @@
 # Architectural Decisions
 
+## ADR-051: Remove application-local Gemini daily caps and recover from temporary 503s
+
+- Status: Accepted for the current application configuration on 2026-12-28.
+- Decision: Disable ReelStudio-local daily request and estimated-token ceilings at the owner's direction. Continue recording provider-reported usage and conservative failed-request estimates. Preserve request pacing, free-tier model eligibility, provider error classification, and provider backoff. The web worker resumes saved work automatically up to three times after HTTP 503, reusing completed language tasks.
+- Reason: The previous 16-request/20,000-estimated-token local caps were mistaken for Google's quota and could stop work despite unavailable account-specific limit data. Repeated 503 errors also required manual resume after each cooldown.
+- Limits: Removing local ceilings does not change Google Free Tier limits, prove remaining account quota, or guarantee availability. HTTP 429 and persistent 503 responses can still pause generation. Failed calls with no provider usage report remain conservatively represented in the local ledger.
+- Validation: Controlled tests cover unbounded local accounting, provider cooldown guards, and automatic 503 recovery. No new provider request was made to validate this change.
+
 ## ADR-050: Normal UI runs must generate fresh candidates
 
 - Status: Accepted; Phase 23 development completed for conditional owner approval and checkpoint

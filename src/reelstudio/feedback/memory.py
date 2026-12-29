@@ -217,11 +217,8 @@ class FeedbackMemory:
             ).fetchall()
         evidence: dict[str, dict[str, dict[str, float]]] = {}
         evidence_n: dict[str, dict[str, int]] = {}
-        for ratings_json, decision, favorite, reasons_json, traits_json in rows:
+        for ratings_json, decision, _favorite, reasons_json, traits_json in rows:
             ratings = json.loads(ratings_json)
-            decision_score = 5 if decision == "approved" else 1 if decision == "rejected" else None
-            if decision_score is not None:
-                ratings.setdefault("overall", decision_score)
             for reason in json.loads(reasons_json):
                 dimension = _REASONS.get(reason)
                 if dimension and decision == "rejected":
@@ -233,14 +230,6 @@ class FeedbackMemory:
                     group["sum"] += float(rating)
                     group["count"] += 1
                     evidence_n.setdefault(key, {})[label] = int(group["count"])
-            if favorite:
-                label = traits.get("category")
-                if label:
-                    group = evidence.setdefault("overall:category", {}).setdefault(
-                        label, {"sum": 0.0, "count": 0}
-                    )
-                    group["sum"] += 4.5
-                    group["count"] += 1
         learned: list[dict[str, Any]] = []
         for key, labels in evidence.items():
             for label, item in labels.items():
@@ -371,19 +360,61 @@ class FeedbackMemory:
         candidates = [
             item
             for item in candidates
-            if item["dimension"].startswith(("content:", "naturalness:", "originality:"))
+            if item["dimension"].startswith(
+                ("content:", "naturalness:", "originality:", "emotional_fit:")
+            )
         ]
-        if not candidates:
+        note_cues = self.sanitized_note_signals()
+        if not candidates and not note_cues:
             return None
         chosen = candidates[:3]
         pieces = [
             f"{item['trait']} has {item['direction']} feedback support ({item['support']} ratings)"
             for item in chosen
         ]
+        for cue, count in note_cues[:3]:
+            pieces.append(f"avoid/improve '{cue}' (seen in {count} local reviews)")
         return (
             f"Owner preference signals for {language}: "
             + "; ".join(pieces)
             + ". Treat these as soft guidance; preserve originality and explore alternatives."
+        )
+
+    def sanitized_note_signals(self) -> list[tuple[str, int]]:
+        """Extract only allowlisted aggregate cues from local notes (never raw note text)."""
+        if not self.enabled():
+            return []
+        cue_map = {
+            "too long": "shorter lines",
+            "too short": "slightly fuller lines",
+            "generic": "more specific everyday situations",
+            "cheesy": "more grounded, understated phrasing",
+            "cliche": "less cliché phrasing",
+            "cliché": "less cliché phrasing",
+            "repetitive": "fresher concepts and wording",
+            "repeated": "fresher concepts and wording",
+            "unnatural": "more natural spoken phrasing",
+            "robotic": "more human spoken phrasing",
+            "awkward": "smoother natural phrasing",
+            "too formal": "more conversational tone",
+            "wrong tone": "closer emotional tone alignment",
+        }
+        counts: dict[str, int] = {}
+        with sqlite3.connect(self.path) as db:
+            rows = db.execute(
+                "SELECT notes FROM owner_feedback "
+                "WHERE active=1 AND learning_enabled=1 AND source='owner' AND notes!=''"
+            ).fetchall()
+        for (raw_note,) in rows:
+            text = str(raw_note or "").casefold()
+            seen_in_note: set[str] = set()
+            for phrase, cue in cue_map.items():
+                if phrase in text and cue not in seen_in_note:
+                    seen_in_note.add(cue)
+                    counts[cue] = counts.get(cue, 0) + 1
+        return sorted(
+            ((cue, n) for cue, n in counts.items() if n >= 2),
+            key=lambda item: (-item[1], item[0]),
         )
 
     def ranking_preference(
@@ -393,10 +424,14 @@ class FeedbackMemory:
         explicit = explicit or {}
         relevant: list[dict[str, Any]] = []
         for dimension, feature in (
-            ("overall:category", "category"),
-            ("content:language", "language"),
             ("content:format", "format"),
             ("content:tone", "tone"),
+            ("naturalness:format", "format"),
+            ("naturalness:tone", "tone"),
+            ("originality:format", "format"),
+            ("emotional_fit:tone", "tone"),
+            ("emotional_fit:music_mood", "music_mood"),
+            ("publishability:background_mode", "background_mode"),
         ):
             label = traits.get(feature)
             if not label:
@@ -465,6 +500,8 @@ def traits_from_package(manifest: dict[str, Any]) -> dict[str, Any]:
         manifest.get("typography", {}) if isinstance(manifest.get("typography"), dict) else {}
     )
     music = manifest.get("music", [])
+    if not music and isinstance(manifest.get("music_recommendation"), dict):
+        music = manifest["music_recommendation"].get("options", [])
     first_music = (
         music[0] if isinstance(music, list) and music and isinstance(music[0], dict) else {}
     )
@@ -472,7 +509,7 @@ def traits_from_package(manifest: dict[str, Any]) -> dict[str, Any]:
         {
             "language": manifest.get("language"),
             "category": manifest.get("category"),
-            "format": manifest.get("format"),
+            "format": manifest.get("format") or manifest.get("writing_format"),
             "tone": manifest.get("tone"),
             "content_length": "short"
             if len(text.split()) <= 12
@@ -483,9 +520,11 @@ def traits_from_package(manifest: dict[str, Any]) -> dict[str, Any]:
             "background_scene": background.get("desired_subject")
             or background.get("scene_category"),
             "background_atmosphere": background.get("atmosphere") or background.get("mood"),
-            "typography_family": typography.get("family"),
+            "typography_family": typography.get("family") or typography.get("font_family"),
             "typography_alignment": typography.get("alignment"),
-            "typography_size": _size_band(typography.get("font_size")),
+            "typography_size": _size_band(
+                typography.get("font_size") or typography.get("actual_font_size")
+            ),
             "music_mood": first_music.get("mood"),
             "music_energy": first_music.get("energy"),
             "music_track": first_music.get("track_title"),

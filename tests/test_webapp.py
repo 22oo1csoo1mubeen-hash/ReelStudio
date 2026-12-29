@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from reelstudio.intelligence.usage import UsageLedger
 from reelstudio.originality.fingerprinting import fingerprint_from_record
 from reelstudio.originality.store import CreativeMemory
 from reelstudio.pipeline.store import PipelineStore
@@ -125,7 +126,8 @@ def test_web_state_reviews_and_preferences_are_persisted(tmp_path: Path) -> None
 
 
 def test_web_request_validation_and_idempotency(tmp_path: Path, monkeypatch) -> None:
-    app, _, _ = _app(tmp_path)
+    app, cid, rid = _app(tmp_path)
+    app.review(cid, rid, "approved")
     monkeypatch.setattr(app, "_run_worker", lambda *_args: None)
     request_id = "request_123"
     first = app.start_run(request_id, {"request_id": request_id, "quantity": 1, "live": False})
@@ -186,7 +188,8 @@ def test_feedback_gallery_import_and_personalization_preference_toggle(tmp_path:
 
 
 def test_web_new_run_defaults_to_fresh_generation(tmp_path: Path, monkeypatch) -> None:
-    app, _, _ = _app(tmp_path)
+    app, cid, rid = _app(tmp_path)
+    app.review(cid, rid, "approved")
     observed: dict[str, object] = {}
     finished = threading.Event()
 
@@ -211,7 +214,8 @@ def test_web_new_run_defaults_to_fresh_generation(tmp_path: Path, monkeypatch) -
 def test_web_saved_candidate_use_requires_explicit_offline_evaluation(
     tmp_path: Path, monkeypatch
 ) -> None:
-    app, _, _ = _app(tmp_path)
+    app, cid, rid = _app(tmp_path)
+    app.review(cid, rid, "approved")
     observed: dict[str, object] = {}
     finished = threading.Event()
 
@@ -270,10 +274,230 @@ def test_failed_provider_session_shows_only_sanitized_http_summary(tmp_path: Pat
     assert session is not None
     assert session["generation_mode"] == "fresh_generation"
     assert session["state"]["failure_summary"] == (
-        "The configured provider returned HTTP 503. "
-        "The session remains resumable; no saved-candidate substitution was made."
+        "Gemini returned HTTP 503 (temporarily unavailable). This is a provider response, "
+        "not a local budget stop. The session remains resumable."
     )
     assert "fixture-secret" not in json.dumps(session)
+
+
+def test_failed_local_token_budget_explains_safety_limit_and_remaining_allowance(
+    tmp_path: Path,
+) -> None:
+    app, _, _ = _app(tmp_path)
+    session_id = "local-budget-failure"
+    app.store.create(session_id, "evaluation", {})
+    app.store.finish(
+        session_id,
+        "failed",
+        {
+            "last_error": "PipelineError",
+            "last_error_message": (
+                "Local token budget cannot safely fit the generation batch "
+                "(estimated batch 3600; 1605 remain)."
+            ),
+        },
+    )
+
+    session = app.session_view(session_id)
+
+    assert session is not None
+    assert session["state"]["failure_code"] == "local_token_budget"
+    assert "before Gemini was called" in session["state"]["failure_summary"]
+    assert "not Google's live quota" in session["state"]["failure_summary"]
+    assert "Local token budget cannot safely fit" not in json.dumps(session)
+
+
+def test_failed_http_429_is_classified_as_provider_rate_limit(tmp_path: Path) -> None:
+    app, _, _ = _app(tmp_path)
+    session_id = "provider-rate-limit"
+    app.store.create(session_id, "evaluation", {})
+    app.store.finish(
+        session_id,
+        "failed",
+        {"last_error": "provider_http_429", "last_error_message": "provider_http_429"},
+    )
+
+    session = app.session_view(session_id)
+
+    assert session is not None
+    assert session["state"]["failure_code"] == "provider_http_429"
+    assert "Gemini returned HTTP 429 (rate limit)" in session["state"]["failure_summary"]
+    assert "local allowance" in session["state"]["failure_summary"]
+
+
+def test_failed_local_request_budget_is_not_misreported_as_provider_failure(
+    tmp_path: Path,
+) -> None:
+    app, _, _ = _app(tmp_path)
+    session_id = "local-request-budget"
+    app.store.create(session_id, "evaluation", {})
+    app.store.finish(
+        session_id,
+        "failed",
+        {
+            "last_error": "PipelineError",
+            "last_error_message": (
+                "Local daily Gemini request budget cannot fit the generation batch "
+                "(needs 3; 2 remain)."
+            ),
+        },
+    )
+
+    session = app.session_view(session_id)
+
+    assert session is not None
+    assert session["state"]["failure_code"] == "local_request_budget"
+    assert "Stopped before Gemini was called" in session["state"]["failure_summary"]
+
+
+def test_state_and_budget_endpoint_show_only_local_provider_allowance(tmp_path: Path) -> None:
+    app, _, _ = _app(tmp_path)
+    (tmp_path / "config" / "intelligence.yaml").write_text(
+        "provider: gemini\ndaily_request_limit: 16\ndaily_estimated_input_token_limit: 20000\n",
+        encoding="utf-8",
+    )
+    UsageLedger(tmp_path / "data" / "intelligence.sqlite3").reserve(
+        "gemini", "test-model", "creative_line", 250, 200, 16
+    )
+    budget = app.state()["provider_budget"]
+    assert budget["status"] == "local_ledger_only"
+    assert budget["remaining_requests"] == 15
+    assert budget["remaining_estimated_tokens"] == 19_550
+    assert budget["provider_validity"] == "not_checked"
+
+    server, base, thread = _serve(app)
+    try:
+        with urllib.request.urlopen(f"{base}/api/budget") as response:
+            payload = json.loads(response.read())
+        assert payload["remaining_requests"] == 15
+        assert payload["remaining_estimated_tokens"] == 19_550
+        assert "GEMINI_API_KEY" not in json.dumps(payload)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_live_run_is_blocked_before_session_creation_during_provider_cooldown(
+    tmp_path: Path,
+) -> None:
+    app, _, _ = _app(tmp_path)
+    (tmp_path / "config" / "intelligence.yaml").write_text(
+        "provider: gemini\ndaily_request_limit: 16\ndaily_estimated_input_token_limit: 20000\n",
+        encoding="utf-8",
+    )
+    ledger = UsageLedger(tmp_path / "data" / "intelligence.sqlite3")
+    ledger.set_cooldown("gemini", 60)
+    session_ids_before = {item["session_id"] for item in app.store.recent_sessions(20)}
+
+    with pytest.raises(RuntimeError, match="no new inference was sent"):
+        app.start_run("cooldownrequest1", {"quantity": 1})
+
+    assert app.active_session is None
+    assert {item["session_id"] for item in app.store.recent_sessions(20)} == session_ids_before
+
+
+def test_live_pipeline_retries_saved_work_after_temporary_503(tmp_path: Path, monkeypatch) -> None:
+    app, _, _ = _app(tmp_path)
+    monkeypatch.setattr("reelstudio.webapp.time.sleep", lambda _seconds: None)
+    app._provider_budget = lambda: {"cooldown_seconds_remaining": 0}  # type: ignore[method-assign]
+
+    class Store:
+        value = {
+            "status": "failed",
+            "state": {"last_error": "provider_http_503", "provider_usage": {"requests": 1}},
+        }
+        recorded_events = []
+
+        def session(self, _session_id):
+            return self.value
+
+        def finish(self, _session_id, status, state):
+            self.value = {"status": status, "state": state}
+
+        def record(self, _session_id, stage, operation_key, status, payload):
+            self.recorded_events.append((stage, operation_key, status, payload))
+
+        def events(self, _session_id):
+            return [
+                {"status": status, "payload": payload}
+                for _stage, _key, status, payload in self.recorded_events
+            ]
+
+    class Engine:
+        def __init__(self):
+            self.store = Store()
+            self.calls = 0
+
+        def run(self, **_kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                self.store.record(
+                    "session",
+                    "generation",
+                    "generation:Hindi",
+                    "failed",
+                    {"error": "provider_http_503"},
+                )
+                raise RuntimeError("temporary provider outage")
+            self.store.finish("session", "completed", {"generated": 3})
+
+    engine = Engine()
+    app._run_with_provider_recovery(
+        engine,
+        "session",
+        mode="evaluation",
+        live=True,
+        saved_only=False,
+    )
+
+    assert engine.calls == 2
+    assert engine.store.value["status"] == "completed"
+    assert engine.store.recorded_events[0][2] == "failed"
+    assert engine.store.recorded_events[1][2] == "waiting"
+
+
+def test_saved_session_resume_waits_through_active_cooldown_automatically(
+    tmp_path: Path, monkeypatch
+) -> None:
+    app, _, _ = _app(tmp_path)
+    monkeypatch.setattr("reelstudio.webapp.time.sleep", lambda _seconds: None)
+    app._provider_budget = lambda: {"cooldown_seconds_remaining": 12}  # type: ignore[method-assign]
+
+    class Store:
+        value = {"status": "failed", "state": {"provider_usage": {"requests": 1}}}
+        records = []
+
+        def session(self, _session_id):
+            return self.value
+
+        def finish(self, _session_id, status, state):
+            self.value = {"status": status, "state": state}
+
+        def record(self, _session_id, stage, operation_key, status, payload):
+            self.records.append((operation_key, status, payload))
+
+    class Engine:
+        def __init__(self):
+            self.store = Store()
+            self.calls = 0
+
+        def run(self, **_kwargs):
+            self.calls += 1
+            self.store.finish("session", "completed", {})
+
+    engine = Engine()
+    app._run_with_provider_recovery(
+        engine,
+        "session",
+        mode="evaluation",
+        live=True,
+        saved_only=False,
+    )
+
+    assert engine.calls == 1
+    assert engine.store.records[0][1] == "waiting"
+    assert engine.store.value["status"] == "completed"
 
 
 def test_web_video_range_evaluation_download_and_production_block(tmp_path: Path) -> None:
@@ -456,9 +680,15 @@ def test_resume_rejects_non_boolean_live_setting(tmp_path: Path) -> None:
 def test_music_revision_preserves_original_video_and_records_lineage(
     tmp_path: Path, monkeypatch
 ) -> None:
+    import reelstudio.pipeline.regenerate as regen
     import reelstudio.ranking.corrections as corrections
 
     app, candidate_id, revision_id = _app(tmp_path)
+
+    def _offline_live(_root, _manifest):
+        raise RuntimeError("offline test fixture")
+
+    monkeypatch.setattr(regen, "regenerate_music_live", _offline_live)
     monkeypatch.setattr(
         corrections,
         "recommend_music_alternative",
@@ -534,6 +764,7 @@ def test_package_exposes_honest_unavailable_music_reason(tmp_path: Path) -> None
 def test_music_regeneration_preserves_saved_tone_and_writing_format(
     tmp_path: Path, monkeypatch
 ) -> None:
+    import reelstudio.pipeline.regenerate as regen
     from reelstudio.ranking import corrections
 
     app, candidate_id, revision_id = _app(tmp_path)
@@ -548,13 +779,356 @@ def test_music_regeneration_preserves_saved_tone_and_writing_format(
     )
     observed = {}
 
+    def _offline_live(_root, _manifest):
+        raise RuntimeError("offline test fixture")
+
     def recommendation(_root, candidate):
         observed["tone"] = candidate.tone
         observed["writing_format"] = candidate.writing_format
         return {"provider_status": "fixture", "options": []}
 
+    monkeypatch.setattr(regen, "regenerate_music_live", _offline_live)
     monkeypatch.setattr(corrections, "recommend_music_alternative", recommendation)
     result = app.regenerate_music(candidate_id, revision_id)
     assert observed == {"tone": "affectionate", "writing_format": "short POV expression"}
     assert result["revision_id"] != revision_id
     assert result["parent_revision_id"] == revision_id
+
+
+def _seed_brief_for_regen(tmp_path: Path, manifest: dict, folder: Path) -> Path:
+    from reelstudio.direction.models import (
+        BackgroundDirection,
+        ContentDirection,
+        CreativeBrief,
+        PlaybackDirection,
+        ReferenceGuidance,
+        TypographyDirection,
+    )
+
+    bg_file = tmp_path / "assets" / "backgrounds" / "src.jpg"
+    bg_file.parent.mkdir(parents=True, exist_ok=True)
+    bg_file.write_bytes(b"fake-jpg")
+    brief = CreativeBrief(
+        brief_id="brief-regen-1",
+        schema_version=1,
+        created_at="2026-12-29T00:00:00+00:00",
+        content=ContentDirection(
+            candidate_id=manifest["candidate_id"],
+            display_text=manifest["text"],
+            language=manifest.get("language", "English"),
+            script="Latin",
+            category=manifest.get("category", "life"),
+            emotional_tone=manifest.get("tone", "reflective"),
+            writing_format="one-liner",
+            creative_intent="quiet reflection",
+            audience_context="general",
+            reading_time_seconds=3,
+            word_count=len(str(manifest["text"]).split()),
+        ),
+        creative_intent="quiet reflection",
+        emotional_visual_direction="calm scene",
+        reference_guidance=ReferenceGuidance(
+            status="insufficient_evidence",
+            note="fixture",
+        ),
+        background=BackgroundDirection(
+            mode="static_photo",
+            desired_subject="window",
+            atmosphere="quiet",
+            search_concepts=("window",),
+            asset_id="asset-old-1",
+            provider="pixabay",
+            source_path=str(bg_file),
+            source_page="https://example.com/old",
+            creator="creator-a",
+            license_name="Pixabay Content License",
+            license_url="https://example.com/license",
+            dimensions=(1080, 1920),
+            source_duration_seconds=None,
+            relevance_score=0.8,
+            selection_reason="fixture",
+            evaluation_only=True,
+            production_eligible=False,
+            asset_sha256="oldsha256",
+        ),
+        typography=TypographyDirection(
+            style="serif",
+            font_family="Cormorant Garamond",
+            target_size_px=64,
+            minimum_size_px=52,
+            maximum_size_px=86,
+            alignment="center",
+            font_weight=500,
+            italic=False,
+            line_height=1.2,
+            preferred_anchor="auto",
+            line_breaking="natural",
+            text_color_preference="auto",
+            contrast_treatment="soft shadow",
+            composition_aesthetic="minimal",
+        ),
+        playback=PlaybackDirection(
+            duration_seconds=9.5,
+            trim_start_seconds=0.0,
+            trim_end_seconds=None,
+            playback_speed=1.0,
+            photo_motion="static",
+            motion_start_scale=1.0,
+            motion_end_scale=1.0,
+        ),
+        visual_treatment={"recipe_id": "golden_memory"},
+        validation={},
+        warnings=(),
+        overrides={},
+        decision_method="rule",
+        model_used=None,
+        evaluation_mode=True,
+    )
+    brief_path = folder / "brief.json"
+    brief_path.write_text(brief.to_json(), encoding="utf-8")
+    manifest["artifacts"]["brief"] = str(brief_path)
+    manifest["visual_treatment"] = {"recipe_id": "golden_memory"}
+    (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return brief_path
+
+
+def _fake_save_render(monkeypatch, captured: list[dict]) -> None:
+    import reelstudio.pipeline.regenerate as regen
+
+    def _save(
+        *,
+        root,
+        manifest,
+        folder,
+        brief,
+        component,
+        seed,
+        extra_manifest=None,
+        music_override=None,
+        text_override=None,
+    ):
+        captured.append(
+            {
+                "component": component,
+                "brief": brief,
+                "text_override": text_override,
+                "seed": seed,
+            }
+        )
+        new_rev = f"{manifest['candidate_id']}:r-fake{len(captured)}"
+        dest = folder.parent / f"fake{len(captured)}"
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "reel.mp4").write_bytes(b"mp4-bytes")
+        (dest / "preview.jpg").write_bytes(b"jpg-bytes")
+        child = {
+            **manifest,
+            "revision_id": new_rev,
+            "parent_revision_id": manifest["revision_id"],
+            "text": text_override if text_override is not None else manifest["text"],
+            "visual_treatment": dict(brief.visual_treatment),
+            "regenerated_component": component,
+        }
+        (dest / "manifest.json").write_text(json.dumps(child), encoding="utf-8")
+        return child, dest, new_rev
+
+    monkeypatch.setattr(regen, "_save_rendered_revision", _save)
+
+
+def test_regenerate_typography_bounds_anchor_and_validation(tmp_path: Path, monkeypatch) -> None:
+    from reelstudio.direction.models import composition_request
+
+    app, candidate_id, revision_id = _app(tmp_path)
+    found = app.find_package(candidate_id, revision_id)
+    assert found is not None
+    manifest, folder = found
+    _seed_brief_for_regen(tmp_path, manifest, folder)
+    captured: list[dict] = []
+    _fake_save_render(monkeypatch, captured)
+
+    res_low = app.regenerate_component(
+        "typography",
+        candidate_id,
+        revision_id,
+        {
+            "font_family": "Inter",
+            "target_size_px": 48,
+            "alignment": "left",
+            "preferred_anchor": "top",
+        },
+    )
+    assert res_low["component"] == "typography"
+    b_low = captured[-1]["brief"]
+    assert b_low.typography.font_family == "Inter"
+    assert b_low.typography.minimum_size_px == 48
+    assert b_low.typography.target_size_px == 48
+    spec_low = composition_request(b_low, tmp_path / "out.mp4")
+    assert spec_low.anchor == "top-left"
+
+    app.regenerate_component(
+        "typography",
+        candidate_id,
+        revision_id,
+        {
+            "font_family": "Caveat",
+            "target_size_px": 100,
+            "alignment": "center",
+            "preferred_anchor": "bottom",
+        },
+    )
+    b_high = captured[-1]["brief"]
+    assert b_high.typography.maximum_size_px == 100
+    assert composition_request(b_high, tmp_path / "out2.mp4").anchor == "bottom-center"
+
+    import pytest
+
+    with pytest.raises(ValueError, match="Unsupported font family"):
+        app.regenerate_component(
+            "typography", candidate_id, revision_id, {"font_family": "Comic Sans"}
+        )
+    with pytest.raises(ValueError, match="between 48 and 100"):
+        app.regenerate_component("typography", candidate_id, revision_id, {"target_size_px": 140})
+
+
+def test_regenerate_transformation_picks_distinct_recipe(tmp_path: Path, monkeypatch) -> None:
+    app, candidate_id, revision_id = _app(tmp_path)
+    found = app.find_package(candidate_id, revision_id)
+    assert found is not None
+    manifest, folder = found
+    _seed_brief_for_regen(tmp_path, manifest, folder)
+    captured: list[dict] = []
+    _fake_save_render(monkeypatch, captured)
+
+    res = app.regenerate_component("transformation", candidate_id, revision_id)
+    assert res["component"] == "transformation"
+    new_recipe = captured[-1]["brief"].visual_treatment["recipe_id"]
+    assert new_recipe and new_recipe != "golden_memory"
+
+
+def test_regenerate_background_excludes_old_asset_and_sha(tmp_path: Path, monkeypatch) -> None:
+    import shutil
+
+    import reelstudio.pipeline.regenerate as regen
+
+    app, candidate_id, revision_id = _app(tmp_path)
+    shutil.copy2(
+        Path(__file__).resolve().parents[1] / "config" / "backgrounds.yaml",
+        tmp_path / "config" / "backgrounds.yaml",
+    )
+    found = app.find_package(candidate_id, revision_id)
+    assert found is not None
+    manifest, folder = found
+    _seed_brief_for_regen(tmp_path, manifest, folder)
+    captured: list[dict] = []
+    _fake_save_render(monkeypatch, captured)
+
+    monkeypatch.setattr(
+        regen.BackgroundDiscovery,
+        "replenish_for_queries",
+        lambda self, **kw: {"downloaded": ["asset-new-2"]},
+    )
+    observed: dict = {}
+
+    def _fake_create_brief(self, cid, **kw):
+        observed["exclude_asset_ids"] = kw.get("exclude_asset_ids")
+        observed["exclude_asset_hashes"] = kw.get("exclude_asset_hashes")
+        observed["prefer_asset_ids"] = kw.get("prefer_asset_ids")
+        from reelstudio.direction.models import CreativeBrief
+
+        old = CreativeBrief.from_json((folder / "brief.json").read_text(encoding="utf-8"))
+        from dataclasses import replace
+
+        return replace(
+            old,
+            background=replace(old.background, asset_id="asset-new-2", asset_sha256="newsha256"),
+        )
+
+    monkeypatch.setattr(regen.CreativeDirectionEngine, "create_brief", _fake_create_brief)
+    res = app.regenerate_component("background", candidate_id, revision_id)
+    assert res["component"] == "background"
+    assert "asset-old-1" in observed["exclude_asset_ids"]
+    assert "oldsha256" in observed["exclude_asset_hashes"]
+    assert observed["prefer_asset_ids"] == {"asset-new-2"}
+    assert captured[-1]["brief"].background.asset_id == "asset-new-2"
+
+
+def test_regenerate_content_uses_fresh_line_and_preserves_background(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import reelstudio.creativity.engine as ce
+    import reelstudio.intelligence.config as ic
+
+    app, candidate_id, revision_id = _app(tmp_path)
+    found = app.find_package(candidate_id, revision_id)
+    assert found is not None
+    manifest, folder = found
+    _seed_brief_for_regen(tmp_path, manifest, folder)
+    captured: list[dict] = []
+    _fake_save_render(monkeypatch, captured)
+
+    monkeypatch.setattr(ic, "load_intelligence_client", lambda _root: object())
+    monkeypatch.setattr(
+        ce.ContentGenerationEngine,
+        "_generate",
+        lambda self, req, **kw: {
+            "candidates": [
+                {"display_text": manifest["text"], "record_status": "usable"},
+                {"display_text": "Fresh quiet evening line.", "record_status": "usable"},
+            ]
+        },
+    )
+    res = app.regenerate_component("content", candidate_id, revision_id)
+    assert res["component"] == "content"
+    assert captured[-1]["text_override"] == "Fresh quiet evening line."
+    assert captured[-1]["brief"].background.asset_id == "asset-old-1"
+
+
+def test_regenerate_music_live_excludes_all_three_displayed_tracks(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import reelstudio.pipeline.regenerate as regen
+    from reelstudio.music.discovery import DiscoveryBatch
+    from reelstudio.music.models import MusicTrack
+
+    app, candidate_id, revision_id = _app(tmp_path)
+    found = app.find_package(candidate_id, revision_id)
+    assert found is not None
+    manifest, _folder = found
+    manifest["music_recommendation"] = {
+        "options": [
+            {"option_id": "opt-1-track-t1", "track_title": "Song One", "artist_name": "Artist A"},
+            {"option_id": "opt-2-track-t2", "track_title": "Song Two", "artist_name": "Artist B"},
+            {"option_id": "opt-3-track-t3", "track_title": "Song Three", "artist_name": "Artist C"},
+        ]
+    }
+    observed: dict = {}
+
+    def _fake_discover(self, ctx, *, exclude_track_ids=frozenset(), max_search_queries=2):
+        observed["excluded"] = set(exclude_track_ids)
+        return DiscoveryBatch(
+            tracks=(
+                MusicTrack(
+                    track_id="t4",
+                    title="Fresh Song Four",
+                    artist="Artist D",
+                    language="English",
+                    moods=("reflective",),
+                    categories=("life",),
+                    themes=("calm",),
+                    usage_modes=("static_photo",),
+                    source="apple_rss",
+                    popularity_tier="high",
+                    verification_status="live_discovered",
+                    source_url="https://example.com/t4",
+                ),
+            ),
+            trending_track_ids=frozenset({"t4"}),
+        )
+
+    monkeypatch.setattr(regen.FreshMusicDiscovery, "discover_for_context", _fake_discover)
+    monkeypatch.setattr(regen.MusicStore, "tracks", lambda self, curated_only=False: ())
+    out = regen.regenerate_music_live(tmp_path, manifest)
+    assert observed["excluded"] == {"t1", "t2", "t3"}
+    titles = {o.get("track_title") for o in out.get("options", [])}
+    assert "Song One" not in titles
+    assert "Song Two" not in titles
+    assert "Song Three" not in titles

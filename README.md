@@ -164,7 +164,7 @@ CLI help:
 ## Use the review workflow
 
 1. Choose **Automatic** or **Custom**, then start a normal fresh run. Leave saved-candidate offline evaluation off unless you specifically want an offline test.
-2. Follow persisted stage progress. If a provider or local budget stops a run, inspect its status before resuming; completed work is persisted for recovery.
+2. Follow persisted stage progress. The generation screen tracks estimated and provider-reported usage without a ReelStudio daily token or request cap. Google Free Tier limits still apply. If Gemini returns HTTP 503, ReelStudio waits and automatically retries the saved session up to three times; an extended outage or a provider HTTP 429 can still require waiting before resuming.
 3. Play each silent 9:16 preview. Review text, visual fit, source, license, rights status, music identity, warnings, and production eligibility.
 4. Approve or reject the creative candidate. That decision does not authorize its background or song and does not mark it published.
 5. Open **Details and provenance** and **Review this asset** to check a background’s source, license, third-party rights, and intended use.

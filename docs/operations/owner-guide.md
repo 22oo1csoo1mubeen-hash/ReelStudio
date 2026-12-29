@@ -27,10 +27,17 @@ Set-Location C:\ReelStudio
 
 1. Keep **Offline evaluation with saved candidates** off for a normal fresh generation. Choose
    Automatic or set language/category/format/tone/background in Custom mode, then generate one or
-   two Reels. A fresh run uses the existing Gemini budget and can stop safely when the provider or
-   budget blocks it.
+   two Reels. ReelStudio does not enforce a daily request or token cap; Gemini Free Tier limits
+   and temporary provider availability still apply.
 2. Watch the persisted stage status. Reopen or refresh the page to read the same saved session.
-   If a session fails, use Resume only after checking its error and remaining budget.
+   The generation screen tracks local request and token usage but does not impose a daily ReelStudio cap. Google
+   Free Tier limits still apply and are not queried by this screen. A single run may issue several Gemini requests.
+   The budget card distinguishes reported successful usage from estimated tokens held for failed calls; a held HTTP
+   503 estimate is not proof that Gemini consumed it. HTTP 503 means temporary service unavailability, not a confirmed
+   daily quota limit. ReelStudio waits through its backoff and automatically resumes saved work up to three times;
+   completed language batches are reused. If a run is already saved as failed during cooldown, Resume can be clicked
+   immediately and ReelStudio waits before contacting Gemini. A persistent outage or a provider HTTP 429 may still
+   require additional time and another resume.
 3. Play each 9:16 silent preview. Read the text and inspect background, typography, emotional fit,
    music identity, source, license, rights, warnings, and production eligibility.
 4. Approve or reject. This is creative feedback only. It does not authorize a background, establish
@@ -76,13 +83,14 @@ Recurring Windows generation remains disabled. Settings reflects the real Task S
 Do not enable it unless you intentionally configure and confirm the schedule; an offline/failed
 provider run is not evidence of a successful daily creative run. See [Automatic scheduling](scheduling.md).
 
-Provider usage and token reservations remain governed by the existing local caps and provider
-responses. Run `.\.venv\Scripts\reel.exe intelligence usage` to inspect the local intelligence
-usage summary, and use `.\.venv\Scripts\reel.exe reliability health` for local readiness and
-configured-provider status. These are local accounting/health views, not the provider's account
-quota. Never increase limits to bypass a provider quota or enable paid billing. For a failed run,
-inspect the persisted status/error and local provider ledger; do not repeat an uncertain request
-until its reservation state is known. Keep `.env.local` private.
+Provider usage and token reservations are tracked in the local ledger without daily ReelStudio request or token caps.
+The generation screen and `reel reliability health` read this ledger. Successful calls use reported tokens when
+available. Failed or unknown calls keep estimates and output reservations, so a decrease does not prove Gemini
+consumed or billed that amount. The ledger rolls over at midnight Pacific. This panel does not query Google's account
+quota, and exact account RPM/TPM/RPD can differ. HTTP 429 means Gemini rejected a request; HTTP 503 means temporary
+service unavailability. ReelStudio automatically resumes after repeated 503 responses up to three times. Longer
+provider outages and quota exhaustion remain external constraints; do not enable paid billing.
+Keep `.env.local` private.
 
 For media-tool issues, use the existing FFmpeg/FFprobe installation and expose its `bin` folder to
 the current PowerShell process through `REELSTUDIO_FFMPEG_BIN`; do not reinstall it unnecessarily.

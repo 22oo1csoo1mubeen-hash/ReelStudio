@@ -81,7 +81,7 @@ class PixabayProvider:
             "key": self._api_key,
             "q": request.query,
             "safesearch": "true",
-            "order": "popular",
+            "order": request.order,
             "page": request.page,
             "per_page": request.per_page,
         }
@@ -238,6 +238,214 @@ class OpenverseProvider:
             per_page=request.per_page,
             rate_limit=headers,
         )
+
+
+class WikimediaCommonsProvider:
+    """No-key Wikimedia Commons photo & video search (CC0/PD/CC BY/CC BY-SA)."""
+
+    name = "wikimedia"
+    api_root = "https://commons.wikimedia.org/w/api.php"
+    timeout_seconds = 20
+    max_response_bytes = 4_000_000
+    user_agent = "ReelStudio/0.1 (local-first creative workbench; https://commons.wikimedia.org)"
+    _ALLOWED_LICENSES = ("cc0", "public domain", "cc-by-sa", "cc by-sa", "cc-by", "cc by")
+
+    def __init__(self, project_root: Path) -> None:
+        self.project_root = project_root
+
+    def available(self) -> bool:
+        return True
+
+    def search(self, request: BackgroundSearch) -> ProviderPage:
+        offset = max(0, (request.page - 1) * request.per_page)
+        # Wikimedia full-text search works best with concise 2-3 word queries.
+        words = [w for w in request.query.split() if len(w) > 2]
+        concise_query = " ".join(words[:3]) if len(words) > 3 else request.query
+        if request.media_kind == "video":
+            concise_query = f"{concise_query} filetype:video"
+        params = urllib.parse.urlencode(
+            {
+                "action": "query",
+                "generator": "search",
+                "gsrnamespace": "6",
+                "gsrsearch": concise_query,
+                "gsrlimit": str(min(10, request.per_page)),
+                "gsroffset": str(offset),
+                "prop": "imageinfo",
+                "iiprop": "url|size|mime|extmetadata",
+                "format": "json",
+            }
+        )
+        http_request = urllib.request.Request(
+            self.api_root + "?" + params,
+            headers={"Accept": "application/json", "User-Agent": self.user_agent},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(http_request, timeout=self.timeout_seconds) as response:
+                body = response.read(self.max_response_bytes + 1)
+                headers = _rate_headers(response.headers.items())
+        except urllib.error.HTTPError as exc:
+            rate_headers = _rate_headers(exc.headers.items())
+            wait = _retry_delay(rate_headers, exc.code)
+            raise ProviderRequestError(
+                f"Wikimedia Commons API returned HTTP {exc.code}.",
+                status=exc.code,
+                cooldown_seconds=wait,
+                rate_headers=rate_headers,
+            ) from None
+        except (urllib.error.URLError, TimeoutError, OSError):
+            raise ProviderRequestError(
+                "Wikimedia Commons API request failed because of a network or TLS error."
+            ) from None
+        if len(body) > self.max_response_bytes:
+            raise ProviderRequestError("Wikimedia Commons response exceeded the 4 MB limit.")
+        try:
+            payload = json.loads(body)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise ProviderRequestError("Wikimedia Commons returned invalid JSON.") from None
+        if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
+            err_info = str(payload["error"].get("info") or payload["error"].get("code") or "error")
+            raise ProviderRequestError(f"Wikimedia Commons API error: {err_info[:180]}")
+        pages_raw = (payload.get("query") or {}).get("pages") if isinstance(payload, dict) else None
+        if not isinstance(pages_raw, dict):
+            return ProviderPage(
+                provider=self.name,
+                candidates=(),
+                total_results=0,
+                page=request.page,
+                per_page=request.per_page,
+                rate_limit=headers,
+            )
+        candidates: list[BackgroundCandidate] = []
+        for page_obj in pages_raw.values():
+            if not isinstance(page_obj, dict):
+                continue
+            cand = _normalize_wikimedia_page(page_obj, request)
+            if cand is not None:
+                candidates.append(cand)
+        total = int((payload.get("continue") or {}).get("gsroffset", offset + len(candidates)) or 0)
+        if total <= offset:
+            total = offset + len(candidates)
+        return ProviderPage(
+            provider=self.name,
+            candidates=tuple(candidates),
+            total_results=max(total, offset + len(candidates)),
+            page=request.page,
+            per_page=request.per_page,
+            rate_limit=headers,
+        )
+
+
+def _normalize_wikimedia_page(
+    page: dict[str, object], request: BackgroundSearch
+) -> BackgroundCandidate | None:
+    import re as _re
+
+    page_id = page.get("pageid")
+    infos = page.get("imageinfo")
+    if not isinstance(page_id, int) or not isinstance(infos, list) or not infos:
+        return None
+    info = infos[0]
+    if not isinstance(info, dict):
+        return None
+    mime = str(info.get("mime") or "").casefold()
+    allowed_mimes = (
+        {"video/webm", "video/mp4"}
+        if request.media_kind == "video"
+        else {"image/jpeg", "image/png", "image/webp"}
+    )
+    if mime not in allowed_mimes:
+        return None
+    orig_w = _positive_int(info.get("width"))
+    orig_h = _positive_int(info.get("height"))
+    if not orig_w or not orig_h:
+        return None
+    crop_w = min(orig_w, int(orig_h * 9 / 16))
+    crop_h = min(orig_h, int(orig_w * 16 / 9))
+    if crop_w < 1080 or crop_h < 1920:
+        return None
+    width = _positive_int(info.get("thumbwidth") or info.get("width"))
+    height = _positive_int(info.get("thumbheight") or info.get("height"))
+    direct = info.get("thumburl") or info.get("url")
+    if width and height:
+        tcw = min(width, int(height * 9 / 16))
+        tch = min(height, int(width * 16 / 9))
+        if tcw < 1080 or tch < 1920:
+            direct = info.get("url")
+            width, height = orig_w, orig_h
+    else:
+        width, height = orig_w, orig_h
+    listing = info.get("descriptionurl")
+    if not isinstance(direct, str) or not isinstance(listing, str):
+        return None
+    if not _is_https_url(direct) or not _is_https_url(listing):
+        return None
+    parsed_direct = urllib.parse.urlparse(direct)
+    if (parsed_direct.hostname or "").casefold() not in {"upload.wikimedia.org"}:
+        return None
+    meta = info.get("extmetadata") if isinstance(info.get("extmetadata"), dict) else {}
+    lic_short = _wm_meta_text(meta, "LicenseShortName")
+    lic_url = _wm_meta_text(meta, "LicenseUrl")
+    lic_cf = lic_short.casefold()
+    if not lic_cf or not any(tok in lic_cf for tok in WikimediaCommonsProvider._ALLOWED_LICENSES):
+        return None
+    if "non-commercial" in lic_cf or "-nc" in lic_cf or "-nd" in lic_cf or "noderiv" in lic_cf:
+        return None
+    artist_raw = _wm_meta_text(meta, "Artist")
+    artist = _re.sub(r"<[^>]+>", "", artist_raw).strip()[:120] or "Unknown creator"
+    if ("cc by" in lic_cf or "cc-by" in lic_cf) and artist == "Unknown creator":
+        return None
+    if not lic_url or not _is_https_url(lic_url):
+        lic_url = "https://commons.wikimedia.org/wiki/Commons:Licensing"
+    title = str(page.get("title") or "").removeprefix("File:")
+    desc_raw = _wm_meta_text(meta, "ImageDescription")
+    desc = _re.sub(r"<[^>]+>", "", desc_raw).strip()[:240]
+    tags_raw = " ".join((title, desc, request.query))
+    tags = tuple(
+        dict.fromkeys(
+            tok.casefold()
+            for tok in _re.findall(r"[A-Za-z]{3,}", tags_raw)
+            if tok.casefold()
+            not in {"jpg", "jpeg", "png", "webp", "file", "the", "and", "with", "from"}
+        )
+    )[:25]
+    duration = _positive_float(info.get("duration")) if request.media_kind == "video" else None
+    if request.media_kind == "video":
+        if duration is not None and (duration < 3 or duration > 120):
+            return None
+        byte_size = _positive_int(info.get("size"))
+        if byte_size and byte_size > 45 * 1024 * 1024:
+            return None
+    return BackgroundCandidate(
+        asset_id=f"wikimedia-{page_id}",
+        provider="wikimedia",
+        provider_asset_id=str(page_id),
+        media_kind=request.media_kind,
+        query=request.query,
+        listing_url=listing,
+        creator=artist,
+        creator_url="",
+        license_name=lic_short[:120],
+        license_url=lic_url,
+        width=int(width or orig_w),
+        height=int(height or orig_h),
+        duration_seconds=duration,
+        tags=tags,
+        download_url=direct,
+        title=title[:240],
+        source_name="Wikimedia Commons",
+        attribution=f"{artist} — {lic_short} via Wikimedia Commons",
+        source_bytes=_positive_int(info.get("size")),
+        creative_concept=request.query,
+    )
+
+
+def _wm_meta_text(meta: dict[str, object], key: str) -> str:
+    entry = meta.get(key)
+    if isinstance(entry, dict) and isinstance(entry.get("value"), str):
+        return entry["value"]
+    return ""
 
 
 def _normalize_openverse_image(

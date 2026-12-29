@@ -20,7 +20,7 @@ Before code or path changes, inspect `README.md`, `docs/README.md`, `docs/ARCHIT
 
 - Python: typed, cohesive modules; existing Ruff rules; Windows/Python 3.12 compatibility. Frontend: existing React, TypeScript, Biome and CSS conventions.
 - Reuse current dependencies and installed FFmpeg/FFprobe. No broad upgrades, framework migration, new heavyweight package, paid service, model download, or provider substitution without explicit authorization.
-- Keep provider budgets and retries intact. Do not enable billing or make live inference/search requests for repository cleanup.
+- Keep provider pacing, usage accounting and provider-error backoff intact. ReelStudio-local daily Gemini request/token ceilings are disabled by owner direction; Google Free Tier limits remain authoritative. Do not enable billing or make live inference/search requests for repository cleanup.
 - Preserve SQLite schemas and records. Use the existing backup and isolated restore-test commands before any operation affecting local state.
 
 ## Privacy and creative safeguards

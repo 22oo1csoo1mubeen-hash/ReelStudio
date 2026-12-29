@@ -4,8 +4,8 @@ import {
   ArrowDownToLine, ArrowRight, Check, ChevronDown, CircleHelp, Clock3, Copy, Film,
   Heart, LoaderCircle, Music2, Play, Settings2, Sparkles, X,
 } from 'lucide-react'
-import { getSchedule, getState, importFeedback, recordRegenerationRequest, recoverSchedule, regenerateMusic, resetFeedbackLearning, resumeRun, reviewBackground, runScheduleNow, savePreferences, saveSchedule as persistSchedule, startRun, submitFeedback, submitReview, withdrawFeedback } from './api'
-import type { Package, ScheduleConfig, ScheduleView, Session, State } from './types'
+import { getProviderBudget, getSchedule, getState, importFeedback, recoverSchedule, regenerateComponent, regenerateMusic, resetFeedbackLearning, resumeRun, reviewBackground, runScheduleNow, savePreferences, saveSchedule as persistSchedule, startRun, submitFeedback, submitReview, withdrawFeedback } from './api'
+import type { Package, ProviderBudget, ScheduleConfig, ScheduleView, Session, State } from './types'
 
 const STAGES = [
   ['preflight', 'Preparing the run'], ['knowledge_research', 'Creative knowledge'], ['generation', 'Content generation'],
@@ -13,13 +13,14 @@ const STAGES = [
   ['shortlist', 'Candidate ranking'], ['render_assess', 'Rendering and quality checks'],
   ['rank_select', 'Final selection'], ['package', 'Preparing Reel packages'], ['report', 'Saving session report'],
 ]
-const CATEGORIES = ['humor', 'friendship', 'life', 'nostalgia', 'motivation', 'heartbreak', 'romance', 'shayari']
-const FORMATS = ['one_liner', 'short_expression', 'POV', 'shayari', 'dialogue']
-const TONES = ['warm', 'playful', 'reflective', 'romantic', 'melancholic', 'hopeful', 'bold']
+const CATEGORIES = ['humor', 'friendship', 'life', 'nostalgia', 'motivation', 'heartbreak', 'romance', 'POV', 'shayari']
+const FORMATS = ['one_liner', 'short_expression', 'multiline', 'POV', 'shayari', 'dialogue', 'observation', 'question']
+const TONES = ['warm', 'playful', 'reflective', 'romantic', 'melancholic', 'nostalgic', 'wistful', 'hopeful', 'bold', 'witty', 'tender', 'bittersweet', 'determined', 'calm']
 const MODES = ['static_photo', 'animated_photo', 'moving_footage']
 
 export default function App() {
   const [data, setData] = useState<State | null>(null)
+  const [budget, setBudget] = useState<ProviderBudget | undefined>()
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true)
@@ -36,6 +37,8 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [rejecting, setRejecting] = useState('')
   const [reason, setReason] = useState('')
+  const [rejectReasonCode, setRejectReasonCode] = useState('')
+  const [rejectRatings, setRejectRatings] = useState<Record<string, string>>({})
   const [filter, setFilter] = useState('all')
   const [dateFilter, setDateFilter] = useState('all')
   const [historyLimit, setHistoryLimit] = useState(20)
@@ -43,13 +46,21 @@ export default function App() {
   const [menu, setMenu] = useState<string | null>(null)
   const [backgroundReview, setBackgroundReview] = useState<Package | null>(null)
   const [rightsConfirmed, setRightsConfirmed] = useState(false)
+  const [regenBusy, setRegenBusy] = useState(false)
+  const [typoItem, setTypoItem] = useState<Package | null>(null)
+  const [typoFont, setTypoFont] = useState('auto')
+  const [typoSize, setTypoSize] = useState('auto')
+  const [typoAlign, setTypoAlign] = useState('auto')
+  const [typoAnchor, setTypoAnchor] = useState('auto')
   const [bootSplash, setBootSplash] = useState(true)
   const [bootSplashExit, setBootSplashExit] = useState(false)
+  const cooldownActive = Number(budget?.cooldown_seconds_remaining || 0) > 0
 
   const refresh = useCallback(async () => {
     try {
       const next = await getState(historyLimit)
       setData(next)
+      setBudget(next.provider_budget)
       setError('')
       if (next.preferences) {
         const saved = next.preferences
@@ -74,10 +85,13 @@ export default function App() {
     }
   }, [loading])
   useEffect(() => {
-    if (!data?.active_session_id) return
-    const timer = window.setInterval(() => { void refresh() }, 1500)
+    if (loading) return
+    const timer = window.setInterval(() => {
+      if (data?.active_session_id) void refresh()
+      else void getProviderBudget().then(setBudget).catch(() => undefined)
+    }, data?.active_session_id ? 1500 : cooldownActive ? 1000 : 30000)
     return () => window.clearInterval(timer)
-  }, [data?.active_session_id, refresh])
+  }, [cooldownActive, data?.active_session_id, loading, refresh])
   useEffect(() => {
     if (!notice) return
     const timer = window.setTimeout(() => setNotice(''), 4200)
@@ -99,16 +113,20 @@ export default function App() {
   }, [scheduleBusy, scheduleRequestId])
 
   const sessions = data?.sessions || []
-  const active = sessions.find((session) => session.session_id === data?.active_session_id)
-  const resumable = sessions.find((session) => session.status === 'interrupted' || session.status === 'failed')
-  const progressSession = active || resumable
   const latest = sessions[0]
+  const active = sessions.find((session) => session.session_id === data?.active_session_id)
+  const resumable =
+    latest && (latest.status === 'interrupted' || latest.status === 'failed') ? latest : undefined
+  const progressSession = active || resumable
   const sessionPackages = latest?.packages || []
   const todayPackages = useMemo(() => {
     const latestByCandidate = new Map<string, Package>()
     for (const item of sessionPackages) latestByCandidate.set(item.candidate_id, item)
     return [...latestByCandidate.values()]
   }, [sessionPackages])
+  const pendingReviewCount = useMemo(() => todayPackages.filter(
+    (item) => !(item.review?.revision_id === item.revision_id && (item.review.decision === 'approved' || item.review.decision === 'rejected')),
+  ).length, [todayPackages])
   const history = useMemo(() => (data?.packages || []).filter((item) => {
     if (todayPackages.some((today) => today.candidate_id === item.candidate_id && today.revision_id === item.revision_id)) return false
     if (filter === 'evaluation' && item.mode !== 'evaluation') return false
@@ -124,7 +142,7 @@ export default function App() {
   }), [data?.packages, dateFilter, filter, todayPackages])
 
   async function generate() {
-    if (busy || active || !data?.ready) return
+    if (busy || active || cooldownActive || pendingReviewCount > 0 || !data?.ready) return
     setBusy(true)
     try {
       const requestId = crypto.randomUUID().replaceAll('-', '')
@@ -138,9 +156,11 @@ export default function App() {
   async function review(item: Package, decision: 'approved' | 'rejected', text = '') {
     try {
       await submitReview({ candidate_id: item.candidate_id, revision_id: item.revision_id, decision, reason: text })
-      setNotice(decision === 'approved' ? 'Creative review recorded. Background rights and production eligibility are unchanged.' : 'Rejection recorded in local review history.')
+      setNotice(decision === 'approved' ? 'Approved and kept within the 5,000 MB rolling storage cap. Ranking is unchanged (use detailed feedback 1–5 to guide ranking).' : 'Rejected — video file deleted from disk. Detailed feedback and memory are kept.')
       setRejecting('')
       setReason('')
+      setRejectReasonCode('')
+      setRejectRatings({})
       await refresh()
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Review was not saved.') }
   }
@@ -272,14 +292,40 @@ export default function App() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Background review was not saved.') }
   }
 
-  async function blockedRegeneration(component: string, item: Package) {
-    try {
-      await recordRegenerationRequest({ candidate_id: item.candidate_id, revision_id: item.revision_id, component })
-      const response = await fetch(`/api/regenerate/${component}/${item.candidate_id}/${encodeURIComponent(item.revision_id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-      const payload = await response.json() as { error?: string }
-      setNotice(payload.error || 'No regeneration was performed.')
-    } catch { setError('Regeneration request failed; the saved revision remains unchanged.') }
+  async function runRegeneration(
+    component: 'background' | 'transformation' | 'typography' | 'content',
+    item: Package,
+    options: Record<string, unknown> = {},
+  ) {
+    if (regenBusy) return
     setMenu(null)
+    if (component === 'typography' && Object.keys(options).length === 0) {
+      setTypoItem(item)
+      setTypoFont('auto')
+      setTypoSize('auto')
+      setTypoAlign('auto')
+      setTypoAnchor('auto')
+      return
+    }
+    setRegenBusy(true)
+    setError('')
+    const labels: Record<string, string> = {
+      background: 'Discovering a fresh background and re-rendering…',
+      transformation: 'Applying a new creative transformation and re-rendering…',
+      typography: 'Updating typography and re-rendering…',
+      content: 'Writing a fresh line and re-rendering…',
+    }
+    setNotice(labels[component])
+    try {
+      await regenerateComponent(component, item.candidate_id, item.revision_id, options)
+      setTypoItem(null)
+      setNotice(`Saved a new ${component} revision for this reel. Please review and approve or reject it.`)
+      await refresh()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `Could not regenerate ${component}.`)
+    } finally {
+      setRegenBusy(false)
+    }
   }
 
   return <>
@@ -317,18 +363,18 @@ export default function App() {
         <label><span>Tone</span><select value={preferences.tone || ''} onChange={(e) => setPreferences({ ...preferences, tone: e.target.value })}><option value="">Automatic</option>{TONES.map((x) => <option key={x}>{x}</option>)}</select></label>
         <label><span>Background</span><select value={preferences.background_mode || ''} onChange={(e) => setPreferences({ ...preferences, background_mode: e.target.value })}><option value="">Automatic</option>{MODES.map((x) => <option key={x}>{x}</option>)}</select></label>
       </div>}
-      <button type="button" className="primary-button generate-button" disabled={busy || Boolean(active) || !data?.ready} onClick={() => void generate()}>{busy || active ? <LoaderCircle className="spin" size={18} /> : <Play size={17} fill="currentColor" />}{active ? 'Generation in progress' : busy ? 'Starting…' : 'Generate reels'}</button>
+      <button type="button" className="primary-button generate-button" disabled={busy || Boolean(active) || cooldownActive || pendingReviewCount > 0 || !data?.ready} onClick={() => void generate()}>{busy || active ? <LoaderCircle className="spin" size={18} /> : <Play size={17} fill="currentColor" />}{active ? 'Generation in progress' : busy ? 'Starting…' : cooldownActive ? `Gemini cooling down · ${formatCooldown(Math.ceil(Number(budget?.cooldown_seconds_remaining || 0)))}` : pendingReviewCount > 0 ? `Review ${pendingReviewCount} pending reel${pendingReviewCount === 1 ? '' : 's'} first` : 'Generate reels'}</button>
     </section>
     <div className="run-options"><label className="live-toggle"><input type="checkbox" checked={offlineEvaluation} onChange={(e) => setOfflineEvaluation(e.target.checked)} /><span>Offline evaluation with saved candidates</span></label><span>Off by default · new runs generate fresh content within configured provider budgets</span><button type="button" className="text-button" onClick={() => void openSettings()}>Save defaults</button></div>
 
     {error && <div className="notice error-notice" role="alert"><CircleHelp size={18} />{error}<button type="button" onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
     {notice && <div className="notice success-notice" role="status"><Check size={17} />{notice}<button type="button" onClick={() => setNotice('')} aria-label="Dismiss notice"><X size={16} /></button></div>}
 
-    {progressSession && <ProgressPanel session={progressSession} onResume={async () => { try { await resumeRun(progressSession.session_id, progressSession.generation_mode !== 'saved_candidate_evaluation'); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Resume failed.') } }} />}
+    {progressSession && <ProgressPanel session={progressSession} budget={budget} onResume={async () => { try { await resumeRun(progressSession.session_id, progressSession.generation_mode !== 'saved_candidate_evaluation'); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Resume failed.') } }} />}
 
     <section className="today-section">
       <div className="section-heading"><div><p className="eyebrow">Made here, waiting for you</p><h2>Today’s reels</h2></div><div className="heading-status"><span className="review-count">{todayPackages.length} {todayPackages.length === 1 ? 'reel' : 'reels'} in latest saved session</span><span className="heading-divider" /><span className="eval-tag"><CircleHelp size={15} /> Evaluation only until eligible</span></div></div>
-      {todayPackages.length ? <div className="reel-grid">{todayPackages.slice(0, 2).map((item) => <ReelCard key={`${item.candidate_id}:${item.revision_id}`} item={item} onReview={review} onDetailedFeedback={saveDetailedFeedback} onWithdrawFeedback={withdrawItemFeedback} onReject={() => { setRejecting(item.candidate_id); setReason('') }} onCopy={copySong} onMusic={() => void musicAgain(item)} menu={menu} setMenu={setMenu} onBlocked={(component) => void blockedRegeneration(component, item)} expanded={expanded === item.candidate_id} onExpand={() => setExpanded(expanded === item.candidate_id ? null : item.candidate_id)} onBackgroundReview={() => { setBackgroundReview(item); setRightsConfirmed(false) }} />)}</div> : <EmptyState loading={loading} />}
+      {todayPackages.length ? <div className="reel-grid">{todayPackages.slice(0, 2).map((item) => <ReelCard key={`${item.candidate_id}:${item.revision_id}`} item={item} onReview={review} onDetailedFeedback={saveDetailedFeedback} onWithdrawFeedback={withdrawItemFeedback} onReject={() => { setRejecting(item.candidate_id); setReason('') }} onCopy={copySong} onMusic={() => void musicAgain(item)} menu={menu} setMenu={setMenu} onBlocked={(component) => { if (component === 'background' || component === 'transformation' || component === 'typography' || component === 'content') void runRegeneration(component, item) }} expanded={expanded === item.candidate_id} onExpand={() => setExpanded(expanded === item.candidate_id ? null : item.candidate_id)} onBackgroundReview={() => { setBackgroundReview(item); setRightsConfirmed(false) }} />)}</div> : <EmptyState loading={loading} />}
       {latest && <RunSummary session={latest} />}
     </section>
 
@@ -339,8 +385,9 @@ export default function App() {
     </section>
     <footer className="page-footer"><span>ReelStudio runs on this device.</span><span>Daily automation is available in Studio settings.</span><span>Silent preview · recommended music is not embedded.</span></footer>
 
-    {rejecting && <div className="modal-backdrop" role="presentation"><section className="modal-card reject-modal" role="dialog" aria-modal="true" aria-labelledby="reject-title"><button type="button" className="modal-close" onClick={() => setRejecting('')} aria-label="Close"><X /></button><p className="eyebrow">Local review</p><h3 id="reject-title">Reject this reel?</h3><p>This records your creative review and keeps the saved output and its history.</p><label>Reason (optional)<textarea value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="What should change?" /></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setRejecting('')}>Keep reviewing</button><button type="button" className="danger-button" onClick={() => { const item = todayPackages.find((x) => x.candidate_id === rejecting); if (item) void review(item, 'rejected', reason) }}>Record rejection</button></div></section></div>}
+    {rejecting && <div className="modal-backdrop" role="presentation"><section className="modal-card reject-modal" role="dialog" aria-modal="true" aria-labelledby="reject-title"><button type="button" className="modal-close" onClick={() => { setRejecting(''); setRejectReasonCode(''); setRejectRatings({}) }} aria-label="Close"><X /></button><p className="eyebrow">Reject &amp; detailed feedback</p><h3 id="reject-title">Why are you rejecting this reel?</h3><p>Rate any spec (Skip leaves it unchanged; 1 = needs a lot of work, 5 = great). Safe aggregate note cues stay private on this device; raw notes are never sent to Gemini.</p><div className="feedback-fields">{[['content','Content'],['naturalness','Naturalness'],['originality','Originality'],['background_fit','Background fit'],['typography','Typography'],['emotional_fit','Emotional fit'],['music','Music'],['publishability','Willingness to publish']].map(([key,label]) => <label key={key}>{label}<select value={rejectRatings[key] || ''} onChange={(event) => setRejectRatings({ ...rejectRatings, [key]: event.target.value })}><option value="">Skip</option>{[1,2,3,4,5].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>)}</div><label>Main reason<select value={rejectReasonCode} onChange={(e) => setRejectReasonCode(e.target.value)}><option value="">Select reason (optional)</option><option value="generic_content">Generic content</option><option value="unnatural_writing">Unnatural writing</option><option value="repeated_concept">Repeated concept</option><option value="unsuitable_background">Unsuitable background</option><option value="poor_visual_treatment">Poor visual treatment</option><option value="typography_problem">Typography problem</option><option value="unsuitable_song">Unsuitable song</option><option value="other">Other</option></select></label><label>Notes (optional)<textarea value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="What should change?" /></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => { setRejecting(''); setRejectReasonCode(''); setRejectRatings({}) }}>Keep reviewing</button><button type="button" className="danger-button" onClick={async () => { const item = todayPackages.find((x) => x.candidate_id === rejecting); if (!item) return; const cleanRatings = Object.fromEntries(Object.entries(rejectRatings).filter(([, value]) => value).map(([key, value]) => [key, Number(value)])); await review(item, 'rejected', rejectReasonCode || reason); if (Object.keys(cleanRatings).length || reason.trim() || rejectReasonCode) { try { await submitFeedback({ candidate_id: item.candidate_id, revision_id: item.revision_id, ratings: cleanRatings, favorite: false, notes: reason, decision: 'rejected', reason_codes: rejectReasonCode ? [rejectReasonCode] : [] }) } catch { /* review already saved */ } } }}>Submit rejection</button></div></section></div>}
     {settings && <div className="modal-backdrop" role="presentation"><section className="modal-card settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title"><button type="button" className="modal-close" onClick={() => setSettings(false)} aria-label="Close"><X /></button><p className="eyebrow">Saved on this device</p><h3 id="settings-title">Studio settings</h3><p>Only connected options are shown. These defaults can be changed for an individual run above.</p><div className="settings-grid"><label>Default reels<select value={quantity} onChange={(e) => setQuantity(Number(e.target.value))}><option value={2}>2 reels</option><option value={1}>1 reel</option></select></label><label>Default mode<select value={mode} onChange={(e) => setMode(e.target.value as 'automatic' | 'custom')}><option value="automatic">Automatic</option><option value="custom">Custom</option></select></label><label>Preferred language<select value={preferences.language || ''} onChange={(e) => setPreferences({ ...preferences, language: e.target.value })}><option value="">Automatic</option><option>English</option><option>Hindi</option><option>Hinglish</option></select></label><label>Default category<select value={preferences.category || ''} onChange={(e) => setPreferences({ ...preferences, category: e.target.value })}><option value="">Automatic</option>{CATEGORIES.map((x) => <option key={x}>{x}</option>)}</select></label></div><section className="preference-memory"><h4>Feedback and preferences</h4><label className="live-toggle"><input type="checkbox" checked={personalizationEnabled} onChange={(event) => setPersonalizationEnabled(event.target.checked)} /><span>Use feedback to gently personalize future runs</span></label><p>{data?.personalization?.owner_feedback_count || 0} genuine feedback records · {personalizationEnabled ? 'enabled' : 'paused'}</p>{(data?.personalization?.learned_preferences || []).slice(0, 6).map((item) => <p key={`${item.dimension}:${item.trait}`}><strong>{item.trait}</strong> · {item.direction} support from {item.support} rating{item.support === 1 ? '' : 's'} ({item.dimension.replaceAll('_', ' ')})</p>)}{!(data?.personalization?.learned_preferences || []).length && <p>No learned preferences yet. Approval/rejection is enough to begin; detailed scores are optional.</p>}<label className="feedback-import">Import Phase 23 ratings<input type="file" accept="application/json,.json" onChange={(event) => { void importRatings(event.target.files?.[0]); event.target.value = '' }} /></label><button type="button" className="text-button" onClick={() => void resetLearning()}>Reset learned preferences</button></section><AutomationPanel config={scheduleConfig} view={scheduleView} busy={scheduleBusy} onChange={(patch) => setScheduleConfig((prior) => ({ ...prior, ...patch }))} onSave={() => void saveAutomation()} onRunNow={() => void runAutomationNow()} onRetry={() => void retryAutomation()} /><div className="settings-note"><span className="readiness is-ready"><i />{data?.status}</span><p>{data?.live_provider}. The UI does not expose credential values. Automation controls below show actual Windows task registration and execution status.</p></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setSettings(false)}>Cancel</button><button type="button" className="primary-button" onClick={() => void saveSettings()}>Save preferences</button></div></section></div>}
+    {typoItem && <div className="modal-backdrop" role="presentation"><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="typo-title"><button type="button" className="modal-close" onClick={() => setTypoItem(null)} aria-label="Close"><X /></button><p className="eyebrow">Typography regeneration</p><h3 id="typo-title">Adjust font, size &amp; placement</h3><div className="settings-grid"><label>Font<select value={typoFont} onChange={(e) => setTypoFont(e.target.value)}><option value="auto">Auto (next font)</option><option value="Cormorant Garamond">Cormorant Garamond</option><option value="Inter">Inter</option><option value="Caveat">Caveat</option></select></label><label>Size (px)<select value={typoSize} onChange={(e) => setTypoSize(e.target.value)}><option value="auto">Keep current</option>{[48, 54, 60, 66, 72, 78, 84, 92, 100].map((s) => <option key={s} value={s}>{s} px</option>)}</select></label><label>Alignment<select value={typoAlign} onChange={(e) => setTypoAlign(e.target.value)}><option value="auto">Keep current</option><option value="center">Center</option><option value="left">Left</option><option value="right">Right</option></select></label><label>Placement<select value={typoAnchor} onChange={(e) => setTypoAnchor(e.target.value)}><option value="auto">Keep current</option><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></label></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setTypoItem(null)}>Cancel</button><button type="button" className="primary-button" disabled={regenBusy} onClick={() => void runRegeneration('typography', typoItem, { font_family: typoFont, target_size_px: typoSize, alignment: typoAlign, preferred_anchor: typoAnchor })}>{regenBusy ? 'Rendering…' : 'Apply & re-render'}</button></div></section></div>}
     {backgroundReview && <div className="modal-backdrop" role="presentation"><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="background-title"><button type="button" className="modal-close" onClick={() => setBackgroundReview(null)} aria-label="Close"><X /></button><p className="eyebrow">Asset-level review</p><h3 id="background-title">Background provenance</h3><p>This decision records review for this source asset in the local library. Visual approval alone is not rights clearance, and it cannot convert an existing evaluation package into a production output.</p><div className="provenance-box"><strong>{backgroundReview.background.asset_id || 'Asset identity unavailable'}</strong><span>Provider: {backgroundReview.background.provider || 'Not recorded'}</span><span>Creator: {backgroundReview.background.creator || 'Not recorded'}</span><span>License: {backgroundReview.background.license || 'Not recorded'}</span>{backgroundReview.background.source_url && <a href={backgroundReview.background.source_url} target="_blank" rel="noreferrer">Open source listing ↗</a>}{backgroundReview.background.license_url && <a href={backgroundReview.background.license_url} target="_blank" rel="noreferrer">Review license terms ↗</a>}</div><label className="rights-check"><input type="checkbox" checked={rightsConfirmed} onChange={(e) => setRightsConfirmed(e.target.checked)} /><span>I reviewed the listed license and applicable third-party rights, and authorize this asset for potential production use where the backend eligibility checks pass.</span></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => void decideBackground('rejected')}>Reject asset</button><button type="button" className="primary-button" disabled={!rightsConfirmed} onClick={() => void decideBackground('accepted')}>Accept reviewed asset</button></div></section></div>}
     </main>
   </>
@@ -384,12 +431,20 @@ function AutomationPanel({ config, view, busy, onChange, onSave, onRunNow, onRet
   </section>
 }
 
-function ProgressPanel({ session, onResume }: { session: Session; onResume: () => void }) {
+function ProgressPanel({ session, budget, onResume }: { session: Session; budget?: ProviderBudget; onResume: () => void }) {
   const state = session.state
   const done = session.completed_stages.length
   const elapsed = Number(state.elapsed_seconds || state.active_stage_seconds || 0)
+  const cooldown = Math.max(0, Math.ceil(Number(budget?.cooldown_seconds_remaining || 0)))
+  const retryPending = state.provider_retry_pending === true
   const failureSummary = typeof state.failure_summary === 'string' ? state.failure_summary : ''
-  return <section className="progress-panel" aria-live="polite"><div className="progress-top"><div><p className="eyebrow">Session {session.session_id.slice(0, 8)}</p><h3>{session.status === 'running' ? `Working on ${labelStage(session.stage).toLowerCase()}` : session.status === 'failed' ? 'Run failed' : session.status === 'interrupted' ? 'Run interrupted' : 'Run status'}</h3></div><span className={session.status === 'running' ? 'state-pill running' : 'state-pill'}>{session.status}</span></div><div className="stage-track">{STAGES.map(([id, title]) => { const complete = session.completed_stages.includes(id); const current = id === session.stage && session.status === 'running'; return <div className={`stage-item ${complete ? 'complete' : ''} ${current ? 'current' : ''}`} key={id}><i />{title}</div> })}</div><div className="progress-foot"><span>{done} of {STAGES.length} stages recorded</span><span>{Number(state.generated || 0)} candidates · {Number(state.rendered || 0)} rendered · {Math.floor(elapsed / 60)}m {Math.floor(elapsed % 60)}s elapsed</span>{(session.status === 'failed' || session.status === 'interrupted') && <button type="button" className="text-button" onClick={onResume}>Resume saved session</button>}{session.status === 'running' && <span>Cancellation is unavailable while current pipeline stages are running; saved work can be resumed.</span>}</div>{failureSummary && <p className="progress-warning">{failureSummary}</p>}{Array.isArray(state.warnings) && state.warnings.length > 0 && <p className="progress-warning">{(state.warnings as string[]).join(' · ')}</p>}</section>
+  return <section className="progress-panel" aria-live="polite"><div className="progress-top"><div><p className="eyebrow">Session {session.session_id.slice(0, 8)}</p><h3>{retryPending ? 'Waiting for Gemini to recover' : session.status === 'running' ? `Working on ${labelStage(session.stage).toLowerCase()}` : session.status === 'failed' ? 'Run failed' : session.status === 'interrupted' ? 'Run interrupted' : 'Run status'}</h3></div><span className={session.status === 'running' ? 'state-pill running' : 'state-pill'}>{retryPending ? 'auto retry' : session.status}</span></div><div className="stage-track">{STAGES.map(([id, title]) => { const complete = session.completed_stages.includes(id); const current = id === session.stage && session.status === 'running'; return <div className={`stage-item ${complete ? 'complete' : ''} ${current ? 'current' : ''}`} key={id}><i />{title}</div> })}</div><div className="progress-foot"><span>{done} of {STAGES.length} stages recorded</span><span>{Number(state.generated || 0)} candidates · {Number(state.rendered || 0)} rendered · {Math.floor(elapsed / 60)}m {Math.floor(elapsed % 60)}s elapsed</span>{(session.status === 'failed' || session.status === 'interrupted') && <button type="button" className="text-button" onClick={onResume}>{cooldown > 0 ? `Resume; waits ${formatCooldown(cooldown)}` : 'Resume saved session'}</button>}{retryPending && <span>Saved work is kept. ReelStudio will retry automatically after Gemini’s wait period.</span>}{session.status === 'running' && !retryPending && <span>Cancellation is unavailable while current pipeline stages are running; saved work can be resumed.</span>}</div>{failureSummary && <p className="progress-warning">{failureSummary}</p>}{Array.isArray(state.warnings) && state.warnings.length > 0 && <p className="progress-warning">{(state.warnings as string[]).join(' · ')}</p>}</section>
+}
+
+function formatCooldown(seconds: number) {
+  const minutes = Math.floor(seconds / 60)
+  const remainder = seconds % 60
+  return minutes ? `${minutes}m ${remainder}s` : `${remainder}s`
 }
 
 function ReelCard({ item, onReview, onDetailedFeedback, onWithdrawFeedback, onReject, onCopy, onMusic, menu, setMenu, onBlocked, expanded, onExpand, onBackgroundReview }: {
@@ -400,11 +455,9 @@ function ReelCard({ item, onReview, onDetailedFeedback, onWithdrawFeedback, onRe
   setMenu: (value: string | null) => void; onBlocked: (component: string) => void; expanded: boolean; onExpand: () => void;
   onBackgroundReview: () => void
 }) {
-  const namedOptions = item.music.filter((entry) => Boolean(entry.track_title?.trim() && entry.artist_name?.trim()))
+  const namedOptions = item.music.filter((entry) => Boolean(entry.track_title?.trim() && entry.artist_name?.trim())).slice(0, 3)
   const directions = item.music.filter((entry) => !entry.track_title?.trim() || !entry.artist_name?.trim())
-  const option = namedOptions[0]
   const assessment = assessmentSummary(item.quality)
-  const [alternativesOpen, setAlternativesOpen] = useState(false)
   const [ratings, setRatings] = useState<Record<string, string>>({})
   const [feedbackNotes, setFeedbackNotes] = useState('')
   const [favorite, setFavorite] = useState(false)
@@ -414,17 +467,14 @@ function ReelCard({ item, onReview, onDetailedFeedback, onWithdrawFeedback, onRe
   return <article className="reel-card">
     <div className="player-wrap"><video src={item.video_url} poster={item.preview_url} controls playsInline preload="metadata" aria-label={`Reel preview: ${item.text}`} /><span className="player-label">9:16 · silent preview</span></div>
     <div className="reel-content"><div className="reel-title-row"><div><p className="eyebrow">{item.generation_trigger === 'scheduled' ? `Scheduled · ${item.generation_date || 'date unavailable'}` : item.generation_trigger === 'test' ? 'Offline evaluation test' : item.generation_mode === 'fresh_generation' ? 'Fresh generation' : item.generation_mode === 'saved_candidate_evaluation' ? 'Offline saved-candidate evaluation' : 'Manual run'} <span>·</span> {item.language || 'Language not recorded'} <span>·</span> {item.category || 'Uncategorized'}</p><h3>{item.text || 'Untitled reel'}</h3></div><span className="tiny-heart"><Heart size={16} /></span></div>
-      {option ? <div className="song-row"><Music2 size={17} /><span><strong>{option.track_title}</strong><small>{option.artist_name} · verified catalog identity</small><small>{option.rationale || 'No track-specific rationale was recorded.'}</small><small>Instagram availability and usage rights remain unverified.</small></span><button type="button" className="icon-button" onClick={() => void onCopy(option)} aria-label="Copy song and artist"><Copy size={16} /></button></div> : <div className="song-row muted"><Music2 size={17} /><span><strong>{directions.length ? 'No named song matched' : 'Song recommendation unavailable'}</strong><small>{item.music_recommendation?.source_limitations?.[0] || 'No suitable verified track identity was returned.'}</small></span></div>}
-      {namedOptions.length > 1 && <button type="button" className="alternatives-trigger" aria-expanded={alternativesOpen} onClick={() => setAlternativesOpen(true)}>View {namedOptions.length - 1} song alternatives <ArrowRight size={14} /></button>}
-      {!namedOptions.length && directions.length > 1 && <button type="button" className="alternatives-trigger" aria-expanded={alternativesOpen} onClick={() => setAlternativesOpen(true)}>View {directions.length} music directions <ArrowRight size={14} /></button>}
+      {namedOptions.length ? <div className="song-list">{namedOptions.map((song, idx) => <div className="song-row" key={song.option_id || `${song.track_title}-${song.artist_name}-${idx}`}><Music2 size={16} /><span><strong>{idx + 1}. {song.track_title}</strong><small>{song.artist_name}</small></span><button type="button" className="icon-button" onClick={() => void onCopy(song)} aria-label={`Copy ${song.track_title}`}><Copy size={15} /></button></div>)}</div> : <div className="song-row muted"><Music2 size={17} /><span><strong>{directions.length ? 'No named song matched' : 'Song recommendation unavailable'}</strong><small>{directions.length ? directions.slice(0, 3).map((d, i) => `${i + 1}. ${d.title || 'Mood direction'}`).join(' · ') : 'No track returned.'}</small></span></div>}
       <div className="badges"><span className={`review-badge ${review?.decision === 'approved' ? 'approved' : review?.decision === 'rejected' ? 'rejected' : ''}`}><i />{reviewLabel}</span><span className="eligibility-badge"><CircleHelp size={14} />{item.production_eligible ? 'Production eligible' : 'Evaluation only'}</span></div>
       <details className="feedback-details"><summary>Optional detailed feedback</summary><div className="feedback-fields">{[['content','Content'],['naturalness','Naturalness'],['originality','Originality'],['background_fit','Background fit'],['typography','Typography'],['emotional_fit','Emotional fit'],['music','Music'],['publishability','Willingness to publish']].map(([key,label]) => <label key={key}>{label}<select value={ratings[key] || ''} onChange={(event) => setRatings({ ...ratings, [key]: event.target.value })}><option value="">Skip</option>{[1,2,3,4,5].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>)}</div><label>Optional reason<select value={feedbackReason} onChange={(event) => setFeedbackReason(event.target.value)}><option value="">No reason</option><option value="generic_content">Generic content</option><option value="unnatural_writing">Unnatural writing</option><option value="repeated_concept">Repeated concept</option><option value="unsuitable_background">Unsuitable background</option><option value="poor_visual_treatment">Poor visual treatment</option><option value="typography_problem">Typography problem</option><option value="unsuitable_song">Unsuitable song</option><option value="other">Other</option></select></label><label className="feedback-favorite"><input type="checkbox" checked={favorite} onChange={(event) => setFavorite(event.target.checked)} />Save as a favorite example</label><label>Notes<textarea value={feedbackNotes} maxLength={1000} onChange={(event) => setFeedbackNotes(event.target.value)} /></label><button type="button" className="text-button" onClick={() => onDetailedFeedback(item, { ratings: Object.fromEntries(Object.entries(ratings).filter(([, value]) => value).map(([key,value]) => [key, Number(value)])), favorite, notes: feedbackNotes, decision: review?.decision, reason_codes: feedbackReason ? [feedbackReason] : [] })}>Save private feedback</button><button type="button" className="text-button" onClick={() => onWithdrawFeedback(item)}>Remove this revision from learning</button></details>
-      <div className="action-row"><button type="button" className="primary-button approve-button" disabled={review?.decision === 'approved'} onClick={() => onReview(item, 'approved')}><Check size={16} />{review?.decision === 'approved' ? 'Approved' : 'Approve creative'}</button><div className="regen-wrap"><button type="button" className="secondary-button regen-button" aria-expanded={menu === item.candidate_id} onClick={() => setMenu(menu === item.candidate_id ? null : item.candidate_id)}><Sparkles size={15} />Regenerate<ChevronDown size={14} /></button>{menu === item.candidate_id && <div className="regen-menu"><button type="button" onClick={() => onBlocked('content')}>Content <small>Needs new inference</small></button><button type="button" onClick={() => onBlocked('background')}>Background <small>No accepted replacement</small></button><button type="button" onClick={() => onBlocked('typography')}>Typography or layout <small>Needs a new render</small></button><button type="button" onClick={() => void onMusic()}>Music recommendation <small>Local catalog · no re-render</small></button><button type="button" onClick={() => onBlocked('complete')}>Complete reel <small>Components remain gated</small></button></div>}</div></div>
-      <div className="action-row lower-actions"><button type="button" className="secondary-button reject-button" onClick={onReject}><X size={16} />Reject</button>{item.production_eligible ? <a className="download-button allowed" href={item.export_url}><ArrowDownToLine size={16} />Download final</a> : <a className="download-button" href={item.evaluation_export_url}><ArrowDownToLine size={16} />Download evaluation</a>}</div>
+      <div className="action-row"><button type="button" className={`primary-button approve-button${review?.decision === 'rejected' ? ' is-blocked' : ''}`} disabled={review?.decision === 'approved' || review?.decision === 'rejected'} title={review?.decision === 'rejected' ? 'Already rejected — cannot approve' : review?.decision === 'approved' ? 'Already approved' : undefined} onClick={() => onReview(item, 'approved')}><Check size={16} />{review?.decision === 'approved' ? 'Approved' : 'Approve creative'}</button><div className="regen-wrap"><button type="button" className="secondary-button regen-button" aria-expanded={menu === item.candidate_id} onClick={() => setMenu(menu === item.candidate_id ? null : item.candidate_id)}><Sparkles size={15} />Regenerate<ChevronDown size={14} /></button>{menu === item.candidate_id && <div className="regen-menu"><button type="button" onClick={() => void onMusic()}>Music recommendation <small>Fresh live discovery · no re-render</small></button><button type="button" onClick={() => onBlocked('background')}>Change background <small>Fresh asset + transform</small></button><button type="button" onClick={() => onBlocked('transformation')}>Change transformation <small>New filmic recipe</small></button><button type="button" onClick={() => onBlocked('typography')}>Typography &amp; placement <small>Font, size, position</small></button><button type="button" onClick={() => onBlocked('content')}>Change content <small>Fresh line · 1 Gemini call</small></button></div>}</div></div>
+      <div className="action-row lower-actions"><button type="button" className={`secondary-button reject-button${review?.decision === 'approved' ? ' is-blocked' : ''}`} disabled={review?.decision === 'approved' || review?.decision === 'rejected'} title={review?.decision === 'approved' ? 'Already approved — cannot reject' : review?.decision === 'rejected' ? 'Already rejected' : undefined} onClick={onReject}><X size={16} />{review?.decision === 'rejected' ? 'Rejected' : 'Reject'}</button>{item.production_eligible ? <a className="download-button allowed" href={item.export_url}><ArrowDownToLine size={16} />Download final</a> : <a className="download-button" href={item.evaluation_export_url}><ArrowDownToLine size={16} />Download evaluation</a>}</div>
       <button type="button" className="details-toggle" aria-expanded={expanded} onClick={onExpand}>{expanded ? 'Hide details' : 'Details and provenance'}<ChevronDown size={15} /></button>
     </div>
     {expanded && createPortal(<div className="details-backdrop"><section className="details-dialog" role="dialog" aria-modal="true" aria-labelledby={`details-title-${item.candidate_id}`}><button type="button" className="modal-close" onClick={onExpand} aria-label="Close details"><X /></button><p className="eyebrow">Saved Reel · provenance</p><h3 id={`details-title-${item.candidate_id}`}>Details and provenance</h3><div className="reel-details"><div><strong>Background</strong><span>{item.background.asset_id || 'Asset ID unavailable'} · {item.background.provider || 'Provider unavailable'}</span><span>Creator: {item.background.creator || 'Not recorded'}</span><span>Authorization: {item.background.authorization_status || 'Not established'}</span><span>License: {item.background.license || 'Not recorded'}</span>{item.background.source_url && <a href={item.background.source_url} target="_blank" rel="noreferrer">Original source ↗</a>}{item.background.license_url && <a href={item.background.license_url} target="_blank" rel="noreferrer">License reference ↗</a>}<button type="button" className="text-button" onClick={onBackgroundReview}>Review this asset</button></div>{item.transformation_lineage && <div><strong>Transformation lineage</strong><span>Source: {item.transformation_lineage.source_asset_id || 'Not recorded'} ? {item.transformation_lineage.source_sha256 || 'source hash not recorded'}</span><span>Derived render: {item.transformation_lineage.derived_render_sha256 || 'Not recorded'}</span><span>Modification permissions: {item.transformation_lineage.modification_permission_status || 'Not established'}</span><span>Treatment basis: {String(item.transformation_lineage.treatment?.selection_basis || 'Not recorded')}</span></div>}<div><strong>Assessment and selection</strong><span>Selection: {item.selection_status || 'Not recorded'}</span><span>Production eligible: {item.production_eligible ? 'Yes' : 'No'}</span><span>Quality evidence: {assessment.summary}</span>{assessment.details.map((line) => <span key={line}>{line}</span>)}{item.originality && <span>Originality evidence: {String(item.originality.decision || 'not assessed')}; {String(item.originality.comparison_count ?? 0)} local comparisons, {String(item.originality.signal_count ?? 0)} similarity signals. This heuristic does not prove global uniqueness.</span>}<span>Warnings: {item.warnings.length ? item.warnings.join(' · ') : 'None recorded'}</span><span>Publication: no publication confirmation recorded</span><span>Music is recommendation metadata only; no audio is embedded.</span></div></div></section></div>, document.body)}
-    {alternativesOpen && createPortal(<div className="details-backdrop"><section className="details-dialog alternatives-dialog" role="dialog" aria-modal="true" aria-labelledby={`alternatives-title-${item.candidate_id}`}><button type="button" className="modal-close" onClick={() => setAlternativesOpen(false)} aria-label="Close music suggestions"><X /></button><p className="eyebrow">Music suggestions</p><h3 id={`alternatives-title-${item.candidate_id}`}>{namedOptions.length ? 'More song alternatives' : 'Music search directions'}</h3><p className="alternatives-intro">{namedOptions.length ? 'Choose a verified catalog identity to copy. Instagram availability and rights still need account-specific verification.' : 'These are mood and search directions, not named songs or verified track identities.'}</p><div className="alternatives-list">{namedOptions.length ? namedOptions.slice(1).map((alt) => <button type="button" key={alt.option_id || `${alt.track_title}-${alt.artist_name}`} onClick={() => { void onCopy(alt); setAlternativesOpen(false) }}><span><strong>{alt.track_title}</strong><small>{alt.artist_name}</small><small>{alt.rationale || 'No track-specific rationale was recorded.'}</small></span><Copy size={16} aria-hidden="true" /></button>) : directions.map((direction, index) => <div className="song-direction" key={direction.option_id || `${direction.title}-${index}`}><strong>{direction.title || 'Unspecified mood direction'}</strong><small>{direction.rationale || 'Rationale was not recorded.'}</small><small>{direction.search_terms?.join(' · ') || 'No search terms were recorded.'}</small></div>)}</div></section></div>, document.body)}
   </article>
 }
 

@@ -66,14 +66,15 @@ def test_feedback_is_persistent_revision_specific_and_import_is_idempotent(tmp_p
         )
 
 
-def test_simple_approval_creates_bounded_category_preference_after_two_examples(
+def test_simple_approval_creates_bounded_tone_preference_not_category_bias(
     tmp_path: Path,
 ) -> None:
     memory = _memory(tmp_path)
-    _record(memory, "one", decision="approved")
+    _record(memory, "one", decision="approved", ratings={"content": 5})
+    assert memory.ranking_preference({"tone": "playful"}) == {}
+    _record(memory, "two", decision="approved", ratings={"content": 5})
     assert memory.ranking_preference({"category": "humor"}) == {}
-    _record(memory, "two", decision="approved")
-    preference = memory.ranking_preference({"category": "humor"})
+    preference = memory.ranking_preference({"tone": "playful"})
     assert preference["alignment_score"] == 1.0
     assert preference["confidence"] == pytest.approx(0.4)
     assert preference["evidence_count"] == 2
@@ -93,14 +94,14 @@ def test_supported_feedback_changes_rank_dimension_with_explanation(tmp_path: Pa
     )
     assert RankingEngine()._dimension(candidate, "owner_preference", [])[0] is None
     for candidate_id in ("one", "two"):
-        _record(memory, candidate_id, decision="approved")
+        _record(memory, candidate_id, decision="approved", ratings={"content": 5})
     candidate = CandidateRecord(
         candidate_id="next",
         revision_id="next:r1",
         text="A fresh thought.",
         language="English",
         category="humor",
-        owner_preference=memory.ranking_preference({"category": "humor"}),
+        owner_preference=memory.ranking_preference({"tone": "playful"}),
     )
     score, confidence, evidence, limitation = RankingEngine()._dimension(
         candidate, "owner_preference", []
@@ -110,6 +111,65 @@ def test_supported_feedback_changes_rank_dimension_with_explanation(tmp_path: Pa
     assert evidence["source"] == "local owner feedback"
     assert evidence["evidence_count"] == 2
     assert limitation is None
+
+
+def test_simple_approve_never_affects_learned_preferences_or_ranking(tmp_path: Path) -> None:
+    memory = _memory(tmp_path)
+    for cid in ("a1", "a2", "a3"):
+        _record(memory, cid, decision="approved")
+    assert memory.summary()["learned_preferences"] == []
+    assert memory.ranking_preference({"category": "humor", "tone": "playful"}) == {}
+
+
+def test_traits_from_package_reads_real_manifest_keys() -> None:
+    from reelstudio.feedback.memory import traits_from_package
+
+    manifest = {
+        "language": "Hinglish",
+        "category": "nostalgia",
+        "writing_format": "specific memory",
+        "tone": "warm",
+        "text": "School ki chhuttiyon wali khushi.",
+        "background": {
+            "mode": "static_photo",
+            "desired_subject": "school bench",
+            "atmosphere": "warm",
+        },
+        "typography": {
+            "font_family": "Cormorant Garamond",
+            "alignment": "center",
+            "actual_font_size": 68,
+        },
+        "music_recommendation": {
+            "options": [
+                {
+                    "track_title": "Baarishein",
+                    "artist_name": "Anuv Jain",
+                    "mood": "wistful, warm",
+                    "energy": "low",
+                }
+            ]
+        },
+    }
+    traits = traits_from_package(manifest)
+    assert traits["format"] == "specific memory"
+    assert traits["typography_family"] == "Cormorant Garamond"
+    assert traits["typography_size"] == "medium"
+    assert traits["music_track"] == "Baarishein"
+    assert traits["music_artist"] == "Anuv Jain"
+    assert traits["music_mood"] == "wistful, warm"
+
+
+def test_sanitized_note_signals_never_leak_raw_note_text(tmp_path: Path) -> None:
+    memory = _memory(tmp_path)
+    secret_phrase = "MY_PRIVATE_OWNER_NOTE_999"
+    for cid in ("n1", "n2"):
+        _record(memory, cid, notes=f"Too long and generic ({secret_phrase})")
+    guide = memory.guidance("English")
+    assert guide is not None
+    assert "shorter lines" in guide
+    assert "more specific everyday situations" in guide
+    assert secret_phrase not in guide
 
 
 def test_component_rejection_does_not_create_unrelated_component_feedback(tmp_path: Path) -> None:
