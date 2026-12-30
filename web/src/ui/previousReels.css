@@ -429,16 +429,40 @@
   inset: 0;
   z-index: 120;
   padding: clamp(14px, 3vw, 32px);
-  background: rgba(44, 16, 36, 0.42);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(44, 16, 36, 0.38);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
   display: grid;
   place-items: center;
-  animation: pr-backdrop-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pr-backdrop-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Remove live blur readback during exit so Edge/Chrome composite the fade at locked 60-120fps. */
 .pr-modal-backdrop.is-closing {
-  animation: pr-backdrop-out 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  pointer-events: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  will-change: opacity;
+  animation: pr-backdrop-out 280ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.pr-modal-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at 50% 48%,
+    rgba(235, 45, 112, 0.24) 0%,
+    rgba(217, 25, 104, 0.1) 52%,
+    rgba(44, 16, 36, 0) 100%
+  );
+}
+
+.pr-modal-backdrop.is-closing::before {
+  will-change: opacity;
+  animation: pr-backdrop-pink-tint 280ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 .pr-modal-scrim {
@@ -458,9 +482,9 @@
 .pr-modal-card {
   position: relative;
   z-index: 1;
-  width: min(980px, 100%);
-  max-height: min(90vh, 720px);
-  border-radius: 28px;
+  width: min(860px, 100%);
+  max-height: min(86vh, 632px);
+  border-radius: 25px;
   overflow: hidden;
   background-color: #fef0ed;
   background-image: url('../assets/section3-modal-bg.png');
@@ -468,29 +492,52 @@
   background-position: center bottom;
   border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow:
-    0 32px 84px rgba(54, 12, 38, 0.32),
-    0 10px 26px rgba(196, 48, 116, 0.14),
+    0 28px 72px rgba(54, 12, 38, 0.3),
+    0 8px 22px rgba(196, 48, 116, 0.14),
     inset 0 1px 0 rgba(255, 255, 255, 0.96);
   display: grid;
-  grid-template-columns: minmax(250px, 41%) minmax(0, 1fr);
-  gap: clamp(18px, 2.4vw, 34px);
-  padding: clamp(18px, 2.2vw, 28px);
+  grid-template-columns: minmax(225px, 39%) minmax(0, 1fr);
+  gap: clamp(16px, 2vw, 28px);
+  padding: clamp(16px, 1.9vw, 24px);
   font-family: 'RS Jakarta Sans', 'Segoe UI', sans-serif;
   color: #2f172f;
   animation: pr-modal-in 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.pr-modal-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at 50% 46%,
+    rgba(255, 102, 164, 0.46) 0%,
+    rgba(232, 30, 108, 0.24) 50%,
+    rgba(255, 180, 212, 0) 100%
+  );
+}
+
 .pr-modal-backdrop.is-closing .pr-modal-card {
-  animation: pr-modal-out 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+  border-color: rgba(235, 45, 106, 0.42);
+  animation: pr-modal-out 280ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.pr-modal-backdrop.is-closing .pr-modal-card::after {
+  will-change: transform, opacity;
+  animation: pr-modal-pink-bloom 280ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 .pr-modal-close {
   position: absolute;
-  top: 18px;
-  right: 18px;
+  top: 15px;
+  right: 15px;
   z-index: 5;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   border: 1px solid rgba(226, 173, 194, 0.48);
   background: rgba(246, 224, 228, 0.86);
@@ -516,9 +563,9 @@
 
 .pr-modal-video-frame {
   width: 100%;
-  max-height: calc(min(90vh, 720px) - 56px);
+  max-height: calc(min(86vh, 632px) - 48px);
   aspect-ratio: 9 / 16;
-  border-radius: 20px;
+  border-radius: 18px;
   overflow: hidden;
   background: #1a121f;
   box-shadow: 0 14px 36px rgba(48, 16, 40, 0.22);
@@ -537,15 +584,15 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  padding: 6px 4px 4px 0;
-  gap: 14px;
+  padding: 4px 4px 2px 0;
+  gap: 11px;
 }
 
 .pr-modal-title {
   margin: 0;
-  padding-right: 46px;
+  padding-right: 42px;
   font-family: 'RS Playfair Display', 'Georgia', serif;
-  font-size: clamp(34px, 3.6vw, 52px);
+  font-size: clamp(30px, 3.1vw, 44px);
   line-height: 1.04;
   letter-spacing: -0.03em;
   display: inline-flex;
@@ -558,9 +605,9 @@
 .pr-modal-meta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  font-size: 14.5px;
+  font-size: 13px;
   font-weight: 500;
   color: #3d2139;
 }
@@ -590,7 +637,7 @@
 .pr-modal-text {
   margin: 0;
   font-family: 'RS Playfair Display', 'Georgia', serif;
-  font-size: clamp(21px, 1.9vw, 27px);
+  font-size: clamp(18.5px, 1.65vw, 23.5px);
   font-weight: 600;
   line-height: 1.28;
   letter-spacing: -0.015em;
@@ -624,8 +671,8 @@
 .pr-modal-music-head {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  font-size: 19px;
+  gap: 8px;
+  font-size: 17px;
   font-weight: 700;
   color: #280822;
   letter-spacing: -0.02em;
@@ -642,10 +689,10 @@
 
 .pr-modal-music-row {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) 32px;
+  grid-template-columns: 34px minmax(0, 1fr) 30px;
   align-items: center;
-  gap: 12px;
-  padding: 9px 4px;
+  gap: 10px;
+  padding: 7px 4px;
   border-bottom: 1px solid rgba(188, 128, 155, 0.22);
 }
 
@@ -654,8 +701,8 @@
 }
 
 .pr-modal-music-icon {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   background: #fdebf0;
   color: #e01a66;
@@ -671,40 +718,40 @@
 }
 
 .pr-modal-music-meta strong {
-  font-size: 15.5px;
+  font-size: 14px;
   font-weight: 700;
   color: #280b23;
   overflow-wrap: break-word;
 }
 
 .pr-modal-music-meta small {
-  font-size: 13px;
+  font-size: 12px;
   color: #6b4f62;
   overflow-wrap: break-word;
 }
 
 .pr-modal-disclaimer {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
   font-style: italic;
   color: #6b4d62;
 }
 
 .pr-modal-download-wrap {
   margin-top: auto;
-  padding-top: 6px;
+  padding-top: 4px;
 }
 
 .pr-modal-download-btn {
   width: 100%;
-  height: 54px;
+  height: 48px;
   border: 0;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 11px;
-  font-size: 18px;
+  gap: 9px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: #ffffff;
@@ -759,14 +806,27 @@
   100% { opacity: 0; }
 }
 
-@keyframes pr-modal-in {
-  0% { opacity: 0; transform: translateY(14px) scale(0.95); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
+@keyframes pr-backdrop-pink-tint {
+  0% { opacity: 0; }
+  35% { opacity: 0.9; }
+  100% { opacity: 0; }
 }
 
+@keyframes pr-modal-in {
+  0% { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.96); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* Crisp, effortless 280ms GPU-only exit with soft rose-pink sheen. */
 @keyframes pr-modal-out {
-  0% { opacity: 1; transform: translateY(0) scale(1); }
-  100% { opacity: 0; transform: translateY(10px) scale(0.96); }
+  0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.96); }
+}
+
+@keyframes pr-modal-pink-bloom {
+  0% { opacity: 0; transform: scale(0.98); }
+  35% { opacity: 0.55; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.02); }
 }
 
 /* Responsive */
@@ -831,13 +891,13 @@
    REEL FEEDBACK OVERLAY (reuses Instance 2 modal shell & silk)
    ============================================================ */
 .pr-fb-info {
-  gap: 11px;
+  gap: 9px;
 }
 
 .pr-fb-hint {
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.4;
+  font-size: 11.5px;
+  line-height: 1.38;
   color: #6b4d62;
 }
 

@@ -8,6 +8,7 @@ import re
 import shutil
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1172,6 +1173,7 @@ class PipelineEngine:
         rejected += len(records) - len(filtered_records)
         brief_dir = output / "briefs"
         brief_dir.mkdir(exist_ok=True)
+        staged_briefs: list[dict[str, Any]] = []
         for item in filtered_records:
             candidate_started = time.perf_counter()
             if item.get("record_status") != "usable":
@@ -1332,21 +1334,68 @@ class PipelineEngine:
                 chosen_fp = bg_memory.get_fingerprint(brief.background.asset_id)
                 if chosen_fp is not None:
                     recent_env_fps.insert(0, chosen_fp)
+            staged_briefs.append(
+                {
+                    "cid": cid,
+                    "item": item,
+                    "brief": brief,
+                    "brief_path": brief_path,
+                    "prior_music": prior_music,
+                    "music_ctx": MusicContext.from_brief(brief),
+                    "candidate_started": candidate_started,
+                }
+            )
+
+        # Speed optimization (zero behavior change): prefetch live music discovery concurrently
+        # across all briefs instead of waiting sequentially for each Gemini + iTunes round-trip.
+        prefetched_music: dict[str, Any] = {}
+        if is_live_run:
+            live_entries = [e for e in staged_briefs if e["prior_music"] is None]
+            if len(live_entries) > 1:
+                init_exc_ids = set(recent_music_ids)
+                init_exc_idents = set(recent_music_idents)
+
+                def _prefetch_music(entry: dict[str, Any]) -> tuple[str, Any]:
+                    try:
+                        disc = FreshMusicDiscovery(self.root)
+                        return entry["cid"], disc.discover_for_context(
+                            entry["music_ctx"],
+                            exclude_track_ids=set(init_exc_ids),
+                            exclude_identity_keys=set(init_exc_idents),
+                            max_search_queries=2,
+                        )
+                    except Exception:
+                        return entry["cid"], None
+
+                with ThreadPoolExecutor(max_workers=min(4, len(live_entries))) as pool:
+                    for p_cid, p_batch in pool.map(_prefetch_music, live_entries):
+                        if p_batch is not None:
+                            prefetched_music[p_cid] = p_batch
+
+        for entry in staged_briefs:
+            cid = entry["cid"]
+            item = entry["item"]
+            brief = entry["brief"]
+            brief_path = entry["brief_path"]
+            prior_music = entry["prior_music"]
+            music_ctx = entry["music_ctx"]
+            candidate_started = entry["candidate_started"]
             if prior_music is not None:
                 music = prior_music
             else:
-                music_ctx = MusicContext.from_brief(brief)
                 candidate_tracks: list[Any] = []
                 trending_ids: frozenset[str] = frozenset()
                 used_fresh_only = False
                 if is_live_run:
                     try:
-                        batch = music_discovery.discover_for_context(
-                            music_ctx,
-                            exclude_track_ids=set(recent_music_ids) | batch_music_ids,
-                            exclude_identity_keys=set(recent_music_idents) | batch_music_idents,
-                            max_search_queries=2,
-                        )
+                        batch = prefetched_music.get(cid)
+                        if batch is None:
+                            batch = music_discovery.discover_for_context(
+                                music_ctx,
+                                exclude_track_ids=set(recent_music_ids) | batch_music_ids,
+                                exclude_identity_keys=set(recent_music_idents) | batch_music_idents,
+                                max_search_queries=2,
+                            )
                         trending_ids = batch.trending_track_ids
                         if batch.tracks:
                             candidate_tracks = list(batch.tracks)
@@ -1569,32 +1618,39 @@ class PipelineEngine:
         self, session_id: str, candidates: list[CandidateRecord], output: Path, mode: str
     ) -> list[CandidateRecord]:
         tools = resolve_media_tools()
-        quality_engine = QualityEngine()
         render_dir = output / "renders"
         render_dir.mkdir(exist_ok=True)
-        rendered: list[CandidateRecord] = []
-        with ReelRenderer(self.root, tools) as renderer:
-            for candidate in candidates:
-                prior = self.store.event(session_id, f"render:{candidate.candidate_id}")
-                if prior and prior["status"] == "complete":
-                    path = Path(str(prior["payload"].get("path", "")))
-                    checks = prior["payload"].get("quality_assessment", {}).get("checks", [])
-                    decode_passed = any(
-                        check.get("check_id") == "render.full_decode"
-                        and check.get("status") == "pass"
-                        for check in checks
+        cached_results: dict[str, CandidateRecord] = {}
+        to_render: list[CandidateRecord] = []
+        for candidate in candidates:
+            prior = self.store.event(session_id, f"render:{candidate.candidate_id}")
+            if prior and prior["status"] == "complete":
+                path = Path(str(prior["payload"].get("path", "")))
+                checks = prior["payload"].get("quality_assessment", {}).get("checks", [])
+                decode_passed = any(
+                    check.get("check_id") == "render.full_decode" and check.get("status") == "pass"
+                    for check in checks
+                )
+                if (
+                    path.is_file()
+                    and path.stat().st_size
+                    and _sha256(path) == prior["payload"].get("sha256")
+                    and decode_passed
+                ):
+                    cached_results[candidate.candidate_id] = self._candidate_from_render(
+                        candidate, prior["payload"]
                     )
-                    if (
-                        path.is_file()
-                        and path.stat().st_size
-                        and _sha256(path) == prior["payload"].get("sha256")
-                        and decode_passed
-                    ):
-                        rendered.append(self._candidate_from_render(candidate, prior["payload"]))
-                        continue
-                brief_path = Path(str(candidate.render["brief_path"]))
-                brief = CreativeBrief.from_json(brief_path.read_text(encoding="utf-8"))
-                correction = None
+                    continue
+            to_render.append(candidate)
+
+        def _render_worker(
+            candidate: CandidateRecord,
+        ) -> tuple[str, CandidateRecord | None, str, dict[str, Any]]:
+            quality_engine = QualityEngine()
+            brief_path = Path(str(candidate.render["brief_path"]))
+            brief = CreativeBrief.from_json(brief_path.read_text(encoding="utf-8"))
+            correction = None
+            with ReelRenderer(self.root, tools) as renderer:
                 try:
                     payload = self._render_once(
                         renderer, quality_engine, candidate, brief, brief_path, render_dir, tools
@@ -1688,10 +1744,9 @@ class PipelineEngine:
                                 payload["parent_revision_id"] = candidate.revision_id
                                 payload["brief_path"] = str(adjusted_path)
                         except Exception as correction_exc:
-                            self.store.record(
-                                session_id,
-                                "render_assess",
-                                f"render:{candidate.candidate_id}",
+                            return (
+                                candidate.candidate_id,
+                                None,
                                 "failed",
                                 {
                                     "reason": str(correction_exc)[:400],
@@ -1701,16 +1756,13 @@ class PipelineEngine:
                                     "provider_requests": 0,
                                 },
                             )
-                            continue
                     else:
-                        self.store.record(
-                            session_id,
-                            "render_assess",
-                            f"render:{candidate.candidate_id}",
+                        return (
+                            candidate.candidate_id,
+                            None,
                             "failed",
                             {"reason": str(exc)[:400], "render_count": 0},
                         )
-                        continue
                 if correction is None:
                     correction = payload.get("correction")
                 assessment = payload["quality_assessment"]
@@ -1816,14 +1868,39 @@ class PipelineEngine:
                                 "provider_requests": 0,
                             }
                 actual = self._candidate_from_render(candidate, payload)
-                event_payload = {**payload, "correction": correction}
-                self.store.record(
-                    session_id,
-                    "render_assess",
-                    f"render:{candidate.candidate_id}",
+                return (
+                    candidate.candidate_id,
+                    actual,
                     "complete",
-                    event_payload,
+                    {**payload, "correction": correction},
                 )
+
+        # Speed optimization (zero behavior change): render shortlisted candidates concurrently
+        # with up to 2 thread-local browser/FFmpeg workers while persisting events in order.
+        fresh_results: dict[str, tuple[CandidateRecord | None, str, dict[str, Any]]] = {}
+        if len(to_render) > 1:
+            with ThreadPoolExecutor(max_workers=min(2, len(to_render))) as pool:
+                for cid, actual, status, ev_payload in pool.map(_render_worker, to_render):
+                    fresh_results[cid] = (actual, status, ev_payload)
+        else:
+            for cand in to_render:
+                cid, actual, status, ev_payload = _render_worker(cand)
+                fresh_results[cid] = (actual, status, ev_payload)
+
+        rendered: list[CandidateRecord] = []
+        for candidate in candidates:
+            if candidate.candidate_id in cached_results:
+                rendered.append(cached_results[candidate.candidate_id])
+                continue
+            actual, status, ev_payload = fresh_results[candidate.candidate_id]
+            self.store.record(
+                session_id,
+                "render_assess",
+                f"render:{candidate.candidate_id}",
+                status,
+                ev_payload,
+            )
+            if status == "complete" and actual is not None:
                 rendered.append(actual)
         return rendered
 

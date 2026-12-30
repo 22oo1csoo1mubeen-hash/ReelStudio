@@ -458,6 +458,15 @@ class WebApplication:
                 state["elapsed_seconds"] = max(0.0, (datetime.now(UTC) - created).total_seconds())
             except (TypeError, ValueError):
                 pass
+        elif "elapsed_seconds" not in state or not float(state.get("elapsed_seconds") or 0):
+            from datetime import datetime
+
+            try:
+                created = datetime.fromisoformat(str(session["created_at"]))
+                updated = datetime.fromisoformat(str(session["updated_at"]))
+                state["elapsed_seconds"] = max(0.0, (updated - created).total_seconds())
+            except (TypeError, ValueError):
+                pass
         return {
             "session_id": session_id,
             "status": session["status"],

@@ -36,13 +36,16 @@ export default function CaptionsCreditsModal({
   const triggerClose = useCallback(() => {
     if (closingRef.current) return
     closingRef.current = true
+    videoRef.current?.pause()
     setClosing(true)
-    window.setTimeout(() => onCloseRef.current(), 220)
+    window.setTimeout(() => onCloseRef.current(), 300)
   }, [])
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    if (!nested) {
+      document.body.style.overflow = 'hidden'
+    }
     closeBtnRef.current?.focus()
 
     const v = videoRef.current
@@ -77,10 +80,12 @@ export default function CaptionsCreditsModal({
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prevOverflow
+      if (!nested) {
+        document.body.style.overflow = prevOverflow
+      }
       if (v) v.pause()
     }
-  }, [triggerClose])
+  }, [triggerClose, nested])
 
   return createPortal(
     <div className={`pr-modal-backdrop${closing ? ' is-closing' : ''}${nested ? ' is-nested' : ''}`}>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 interface GlassClockProps {
   /** Authoritative backend start timestamp (ISO string), if available. */
@@ -71,16 +71,23 @@ export default function GlassClock({
     return Math.max(0, rec)
   }
 
+  const lastStartRef = useRef<number | null>(startMs)
   const [elapsed, setElapsed] = useState<number>(() =>
     computeElapsed(running, startMs, recordedElapsedSeconds),
   )
 
   useEffect(() => {
+    const isNewSession = lastStartRef.current !== startMs
+    lastStartRef.current = startMs
     const update = () => {
       if (running && startMs !== null) {
         setElapsed(Math.max(recordedElapsedSeconds, (Date.now() - startMs) / 1000))
-      } else {
+      } else if (isNewSession) {
         setElapsed(Math.max(0, recordedElapsedSeconds))
+      } else {
+        // Freeze at the last shown timestamp when paused/stopped (e.g. Gemini 503) —
+        // never snap back to 00:00.
+        setElapsed((prev) => Math.max(prev, recordedElapsedSeconds))
       }
     }
     update()

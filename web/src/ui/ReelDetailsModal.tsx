@@ -62,8 +62,9 @@ export default function ReelDetailsModal({
   const triggerClose = useCallback(() => {
     if (closingRef.current) return
     closingRef.current = true
+    videoRef.current?.pause()
     setClosing(true)
-    window.setTimeout(() => onCloseRef.current(), 220)
+    window.setTimeout(() => onCloseRef.current(), 300)
   }, [])
 
   useEffect(() => {

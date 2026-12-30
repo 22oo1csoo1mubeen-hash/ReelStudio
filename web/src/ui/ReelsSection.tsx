@@ -126,6 +126,7 @@ export default function ReelsSection({
   const slotRefs = useRef<Map<string, HTMLDivElement>>(new Map())
   const flipPrevLeftsRef = useRef<Map<string, number>>(new Map())
   const exitTimersRef = useRef<number[]>([])
+  const completingTimersRef = useRef<number[]>([])
   const displayItemsRef = useRef<Package[]>(todayPackages)
   displayItemsRef.current = displayItems
 
@@ -207,8 +208,10 @@ export default function ReelsSection({
 
   useEffect(() => {
     const timers = exitTimersRef.current
+    const cTimers = completingTimersRef.current
     return () => {
       for (const id of timers) window.clearTimeout(id)
+      for (const id of cTimers) window.clearTimeout(id)
     }
   }, [])
 
@@ -269,11 +272,14 @@ export default function ReelsSection({
     }
   }, [starting, active])
 
-  // Graceful completion hold -> exit fade -> staggered Reels reveal + gentle scroll-focus
+  // Graceful completion hold -> exit fade -> staggered Reels reveal + gentle scroll-focus.
+  // Timers live in a ref so periodic /api/state refreshes NEVER cancel doneTimer mid-fade!
   useEffect(() => {
     const prev = prevActiveRef.current
     prevActiveRef.current = active
     if (prev && !active && latest && latest.status === 'completed' && latest.session_id === prev.session_id) {
+      for (const id of completingTimersRef.current) window.clearTimeout(id)
+      completingTimersRef.current = []
       setProgressExiting(false)
       setCompletingSession({
         ...latest,
@@ -284,12 +290,10 @@ export default function ReelsSection({
         setCompletingSession(null)
         setProgressExiting(false)
         setReelsRevealKey((k) => k + 1)
+        completingTimersRef.current = []
         window.requestAnimationFrame(() => scrollElementIntoFocus(shellRef.current))
       }, 940)
-      return () => {
-        window.clearTimeout(exitTimer)
-        window.clearTimeout(doneTimer)
-      }
+      completingTimersRef.current.push(exitTimer, doneTimer)
     }
   }, [active, latest])
 

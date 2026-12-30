@@ -6,6 +6,7 @@ import re
 import sqlite3
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -277,14 +278,17 @@ class BackgroundDiscovery:
             if p.name not in photo_unsupported and p.name != "pixabay"
         }
 
+        # Phase 1: Plan bounded search tasks in exact deterministic cursor order,
+        # then execute the network I/O concurrently (zero change to search rules or scoring).
+        search_tasks: list[tuple[BackgroundProvider, str, str, int, str, BackgroundSearch]] = []
         for query in queries:
-            if requests_used >= req_budget or downloads_used >= dl_budget:
+            if len(search_tasks) >= req_budget:
                 break
             for kind in media_kinds:
-                if requests_used >= req_budget or downloads_used >= dl_budget:
+                if len(search_tasks) >= req_budget:
                     break
                 for provider in active_providers:
-                    if requests_used >= req_budget:
+                    if len(search_tasks) >= req_budget:
                         break
                     if kind == "video" and provider.name in video_unsupported:
                         continue
@@ -305,85 +309,105 @@ class BackgroundDiscovery:
                         order=order,  # type: ignore[arg-type]
                     )
                     providers_tried.add(provider.name)
-                    t0 = time.perf_counter()
-                    try:
-                        page = self.search(request, provider_name=provider.name)
-                    except (OSError, RuntimeError, ValueError) as exc:
-                        elapsed_ms = int((time.perf_counter() - t0) * 1000)
-                        memory.record_provider_metric(
-                            provider.name,
-                            searches=1,
-                            latency_ms=elapsed_ms,
-                            error=str(exc)[:240],
-                        )
-                        summary["failures"].append(
-                            {
-                                "provider": provider.name,
-                                "query": query,
-                                "kind": kind,
-                                "error": str(exc)[:240],
-                            }
-                        )
-                        continue
-                    elapsed_ms = int((time.perf_counter() - t0) * 1000)
-                    if page.cached:
-                        summary["cache_hits"] += 1
-                    else:
-                        requests_used += 1
-                        memory.record_provider_metric(
-                            provider.name,
-                            searches=1,
-                            search_ok=1,
-                            latency_ms=elapsed_ms,
-                        )
-                    memory.record_search_history(
-                        provider=provider.name,
-                        media_kind=kind,
-                        query=query,
-                        page=page_num,
-                        sort_order=order,
-                        result_count=len(page.candidates),
+                    search_tasks.append((provider, query, kind, page_num, order, request))
+
+        def _run_search(
+            task: tuple[BackgroundProvider, str, str, int, str, BackgroundSearch],
+        ) -> tuple[ProviderPage | None, int, str | None]:
+            prov, _q, _k, _p, _o, req = task
+            t0 = time.perf_counter()
+            try:
+                pg = self.search(req, provider_name=prov.name)
+                return pg, int((time.perf_counter() - t0) * 1000), None
+            except (OSError, RuntimeError, ValueError) as exc:
+                return None, int((time.perf_counter() - t0) * 1000), str(exc)[:240]
+
+        search_results: list[tuple[ProviderPage | None, int, str | None]] = []
+        if len(search_tasks) > 1:
+            with ThreadPoolExecutor(max_workers=min(4, len(search_tasks))) as pool:
+                search_results = list(pool.map(_run_search, search_tasks))
+        else:
+            search_results = [_run_search(t) for t in search_tasks]
+
+        for (provider, query, kind, page_num, order, _request), (
+            page,
+            elapsed_ms,
+            err_msg,
+        ) in zip(search_tasks, search_results, strict=True):
+            if err_msg is not None or page is None:
+                memory.record_provider_metric(
+                    provider.name,
+                    searches=1,
+                    latency_ms=elapsed_ms,
+                    error=err_msg or "search_failed",
+                )
+                summary["failures"].append(
+                    {
+                        "provider": provider.name,
+                        "query": query,
+                        "kind": kind,
+                        "error": err_msg or "search_failed",
+                    }
+                )
+                continue
+            if page.cached:
+                summary["cache_hits"] += 1
+            else:
+                requests_used += 1
+                memory.record_provider_metric(
+                    provider.name,
+                    searches=1,
+                    search_ok=1,
+                    latency_ms=elapsed_ms,
+                )
+            memory.record_search_history(
+                provider=provider.name,
+                media_kind=kind,
+                query=query,
+                page=page_num,
+                sort_order=order,
+                result_count=len(page.candidates),
+            )
+            memory.advance_search_cursor(
+                provider=provider.name,
+                query=query,
+                media_kind=kind,
+                page_used=page_num,
+                order_used=order,
+                total_hits=page.total_results,
+                per_page=self.settings.per_query_limit,
+            )
+            for item in page.candidates:
+                summary["candidates_seen"] += 1
+                if item.asset_id in seen_in_batch or item.asset_id in known_ids:
+                    summary["skipped_existing_or_cooldown"] += 1
+                    continue
+                seen_in_batch.add(item.asset_id)
+                eligibility = memory.check_eligibility(
+                    asset_id=item.asset_id,
+                    provider=item.provider,
+                    provider_asset_id=item.provider_asset_id,
+                    source_url=item.listing_url,
+                )
+                if not eligibility.eligible:
+                    summary["skipped_existing_or_cooldown"] += 1
+                    continue
+                # Quick crop resolution gate before spending bandwidth.
+                cw, ch = portrait_crop_resolution(item.width, item.height)
+                if (
+                    cw < self.settings.minimum_portrait_width
+                    or ch < self.settings.minimum_portrait_height
+                ):
+                    summary["quality_rejected"] += 1
+                    memory.record_provider_metric(provider.name, quality_rejects=1)
+                    continue
+                candidate_pool.append(
+                    replace(
+                        item,
+                        category=category or item.category,
+                        emotional_tone=emotional_tone or item.emotional_tone,
                     )
-                    memory.advance_search_cursor(
-                        provider=provider.name,
-                        query=query,
-                        media_kind=kind,
-                        page_used=page_num,
-                        order_used=order,
-                        total_hits=page.total_results,
-                        per_page=self.settings.per_query_limit,
-                    )
-                    for item in page.candidates:
-                        summary["candidates_seen"] += 1
-                        if item.asset_id in seen_in_batch or item.asset_id in known_ids:
-                            summary["skipped_existing_or_cooldown"] += 1
-                            continue
-                        seen_in_batch.add(item.asset_id)
-                        eligibility = memory.check_eligibility(
-                            asset_id=item.asset_id,
-                            provider=item.provider,
-                            provider_asset_id=item.provider_asset_id,
-                            source_url=item.listing_url,
-                        )
-                        if not eligibility.eligible:
-                            summary["skipped_existing_or_cooldown"] += 1
-                            continue
-                        # Quick crop resolution gate before spending bandwidth.
-                        cw, ch = portrait_crop_resolution(item.width, item.height)
-                        if (
-                            cw < self.settings.minimum_portrait_width
-                            or ch < self.settings.minimum_portrait_height
-                        ):
-                            summary["quality_rejected"] += 1
-                            memory.record_provider_metric(provider.name, quality_rejects=1)
-                            continue
-                        candidate_pool.append(
-                            replace(
-                                item,
-                                category=category or item.category,
-                                emotional_tone=emotional_tone or item.emotional_tone,
-                            )
-                        )
+                )
 
         # Diversify downloads & prefer aestheticness: native portrait, cinematic/candid cues,
         # quality engagement signals, unseen creators, and balanced provider spread.
@@ -396,59 +420,97 @@ class BackgroundDiscovery:
         candidate_pool.sort(key=_rank_key)
         used_creators_now: set[str] = set()
         used_providers_now: dict[str, int] = {}
-        # Prefer spreading downloads across distinct providers (keyed + no-key) before doubling up.
+        # Phase 2: Select diversified candidates first, then download bounded waves concurrently.
+        eligible_download_queue: list[BackgroundCandidate] = []
+        distinct_provider_count = len({c.provider for c in candidate_pool})
         for cand in candidate_pool:
-            if downloads_used >= dl_budget:
-                break
             ck = cand.creator.casefold()
             if ck and ck in used_creators_now and len(candidate_pool) > dl_budget:
                 continue
-            if (
-                used_providers_now.get(cand.provider, 0) >= 2
-                and len({c.provider for c in candidate_pool}) > 1
-            ):
+            if used_providers_now.get(cand.provider, 0) >= 2 and distinct_provider_count > 1:
                 continue
+            if ck:
+                used_creators_now.add(ck)
+            used_providers_now[cand.provider] = used_providers_now.get(cand.provider, 0) + 1
+            eligible_download_queue.append(cand)
+
+        def _run_download(
+            cand: BackgroundCandidate,
+        ) -> tuple[BackgroundCandidate, Any, Exception | None]:
             try:
-                downloaded = download_candidate(
+                dl = download_candidate(
                     self.root,
                     cand,
                     library=self.library,
                     reject_near_duplicates=True,
                 )
-            except BackgroundProviderError as exc:
-                memory.record_provider_metric(cand.provider, downloads=1, error=str(exc)[:240])
-                summary["failures"].append(
-                    {"provider": cand.provider, "asset_id": cand.asset_id, "error": str(exc)[:240]}
+                return cand, dl, None
+            except Exception as exc:
+                return cand, None, exc
+
+        q_idx = 0
+        rate_limited = False
+        while (
+            downloads_used < dl_budget and q_idx < len(eligible_download_queue) and not rate_limited
+        ):
+            wave_size = min(4, dl_budget - downloads_used, len(eligible_download_queue) - q_idx)
+            wave = eligible_download_queue[q_idx : q_idx + wave_size]
+            q_idx += wave_size
+            if len(wave) > 1:
+                with ThreadPoolExecutor(max_workers=len(wave)) as pool:
+                    wave_results = list(pool.map(_run_download, wave))
+            else:
+                wave_results = [_run_download(wave[0])]
+            for cand, downloaded, exc in wave_results:
+                if exc is not None:
+                    if isinstance(exc, BackgroundProviderError):
+                        memory.record_provider_metric(
+                            cand.provider, downloads=1, error=str(exc)[:240]
+                        )
+                        summary["failures"].append(
+                            {
+                                "provider": cand.provider,
+                                "asset_id": cand.asset_id,
+                                "error": str(exc)[:240],
+                            }
+                        )
+                        if exc.status == 429:
+                            rate_limited = True
+                    elif isinstance(exc, BackgroundError):
+                        msg = str(exc)
+                        if "duplicate" in msg.casefold():
+                            summary["rejected_duplicates"] += 1
+                            memory.record_provider_metric(
+                                cand.provider, downloads=1, dup_rejects=1, error=msg[:240]
+                            )
+                        else:
+                            summary["quality_rejected"] += 1
+                            memory.record_provider_metric(
+                                cand.provider, downloads=1, quality_rejects=1, error=msg[:240]
+                            )
+                            summary["failures"].append(
+                                {
+                                    "provider": cand.provider,
+                                    "asset_id": cand.asset_id,
+                                    "error": msg[:240],
+                                }
+                            )
+                    else:
+                        summary["failures"].append(
+                            {
+                                "provider": cand.provider,
+                                "asset_id": cand.asset_id,
+                                "error": str(exc)[:240],
+                            }
+                        )
+                    continue
+                downloads_used += 1
+                memory.record_provider_metric(cand.provider, downloads=1, download_ok=1)
+                known_ids.add(downloaded.asset_id)
+                summary["downloaded"].append(downloaded.asset_id)
+                summary["downloaded_by_provider"][cand.provider] = (
+                    summary["downloaded_by_provider"].get(cand.provider, 0) + 1
                 )
-                if exc.status == 429:
-                    break
-                continue
-            except BackgroundError as exc:
-                msg = str(exc)
-                if "duplicate" in msg.casefold():
-                    summary["rejected_duplicates"] += 1
-                    memory.record_provider_metric(
-                        cand.provider, downloads=1, dup_rejects=1, error=msg[:240]
-                    )
-                else:
-                    summary["quality_rejected"] += 1
-                    memory.record_provider_metric(
-                        cand.provider, downloads=1, quality_rejects=1, error=msg[:240]
-                    )
-                    summary["failures"].append(
-                        {"provider": cand.provider, "asset_id": cand.asset_id, "error": msg[:240]}
-                    )
-                continue
-            downloads_used += 1
-            used_providers_now[cand.provider] = used_providers_now.get(cand.provider, 0) + 1
-            memory.record_provider_metric(cand.provider, downloads=1, download_ok=1)
-            if ck:
-                used_creators_now.add(ck)
-            known_ids.add(downloaded.asset_id)
-            summary["downloaded"].append(downloaded.asset_id)
-            summary["downloaded_by_provider"][cand.provider] = (
-                summary["downloaded_by_provider"].get(cand.provider, 0) + 1
-            )
 
         summary["requests_made"] = requests_used
         summary["providers_tried"] = sorted(providers_tried)
