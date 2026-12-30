@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import {
   ArrowDownToLine,
   Check,
@@ -8,9 +7,11 @@ import {
   Copy,
   Heart,
   LoaderCircle,
+  MessageSquareText,
   Music2,
   X,
 } from 'lucide-react'
+import CaptionsCreditsModal from './CaptionsCreditsModal'
 import FeedbackModal from './FeedbackModal'
 import type { Package } from './types'
 
@@ -31,26 +32,6 @@ interface ReelCardV2Props {
   expanded: boolean
   onExpand: () => void
   onBackgroundReview: () => void
-}
-
-function assessmentSummary(value: Record<string, unknown>) {
-  const checks = Array.isArray(value.checks)
-    ? value.checks.filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
-    : []
-  if (!checks.length) {
-    return { summary: 'Unavailable; no linked assessment was returned.', details: ['Assessment status: unassessed'] }
-  }
-  const counts = new Map<string, number>()
-  for (const check of checks) {
-    const status = typeof check.status === 'string' ? check.status : 'not_assessed'
-    counts.set(status, (counts.get(status) || 0) + 1)
-  }
-  const summary = [...counts].map(([status, count]) => `${count} ${status.replaceAll('_', ' ')}`).join(' · ')
-  const statuses = ['creative_quality_status', 'technical_validity_status', 'originality_status', 'production_eligibility_status']
-    .filter((key) => typeof value[key] === 'string')
-    .map((key) => `${key.replaceAll('_', ' ')}: ${String(value[key])}`)
-  const missing = Array.isArray(value.missing_evidence) ? value.missing_evidence.map(String) : []
-  return { summary, details: [...statuses, ...(missing.length ? [`Missing evidence: ${missing.join(', ')}`] : [])] }
 }
 
 function formatCategory(cat?: string): string {
@@ -121,7 +102,6 @@ export default function ReelCardV2({
     .filter((entry) => Boolean(entry.track_title?.trim() && entry.artist_name?.trim()))
     .slice(0, 3)
   const directions = item.music.filter((entry) => !entry.track_title?.trim() || !entry.artist_name?.trim())
-  const assessment = assessmentSummary(item.quality)
   const review = item.review?.revision_id === item.revision_id ? item.review : undefined
   const reviewLabel = review ? (review.decision === 'approved' ? 'Approved' : 'Rejected') : 'Review required'
   const isRegenerating = Boolean(regeneratingLabel)
@@ -147,7 +127,7 @@ export default function ReelCardV2({
   const downloadLabel = item.production_eligible ? 'Download' : 'Download'
   const downloadTitle = item.production_eligible
     ? 'Download production-eligible silent Reel MP4'
-    : 'Download silent preview MP4 (review license in Details & provenance before posting)'
+    : 'Download silent preview MP4 (review credits in Captions and Credits before posting)'
 
   return (
     <article className={`rs2-card${isRegenerating ? ' is-regenerating' : ''}`}>
@@ -397,104 +377,27 @@ export default function ReelCardV2({
 
           <button
             type="button"
-            className="rs2-details-row"
+            className={`rs2-details-row${expanded ? ' is-open' : ''}`}
+            aria-haspopup="dialog"
             aria-expanded={expanded}
             onClick={onExpand}
           >
-            <span>{expanded ? 'Hide details' : 'Details & provenance'}</span>
-            <ChevronDown size={16} strokeWidth={2.2} aria-hidden="true" />
+            <span className="rs-cc-trigger-label">
+              <MessageSquareText size={15} strokeWidth={2.1} aria-hidden="true" />
+              <span>Captions and Credits</span>
+            </span>
+            <ChevronRight size={16} strokeWidth={2.2} aria-hidden="true" />
           </button>
+
+          {expanded && (
+            <CaptionsCreditsModal
+              item={item}
+              onClose={onExpand}
+              onBackgroundReview={onBackgroundReview}
+            />
+          )}
         </div>
       </div>
-
-      {expanded &&
-        createPortal(
-          <div className="details-backdrop">
-            <section
-              className="details-dialog"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby={`details-title-${item.candidate_id}`}
-            >
-              <button
-                type="button"
-                className="modal-close"
-                onClick={onExpand}
-                aria-label="Close details"
-              >
-                <X />
-              </button>
-              <p className="eyebrow">Saved Reel · provenance</p>
-              <h3 id={`details-title-${item.candidate_id}`}>Details and provenance</h3>
-              <div className="reel-details">
-                <div>
-                  <strong>Background</strong>
-                  <span>
-                    {item.background.asset_id || 'Asset ID unavailable'} ·{' '}
-                    {item.background.provider || 'Provider unavailable'}
-                  </span>
-                  <span>Creator: {item.background.creator || 'Not recorded'}</span>
-                  <span>Authorization: {item.background.authorization_status || 'Not established'}</span>
-                  <span>License: {item.background.license || 'Not recorded'}</span>
-                  {item.background.source_url && (
-                    <a href={item.background.source_url} target="_blank" rel="noreferrer">
-                      Original source ↗
-                    </a>
-                  )}
-                  {item.background.license_url && (
-                    <a href={item.background.license_url} target="_blank" rel="noreferrer">
-                      License reference ↗
-                    </a>
-                  )}
-                  <button type="button" className="text-button" onClick={onBackgroundReview}>
-                    Review this asset
-                  </button>
-                </div>
-                {item.transformation_lineage && (
-                  <div>
-                    <strong>Transformation lineage</strong>
-                    <span>
-                      Source: {item.transformation_lineage.source_asset_id || 'Not recorded'} ·{' '}
-                      {item.transformation_lineage.source_sha256 || 'source hash not recorded'}
-                    </span>
-                    <span>
-                      Derived render: {item.transformation_lineage.derived_render_sha256 || 'Not recorded'}
-                    </span>
-                    <span>
-                      Modification permissions:{' '}
-                      {item.transformation_lineage.modification_permission_status || 'Not established'}
-                    </span>
-                    <span>
-                      Treatment basis:{' '}
-                      {String(item.transformation_lineage.treatment?.selection_basis || 'Not recorded')}
-                    </span>
-                  </div>
-                )}
-                <div>
-                  <strong>Assessment and selection</strong>
-                  <span>Selection: {item.selection_status || 'Not recorded'}</span>
-                  <span>Production eligible: {item.production_eligible ? 'Yes' : 'No'}</span>
-                  <span>Quality evidence: {assessment.summary}</span>
-                  {assessment.details.map((line) => (
-                    <span key={line}>{line}</span>
-                  ))}
-                  {item.originality && (
-                    <span>
-                      Originality evidence: {String(item.originality.decision || 'not assessed')};{' '}
-                      {String(item.originality.comparison_count ?? 0)} local comparisons,{' '}
-                      {String(item.originality.signal_count ?? 0)} similarity signals. This heuristic
-                      does not prove global uniqueness.
-                    </span>
-                  )}
-                  <span>Warnings: {item.warnings.length ? item.warnings.join(' · ') : 'None recorded'}</span>
-                  <span>Publication: no publication confirmation recorded</span>
-                  <span>Music is recommendation metadata only; no audio is embedded.</span>
-                </div>
-              </div>
-            </section>
-          </div>,
-          document.body,
-        )}
     </article>
   )
 }

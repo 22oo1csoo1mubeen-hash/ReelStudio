@@ -435,7 +435,7 @@ def test_v4_prompt_uses_concept_first_and_optional_research_context() -> None:
         research_topics=("friendship",),
         research_trend_notes=("manual note",),
     )
-    assert PROMPT_VERSION == "phase14-latin-script-v5"
+    assert PROMPT_VERSION == "phase25-creative-intel-v7"
     assert "Everyday objects and domestic scenes are optional" in SYSTEM_INSTRUCTION
     assert "Metaphor and rhyme are optional" in SYSTEM_INSTRUCTION
     assert "natural shayari" in prompt
@@ -647,7 +647,7 @@ def test_generation_persists_structured_candidates_and_usage(tmp_path: Path, mon
     assert authorization["allow_private_context"] is True
     assert "profile_id" not in request.context
     assert "evidence" not in request.context.casefold()
-    assert request.max_output_tokens == 512
+    assert request.max_output_tokens == 640
     assert (
         ContentGenerationEngine(tmp_path, client).store.candidates()[0]["record_status"] == "usable"
     )

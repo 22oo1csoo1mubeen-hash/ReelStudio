@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import unicodedata
 from dataclasses import asdict, dataclass
 from difflib import SequenceMatcher
@@ -97,7 +98,320 @@ _CONCEPT_RULES: tuple[tuple[str, frozenset[str]], ...] = (
             }
         ),
     ),
+    (
+        "school_notebook_last_bench",
+        frozenset(
+            {
+                "old notebook",
+                "last bench",
+                "aakhri bench",
+                "aakhiri bench",
+                "school ki diary",
+                "school ki dairy",
+                "aakhiri panne",
+                "aakhri panne",
+                "school notebook",
+            }
+        ),
+    ),
+    (
+        "phone_notification_distance",
+        frozenset(
+            {
+                "online hone par notification",
+                "notification dekh",
+                "check karne ki aadat",
+                "screen par unka naam",
+                "unread messages",
+                "seen zone",
+            }
+        ),
+    ),
+    (
+        "group_chat_cancel_joke",
+        frozenset(
+            {
+                "group chat pe done",
+                "cancel karne ka record",
+                "aakhri moment pe cancel",
+                "cancel the plan",
+                "plans get cancelled",
+            }
+        ),
+    ),
+    (
+        "missing_past_version_of_someone",
+        frozenset(
+            {
+                "person you used to be",
+                "who you were before",
+                "pehle jaisa",
+                "pehle wale tum",
+                "version of you",
+            }
+        ),
+    ),
+    (
+        "alone_vs_lonely_contrast",
+        frozenset(
+            {
+                "being alone",
+                "feeling lonely",
+                "akele rehna",
+                "tanha mehsoos",
+                "room full of people",
+            }
+        ),
+    ),
+    (
+        "wanted_vs_needed_contrast",
+        frozenset(
+            {
+                "being wanted",
+                "being needed",
+                "zaroorat aur chahat",
+                "need me not want me",
+            }
+        ),
+    ),
+    (
+        "promises_vs_actions_contrast",
+        frozenset(
+            {
+                "promises vs actions",
+                "what they promise",
+                "waade aur koshish",
+                "actions spoke louder",
+            }
+        ),
+    ),
+    (
+        "self_return_after_waiting",
+        frozenset(
+            {
+                "laut aane ka intezaar",
+                "khud ke paas laut",
+                "waiting for them to come back",
+                "stopped waiting for you",
+            }
+        ),
+    ),
+    (
+        "quiet_vs_loud_inner_storm",
+        frozenset(
+            {
+                "silent oceans",
+                "loudest waves",
+                "quiet rooms",
+                "loud echoes",
+                "bahar se shant",
+                "andar se tufaan",
+                "baahar se sakht",
+                "andar se thaka",
+                "still waters",
+            }
+        ),
+    ),
+    (
+        "sand_slipping_through_fingers",
+        frozenset(
+            {
+                "ret ki tarah",
+                "mitti ki tarah",
+                "haath kholo toh bikhar",
+                "mutthi band karo",
+                "sand in your hand",
+                "slipping through fingers",
+            }
+        ),
+    ),
+    (
+        "forgiven_not_forgotten",
+        frozenset(
+            {
+                "forgiven not forgotten",
+                "maaf kar diya par bhoola nahi",
+                "maaf kiya bhoola nahi",
+            }
+        ),
+    ),
+    (
+        "broken_trust_knotted_thread",
+        frozenset(
+            {
+                "kachche dhaage",
+                "kacche dhaage",
+                "ek ganth",
+                "gaantha",
+                "ganth toh chhod",
+                "broken trust leaves a knot",
+                "knotted thread",
+            }
+        ),
+    ),
+    (
+        "exhausted_from_convincing",
+        frozenset(
+            {
+                "kisi ko manane ki taqat",
+                "kisi ko manane ki energy",
+                "manane ki taqat nahi bachi",
+                "manane ki energy nahi bachi",
+                "tired of convincing people",
+                "energy left to convince",
+            }
+        ),
+    ),
+    (
+        "discovery_old_object_frame",
+        frozenset(
+            {
+                "find an old playlist",
+                "find that one old notebook",
+                "find an old notebook",
+                "find an old diary",
+                "find an old photo",
+                "purani diary milne",
+                "purana photo mil",
+                "purane phone ki gallery",
+            }
+        ),
+    ),
 )
+
+# Lightweight cross-language canonical synonym map (zero external models/APIs).
+# Catches pairs like 'taqat nahi bachi' <-> 'energy nahi bachi' and EN<->HI concept mirrors.
+_CROSS_LANG_SYNONYMS: dict[str, str] = {
+    "taqat": "energy",
+    "himmat": "courage",
+    "energy": "energy",
+    "waqt": "time",
+    "samay": "time",
+    "time": "time",
+    "dost": "friend",
+    "dosti": "friendship",
+    "yaar": "friend",
+    "friend": "friend",
+    "friends": "friend",
+    "ghar": "home",
+    "home": "home",
+    "bharosa": "trust",
+    "trust": "trust",
+    "yaad": "memory",
+    "yaadein": "memory",
+    "memory": "memory",
+    "memories": "memory",
+    "gussa": "anger",
+    "anger": "anger",
+    "khushi": "happiness",
+    "sukoon": "peace",
+    "peace": "peace",
+    "neend": "sleep",
+    "sleep": "sleep",
+    "koshish": "effort",
+    "effort": "effort",
+    "aadat": "habit",
+    "habit": "habit",
+    "pyaar": "love",
+    "pyar": "love",
+    "mohabbat": "love",
+    "love": "love",
+    "dil": "heart",
+    "heart": "heart",
+    "dimaag": "mind",
+    "mind": "mind",
+    "zindagi": "life",
+    "life": "life",
+    "log": "people",
+    "logon": "people",
+    "people": "people",
+    "maafi": "forgive",
+    "forgive": "forgive",
+    "forgiven": "forgive",
+    "intezaar": "wait",
+    "wait": "wait",
+    "paisa": "money",
+    "money": "money",
+    "sapne": "dream",
+    "bachpan": "childhood",
+    "childhood": "childhood",
+    "rishta": "relationship",
+    "rishte": "relationship",
+    "relationship": "relationship",
+    "galti": "mistake",
+    "mistake": "mistake",
+    "aawaz": "voice",
+    "awaaz": "voice",
+    "voice": "voice",
+    "naam": "name",
+    "name": "name",
+    "wajah": "reason",
+    "reason": "reason",
+    "dard": "pain",
+    "pain": "pain",
+    "khamoshi": "silence",
+    "silence": "silence",
+    "silent": "silence",
+    "kahen": "say",
+    "kahein": "say",
+    "bachi": "left",
+    "bacha": "left",
+    "bache": "left",
+    "manane": "convince",
+    "convince": "convince",
+    "safai": "explain",
+    "explain": "explain",
+    "explanations": "explain",
+}
+
+_QUIET_WORDS = frozenset({"silent", "quiet", "calm", "soft", "still", "shant", "shaant", "chup"})
+_LOUD_WORDS = frozenset({"loud", "loudest", "noisy", "wild", "storm", "tufaan", "toofan", "shor"})
+_SPELLING_NORM = {
+    "wo": "woh",
+    "nahin": "nahi",
+    "mujhey": "mujhe",
+    "mujhay": "mujhe",
+    "jyada": "zyada",
+    "kyu": "kyun",
+    "sawal": "sawaal",
+    "jawab": "jawaab",
+    "bahot": "bahut",
+    "bohot": "bahut",
+    "choda": "chhoda",
+}
+
+
+def extract_sentence_skeleton(text: str) -> str | None:
+    """Return a coarse abstract sentence skeleton to catch repeated patterns inside a batch."""
+    clean = text.strip()
+    low = clean.casefold()
+    # "Silent oceans.\nLoudest waves." / "Quiet rooms. Loud echoes."
+    m_pair = re.match(
+        r"^\s*([A-Za-z]+)\s+[A-Za-z]+\s*[.\n!—-]+\s*([A-Za-z]+)\s+[A-Za-z]+\s*[.!?…]*\s*$",
+        clean,
+    )
+    if m_pair:
+        a1, a2 = m_pair.group(1).casefold(), m_pair.group(2).casefold()
+        if (a1 in _QUIET_WORDS and a2 in _LOUD_WORDS) or (a1 in _LOUD_WORDS and a2 in _QUIET_WORDS):
+            return "skel:quiet_loud_adj_noun_pair"
+        return "skel:two_beat_adj_noun_pair"
+    if re.match(r"^\s*[A-Za-z]{4,14}\s*[.,—-]+\s*not\s+[A-Za-z]{4,14}\s*[.!?]*\s*$", clean, re.I):
+        return "skel:x_not_y_micro"
+    if re.match(r"^\s*not\s+every\s+\w+(?:\s+\w+)?\s+is\b", low):
+        return "skel:not_every_x_is_y"
+    if re.match(r"^\s*pov:\s*you\s+(?:finally\s+)?find\s+an?\s+old\b", low):
+        return "skel:pov_find_old_object"
+    if re.match(r"^\s*some\s+people\s+are\s+(?:just\s+)?\w+\b", low):
+        return "skel:some_people_are_x"
+    if re.match(
+        r"^\s*[A-Za-z]+\s+is\s+(?:just|only)\s+(?:[A-Za-z]+\s+)?[A-Za-z]+\s*[.!?]*\s*$", low
+    ):
+        return "skel:x_is_just_y"
+    return None
+
+
+def _normalize_spelling_tokens(tokens: list[str]) -> list[str]:
+    return [_SPELLING_NORM.get(t, t) for t in tokens]
 
 
 def _tokens(value: str, *, roman_normalize: bool = False) -> list[str]:
@@ -254,8 +568,25 @@ def compare_fingerprints(
             "do not paraphrase this text."
         )
     elif left_text and right_text:
-        left_tokens = _tokens(candidate.content.text, roman_normalize=True)
-        right_tokens = _tokens(prior.content.text, roman_normalize=True)
+        left_tokens = _normalize_spelling_tokens(
+            _tokens(candidate.content.text, roman_normalize=True)
+        )
+        right_tokens = _normalize_spelling_tokens(_tokens(prior.content.text, roman_normalize=True))
+        left_skel = extract_sentence_skeleton(candidate.content.text)
+        right_skel = extract_sentence_skeleton(prior.content.text)
+        if left_skel and left_skel == right_skel:
+            skel_label = left_skel.removeprefix("skel:")
+            signals.append(
+                SimilaritySignal(
+                    "content",
+                    0.82,
+                    "medium",
+                    f"Repeated sentence skeleton ({skel_label}); vary structure.",
+                    "structural skeleton match",
+                )
+            )
+            reasons.append(f"Both candidates reuse the same sentence skeleton ({skel_label}).")
+            guidance.append("Choose a different grammatical structure and creative angle.")
         if len(left_tokens) >= 2 and left_tokens == right_tokens:
             signals.append(
                 SimilaritySignal(
@@ -276,19 +607,36 @@ def compare_fingerprints(
         token_score = _jaccard(set(left_tokens), set(right_tokens))
         char_score = _jaccard(_ngrams(candidate.content.text), _ngrams(prior.content.text))
         sequence_score = SequenceMatcher(None, left_text, right_text, autojunk=False).ratio()
+        # Content-word overlap with cross-language canonical synonyms catches
+        # paraphrases like 'manane ki taqat nahi bachi' <-> 'manane ki energy nahi bachi'.
+        left_cw = {
+            _CROSS_LANG_SYNONYMS.get(t, t)
+            for t in left_tokens
+            if len(t) > 2 and t not in _CONCEPT_STOP_WORDS
+        }
+        right_cw = {
+            _CROSS_LANG_SYNONYMS.get(t, t)
+            for t in right_tokens
+            if len(t) > 2 and t not in _CONCEPT_STOP_WORDS
+        }
+        cw_overlap = _jaccard(left_cw, right_cw) if left_cw and right_cw else 0.0
         if (
             len(left_tokens) >= 5
             and len(right_tokens) >= 5
-            and (sequence_score >= 0.90 or (char_score >= 0.84 and token_score >= 0.78))
+            and (
+                sequence_score >= 0.90
+                or (char_score >= 0.84 and token_score >= 0.78)
+                or (len(left_cw) >= 4 and len(right_cw) >= 4 and cw_overlap >= 0.68)
+            )
         ):
-            score = max(sequence_score, 0.55 * char_score + 0.45 * token_score)
+            score = max(sequence_score, 0.55 * char_score + 0.45 * token_score, cw_overlap)
             signals.append(
                 SimilaritySignal(
                     "content",
                     score,
                     "high" if sequence_score >= 0.95 else "medium",
                     "Strong lexical and phrase overlap; this is a heuristic duplicate warning.",
-                    "sequence + character/token n-grams",
+                    "sequence + character/token n-grams + content-word overlap",
                 )
             )
             reasons.append("Text is a strong near-duplicate under calibrated lexical rules.")
@@ -330,11 +678,28 @@ def compare_fingerprints(
         )
     elif candidate.content.concept and prior.content.concept:
         score, shared_terms = _concept_similarity(candidate.content.concept, prior.content.concept)
-        if score >= 0.76 and shared_terms >= 3:
+        left_pcw = {
+            t
+            for t in _normalize_spelling_tokens(
+                _tokens(candidate.content.concept, roman_normalize=True)
+            )
+            if len(t) > 2 and t not in _CONCEPT_STOP_WORDS
+        }
+        right_pcw = {
+            t
+            for t in _normalize_spelling_tokens(
+                _tokens(prior.content.concept, roman_normalize=True)
+            )
+            if len(t) > 2 and t not in _CONCEPT_STOP_WORDS
+        }
+        premise_overlap = _jaccard(left_pcw, right_pcw) if (left_pcw and right_pcw) else 0.0
+        if (score >= 0.76 and shared_terms >= 3) or (
+            len(left_pcw) >= 3 and len(right_pcw) >= 3 and premise_overlap >= 0.65
+        ):
             signals.append(
                 SimilaritySignal(
                     "concept",
-                    score,
+                    max(score, premise_overlap if premise_overlap >= 0.65 else 0.0),
                     "medium",
                     "Supplied concept descriptions share a specific lexical core.",
                     "normalized concept token overlap and sequence ratio",

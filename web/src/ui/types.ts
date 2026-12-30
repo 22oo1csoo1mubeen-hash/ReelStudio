@@ -1,4 +1,41 @@
 export type MusicOption = { option_id?: string; title?: string; track_title?: string | null; artist_name?: string | null; mood?: string; energy?: string; rationale?: string; search_terms?: string[]; status?: string }
+export type CaptionOption = {
+  option: number
+  style: string
+  text: string
+  word_count: number
+  has_emoji: boolean
+}
+export type CaptionSet = {
+  status: 'ready' | 'unavailable' | string
+  version?: string
+  source?: string
+  options: CaptionOption[]
+  message?: string
+  issues?: string[]
+  generated_at?: string
+  research_basis?: string
+}
+export type BackgroundCredits = {
+  status:
+    | 'ATTRIBUTION_NOT_REQUIRED'
+    | 'ATTRIBUTION_REQUIRED'
+    | 'ATTRIBUTION_REQUIRES_LINK'
+    | 'ATTRIBUTION_REVIEW_REQUIRED'
+    | 'USAGE_NOT_PERMITTED'
+    | string
+  message: string
+  credit_text: string
+  full_compliant_credit: string
+  optional_credit_text?: string
+  can_combine_plain: boolean
+  requires_link: boolean
+  share_alike: boolean
+  required_elements: string[]
+  required_links: string[]
+  missing_elements: string[]
+  policy_version?: string
+}
 export type Package = {
   candidate_id: string
   revision_id: string
@@ -39,6 +76,8 @@ export type Package = {
     production_eligible?: boolean
   }
   music: MusicOption[]
+  captions?: CaptionSet
+  background_credits?: BackgroundCredits
   music_recommendation?: { provider_status?: string; source_limitations?: string[]; manual_verification_required?: boolean }
   originality?: Record<string, unknown>
   quality: Record<string, unknown>
@@ -140,6 +179,7 @@ export type State = {
   live_provider: string
   active_session_id: string | null
   pending_review_count?: number
+  downloaded_revisions?: string[]
   storage?: { reels_used_mb: number; reels_limit_mb: number }
   sessions: Session[]
   packages: Package[]

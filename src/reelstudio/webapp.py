@@ -141,6 +141,11 @@ class WebApplication:
                     parent_revision_id TEXT NOT NULL, created_at TEXT NOT NULL,
                     PRIMARY KEY(candidate_id, revision_id)
                 );
+                CREATE TABLE IF NOT EXISTS web_downloads (
+                    candidate_id TEXT NOT NULL, revision_id TEXT NOT NULL,
+                    downloaded_at TEXT NOT NULL,
+                    PRIMARY KEY(candidate_id, revision_id)
+                );
                 """
             )
 
@@ -231,6 +236,7 @@ class WebApplication:
             ),
             "active_session_id": active_session,
             "pending_review_count": len(pending_reviews),
+            "downloaded_revisions": self._downloaded_revisions(),
             "storage": {
                 "reels_used_mb": round(pipeline_video_bytes(self.root) / (1024 * 1024), 1),
                 "reels_limit_mb": approved_limit_mb,
@@ -242,6 +248,46 @@ class WebApplication:
             "schedule": {"config": self.schedule.store.config().to_dict(), "phase": 21},
             "provider_budget": self._provider_budget(),
         }
+
+    def _downloaded_revisions(self) -> list[str]:
+        with sqlite3.connect(self.db_path) as db:
+            rows = db.execute(
+                "SELECT candidate_id, revision_id FROM web_downloads "
+                "ORDER BY downloaded_at ASC, rowid ASC"
+            ).fetchall()
+        return [f"{cid}:{rid}" for cid, rid in rows]
+
+    def mark_downloaded(self, value: dict[str, Any]) -> dict[str, Any]:
+        """Persist downloaded approved Reel revisions in SQLite so all browsers stay synced."""
+        from datetime import UTC, datetime
+
+        pairs: list[tuple[str, str]] = []
+        cid = str(value.get("candidate_id") or "").strip()
+        rid = str(value.get("revision_id") or "").strip()
+        if cid and rid:
+            pairs.append((cid, rid))
+        keys = value.get("keys")
+        if isinstance(keys, list):
+            for raw in keys[:200]:
+                if not isinstance(raw, str) or ":" not in raw:
+                    continue
+                k_cid, k_rid = raw.split(":", 1)
+                if k_cid and k_rid:
+                    pairs.append((k_cid.strip(), k_rid.strip()))
+        valid_pairs: list[tuple[str, str]] = []
+        for p_cid, p_rid in pairs:
+            if _IDENTIFIER.fullmatch(p_cid) and re.fullmatch(r"[A-Za-z0-9:_-]{1,160}", p_rid):
+                valid_pairs.append((p_cid, p_rid))
+        if not valid_pairs:
+            raise ValueError("No valid candidate revision was provided.")
+        now = datetime.now(UTC).isoformat()
+        with sqlite3.connect(self.db_path) as db:
+            db.executemany(
+                "INSERT OR IGNORE INTO web_downloads (candidate_id, revision_id, downloaded_at) "
+                "VALUES (?, ?, ?)",
+                [(p_cid, p_rid, now) for p_cid, p_rid in valid_pairs],
+            )
+        return {"downloaded_revisions": self._downloaded_revisions()}
 
     def _provider_budget(self) -> dict[str, Any]:
         """Expose the local ledger only; never query or imply Google's live quota."""
@@ -473,6 +519,39 @@ class WebApplication:
             quality["originality_status"] = _aggregate_check_status(quality_checks, "originality")
         source = str(background.get("source_page") or "")
         license_url = str(background.get("license_url") or "")
+        from reelstudio.creativity.captions import CaptionStore
+        from reelstudio.media.attribution import resolve_background_credits
+
+        lineage = manifest.get("transformation_lineage", {})
+        credits_info = manifest.get("background_credits")
+        if (
+            not isinstance(credits_info, dict)
+            or not credits_info.get("status")
+            or credits_info.get("policy_version") != "2026-12-30-official-v2"
+        ):
+            credits_info = resolve_background_credits(
+                background,
+                transformation_lineage=lineage if isinstance(lineage, dict) else None,
+            )
+        captions_info = manifest.get("captions")
+        if not isinstance(captions_info, dict) or captions_info.get("status") != "ready":
+            saved_caps = CaptionStore(self.root).get(
+                str(manifest.get("candidate_id", "")), str(manifest.get("revision_id", ""))
+            )
+            if isinstance(saved_caps, dict) and saved_caps.get("status") == "ready":
+                captions_info = saved_caps
+            else:
+                from reelstudio.creativity.captions import validate_caption_set
+                from reelstudio.creativity.local_captions import local_caption_payload
+
+                captions_info = local_caption_payload(
+                    video_text=str(manifest.get("text") or ""),
+                    language=str(manifest.get("language") or "English"),
+                    category=str(manifest.get("category") or "life"),
+                    tone=str(manifest.get("tone") or ""),
+                    seed_key=str(manifest.get("revision_id") or manifest.get("candidate_id") or ""),
+                    validate_fn=validate_caption_set,
+                )
         return {
             "candidate_id": str(manifest.get("candidate_id", "")),
             "revision_id": str(manifest.get("revision_id", "")),
@@ -495,7 +574,9 @@ class WebApplication:
                 "production_eligible": background.get("production_eligible") is True,
             },
             "visual_treatment": manifest.get("visual_treatment", {}),
-            "transformation_lineage": manifest.get("transformation_lineage", {}),
+            "transformation_lineage": lineage,
+            "captions": captions_info,
+            "background_credits": credits_info,
             "music": options[:4],
             "music_recommendation": {
                 "provider_status": music.get("provider_status", "unknown"),
@@ -905,6 +986,51 @@ class WebApplication:
             }
             for row in rows
         }
+
+    def retry_captions(self, candidate_id: str, revision_id: str) -> dict[str, Any]:
+        """Generate fresh, trend-informed local captions for one Reel with zero provider calls."""
+        from reelstudio.creativity.captions import CaptionStore, generate_captions_batch
+
+        found = self.find_package(candidate_id, revision_id)
+        if not found:
+            raise ValueError("Reel revision was not found.")
+        manifest, folder = found
+        cap_store = CaptionStore(self.root)
+        # Idempotent: return existing valid captions without burning provider requests!
+        existing = cap_store.get(candidate_id, revision_id)
+        if existing and existing.get("status") == "ready":
+            return {"captions": existing, "reused": True}
+        manifest_caps = manifest.get("captions")
+        if isinstance(manifest_caps, dict) and manifest_caps.get("status") == "ready":
+            return {"captions": manifest_caps, "reused": True}
+        generated, meta = generate_captions_batch(
+            None,
+            [
+                {
+                    "id": revision_id,
+                    "language": str(manifest.get("language") or "English"),
+                    "category": str(manifest.get("category") or "life"),
+                    "tone": str(manifest.get("tone") or "reflective"),
+                    "text": str(manifest.get("text") or ""),
+                }
+            ],
+            offline=False,
+            recent_captions=cap_store.recent_captions(limit=30),
+            use_provider=False,
+        )
+        payload = generated[revision_id]
+        cap_store.save(
+            candidate_id,
+            revision_id,
+            str(manifest.get("text") or ""),
+            str(manifest.get("language") or "English"),
+            payload,
+        )
+        manifest["captions"] = payload
+        (folder / "manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        return {"captions": payload, "reused": False, "meta": meta}
 
     def regenerate_music(self, candidate_id: str, revision_id: str) -> dict[str, Any]:
         import shutil
@@ -1555,6 +1681,8 @@ class _Handler(BaseHTTPRequestHandler):
                     str(value.get("reason", "")),
                 )
                 self._json(201, result)
+            elif path == "/api/downloads":
+                self._json(200, self.app.mark_downloaded(value))
             elif path == "/api/feedback":
                 result = self.app.record_feedback(value)
                 self._json(201, result)
@@ -1601,6 +1729,11 @@ class _Handler(BaseHTTPRequestHandler):
                     raise ValueError("The live setting must be a boolean.")
                 result = self.app.resume(session_id, live)
                 self._json(202, result)
+            elif path.startswith("/api/captions/retry/"):
+                parts = path.strip("/").split("/")
+                if len(parts) != 5:
+                    raise ValueError("Candidate revision is invalid.")
+                self._json(200, self.app.retry_captions(parts[3], parts[4]))
             elif path.startswith("/api/regenerate/music/"):
                 parts = path.strip("/").split("/")
                 if len(parts) != 5:

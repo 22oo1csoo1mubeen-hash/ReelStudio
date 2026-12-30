@@ -1202,26 +1202,46 @@ def test_regenerate_music_live_excludes_all_three_displayed_tracks(
     }
     observed: dict = {}
 
-    def _fake_discover(self, ctx, *, exclude_track_ids=frozenset(), max_search_queries=2):
+    def _fake_discover(
+        self,
+        ctx,
+        *,
+        exclude_track_ids=frozenset(),
+        exclude_identity_keys=frozenset(),
+        max_search_queries=2,
+    ):
+        from reelstudio.music.models import utc_now
+
         observed["excluded"] = set(exclude_track_ids)
+        observed["excluded_idents"] = set(exclude_identity_keys)
         return DiscoveryBatch(
             tracks=(
                 MusicTrack(
-                    track_id="t4",
+                    track_id="apple-in-4004",
                     title="Fresh Song Four",
                     artist="Artist D",
-                    language="English",
-                    moods=("reflective",),
-                    categories=("life",),
-                    themes=("calm",),
-                    usage_modes=("static_photo",),
-                    source="apple_rss",
-                    popularity_tier="high",
-                    verification_status="live_discovered",
-                    source_url="https://example.com/t4",
+                    version="",
+                    source_provider="Apple iTunes Search API",
+                    source_record_id="4004",
+                    source_url="https://music.apple.com/in/album/fresh/4004",
+                    metadata_retrieved_at=utc_now(),
+                    store_country="IN",
+                    category_tags=("life",),
+                    mood_tags=("reflective",),
+                    energy="low",
+                    tempo="unhurried",
+                    vocal_preference="soft_vocals",
+                    editorial_source="live_ai_verified",
+                    editorial_note="Matches the reflective tone of this Reel.",
+                    editorial_confidence=0.92,
                 ),
             ),
-            trending_track_ids=frozenset({"t4"}),
+            trending_track_ids=frozenset({"apple-in-4004"}),
+            queries_used=("Fresh Song Four Artist D",),
+            sources_used=("gemini_semantic_curator", "apple_itunes_live_search"),
+            yt_trending_titles=(),
+            errors=(),
+            ai_verified=True,
         )
 
     monkeypatch.setattr(regen.FreshMusicDiscovery, "discover_for_context", _fake_discover)

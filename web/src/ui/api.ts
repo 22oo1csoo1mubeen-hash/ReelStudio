@@ -18,6 +18,8 @@ export const startRun = (value: Record<string, unknown>) =>
   request<{ session_id: string; duplicate: boolean }>('/api/runs', { method: 'POST', body: JSON.stringify(value) })
 export const submitReview = (value: Record<string, unknown>) =>
   request('/api/reviews', { method: 'POST', body: JSON.stringify(value) })
+export const markDownloaded = (value: { candidate_id?: string; revision_id?: string; keys?: string[] }) =>
+  request<{ downloaded_revisions: string[] }>('/api/downloads', { method: 'POST', body: JSON.stringify(value) })
 export const submitFeedback = (value: Record<string, unknown>) =>
   request('/api/feedback', { method: 'POST', body: JSON.stringify(value) })
 export const importFeedback = (ratings: unknown) =>

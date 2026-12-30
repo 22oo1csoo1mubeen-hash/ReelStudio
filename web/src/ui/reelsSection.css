@@ -53,6 +53,12 @@
   animation: rs2-silk-drift 22s ease-in-out infinite alternate;
 }
 
+/* Align pink silk ribbon through the vertical center of the glass clock during generation. */
+.rs2-bg-img--active.is-progress {
+  inset: -18% -2% -2%;
+  background-position: center 50%;
+}
+
 /* Soft top feather matches hero bottom (#fef1f2) for zero visible horizontal seam. */
 .rs2-bg-top-blend {
   position: absolute;

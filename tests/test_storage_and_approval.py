@@ -175,9 +175,31 @@ def test_pending_unreviewed_reels_and_strict_gate(tmp_path: Path) -> None:
             "revision_id": "c3:r1",
             "review": {"revision_id": "c3:OLD", "decision": "approved"},
         },
+        # Regenerated candidate: old revision unreviewed, latest revision approved -> NOT pending!
+        {
+            "candidate_id": "c4",
+            "revision_id": "c4:r1",
+            "review": {"revision_id": "c4:r2", "decision": "approved"},
+        },
+        {
+            "candidate_id": "c4",
+            "revision_id": "c4:r2",
+            "review": {"revision_id": "c4:r2", "decision": "approved"},
+        },
+        # Regenerated candidate: old approved, latest unreviewed -> STILL pending!
+        {
+            "candidate_id": "c5",
+            "revision_id": "c5:r1",
+            "review": {"revision_id": "c5:r1", "decision": "approved"},
+        },
+        {
+            "candidate_id": "c5",
+            "revision_id": "c5:r2",
+            "review": {"revision_id": "c5:r1", "decision": "approved"},
+        },
     ]
     pending = pending_unreviewed_reels(pkgs)
-    assert [p["candidate_id"] for p in pending] == ["c1", "c3"]
+    assert [p["candidate_id"] for p in pending] == ["c1", "c3", "c5"]
 
     # Backend strict gate refuses start_run while latest session has unreviewed Reels.
     from reelstudio.pipeline.store import PipelineStore
@@ -211,3 +233,26 @@ def test_pending_unreviewed_reels_and_strict_gate(tmp_path: Path) -> None:
     # Once rejected, cannot flip to approved!
     with pytest.raises(RuntimeError, match="already rejected"):
         app.review("g1", "g1:r1", "approved")
+
+
+def test_downloaded_revisions_persist_in_backend_for_cross_browser_sync(tmp_path: Path) -> None:
+    from reelstudio.webapp import WebApplication
+
+    cfg = tmp_path / "config"
+    cfg.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(Path("config/pipeline.yaml"), cfg / "pipeline.yaml")
+    shutil.copy2(Path("config/backgrounds.yaml"), cfg / "backgrounds.yaml")
+    app = WebApplication(tmp_path)
+    res = app.mark_downloaded(
+        {
+            "candidate_id": "cand_1",
+            "revision_id": "cand_1:r-abc123",
+            "keys": ["cand_2:cand_2:r-def456", "cand_1:cand_1:r-abc123"],
+        }
+    )
+    assert res["downloaded_revisions"] == [
+        "cand_1:cand_1:r-abc123",
+        "cand_2:cand_2:r-def456",
+    ]
+    state = app.state()
+    assert state["downloaded_revisions"] == res["downloaded_revisions"]

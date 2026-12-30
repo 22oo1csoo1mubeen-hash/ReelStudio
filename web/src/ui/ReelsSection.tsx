@@ -370,7 +370,9 @@ export default function ReelsSection({
       {/* Shared persistent background layer — stays mounted smoothly across Instances 2 and 3 */}
       <div className="rs2-bg-layer" aria-hidden="true">
         <div className={`rs2-bg-img rs2-bg-img--empty${!showActiveBg ? ' is-visible' : ''}`} />
-        <div className={`rs2-bg-img rs2-bg-img--active${showActiveBg ? ' is-visible' : ''}`} />
+        <div
+          className={`rs2-bg-img rs2-bg-img--active${showActiveBg ? ' is-visible' : ''}${view === 'progress' ? ' is-progress' : ''}`}
+        />
         <div className="rs2-bg-top-blend" />
         <div className="rs2-bg-bottom-blend" />
       </div>

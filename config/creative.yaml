@@ -1,0 +1,6 @@
+# Reversible creative text intelligence profile.
+# active_profile supports: "v10" (reference-grounded human voice), "v9", "v8", or "v7".
+active_profile: "v10"
+enable_ai_critic: false
+experience_target_share: 0.45
+max_critic_items_per_batch: 18

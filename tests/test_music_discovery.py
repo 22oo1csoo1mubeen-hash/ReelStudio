@@ -158,8 +158,8 @@ def test_fresh_discovery_rotates_queries_with_fake_catalog(tmp_path: Path) -> No
     disc.store.set_discovery_cache("apple_rss_charts_in_us", {"tracks": []}, ttl_hours=6)
     disc.store.set_discovery_cache("youtube_trending_music_in", {"titles": []}, ttl_hours=6)
 
-    b1 = disc.discover_for_context(_ctx("r1"), max_search_queries=1)
-    b2 = disc.discover_for_context(_ctx("r2"), max_search_queries=1)
+    b1 = disc.discover_for_context(_ctx("r1"), max_search_queries=1, use_ai_curator=False)
+    b2 = disc.discover_for_context(_ctx("r2"), max_search_queries=1, use_ai_curator=False)
     assert len(queries_called) == 2
     assert queries_called[0] != queries_called[1]
     assert b1.tracks[0].track_id != b2.tracks[0].track_id
@@ -233,3 +233,216 @@ def test_reel_duration_mix_stays_within_8_to_15_seconds() -> None:
         source_duration_seconds=10.4,
     )
     assert capped == 10.4
+
+
+def test_ai_curator_verifies_live_catalog_and_rejects_hallucinations_and_remixes(
+    tmp_path: Path,
+) -> None:
+    from reelstudio.intelligence.contracts import IntelligenceResponse
+    from reelstudio.music.discovery import _best_catalog_match
+
+    class FakeAI:
+        def generate(self, request, *, offline: bool = False):
+            assert "Baarish ruk jaati hai" in request.prompt
+            return IntelligenceResponse(
+                content="",
+                data={
+                    "picks": [
+                        {
+                            "title": "Channa Mereya",
+                            "artist": "Arijit Singh",
+                            "mood_tags": ["melancholic", "nostalgic"],
+                            "energy": "low",
+                            "tempo": "unhurried",
+                            "vocal_preference": "soft_vocals",
+                            "why_it_fits": "Captures lingering unspoken heartbreak after rain.",
+                        },
+                        {
+                            "title": "Fake Hallucinated Song",
+                            "artist": "Nobody Real",
+                            "why_it_fits": "Should be rejected by live catalog verification.",
+                        },
+                        {
+                            "title": "Agar Tum Saath Ho",
+                            "artist": "Alka Yagnik & Arijit Singh",
+                            "mood_tags": ["melancholic", "tender"],
+                            "energy": "low",
+                            "tempo": "unhurried",
+                            "vocal_preference": "soft_vocals",
+                            "why_it_fits": "Matches quiet longing and memory.",
+                        },
+                        {
+                            "title": "Kabira",
+                            "artist": "Tochi Raina",
+                            "mood_tags": ["reflective", "nostalgic"],
+                            "energy": "low",
+                            "tempo": "unhurried",
+                            "vocal_preference": "soft_vocals",
+                            "why_it_fits": "Gentle acoustic separation vibe.",
+                        },
+                    ]
+                },
+                provider="mock",
+                model="mock",
+                routing_reason="test",
+                elapsed_seconds=0.01,
+            )
+
+    catalog_db = {
+        "channa mereya": [
+            MusicTrack(
+                track_id="apple-in-7001",
+                title="Channa Mereya (DJ Remix)",
+                artist="Arijit Singh",
+                version="remix",
+                source_provider="Apple iTunes Search API",
+                source_record_id="7001",
+                source_url="https://music.apple.com/in/album/a/7001",
+                metadata_retrieved_at=utc_now(),
+                store_country="IN",
+            ),
+            MusicTrack(
+                track_id="apple-in-7002",
+                title="Channa Mereya",
+                artist="Arijit Singh",
+                version="",
+                source_provider="Apple iTunes Search API",
+                source_record_id="7002",
+                source_url="https://music.apple.com/in/album/a/7002",
+                metadata_retrieved_at=utc_now(),
+                store_country="IN",
+            ),
+        ],
+        "agar tum saath ho": [
+            MusicTrack(
+                track_id="apple-in-7003",
+                title="Agar Tum Saath Ho",
+                artist="Alka Yagnik & Arijit Singh",
+                version="",
+                source_provider="Apple iTunes Search API",
+                source_record_id="7003",
+                source_url="https://music.apple.com/in/album/a/7003",
+                metadata_retrieved_at=utc_now(),
+                store_country="IN",
+            )
+        ],
+        "kabira": [
+            MusicTrack(
+                track_id="apple-in-7004",
+                title="Kabira (Encore)",
+                artist="Tochi Raina & Harshdeep Kaur",
+                version="",
+                source_provider="Apple iTunes Search API",
+                source_record_id="7004",
+                source_url="https://music.apple.com/in/album/a/7004",
+                metadata_retrieved_at=utc_now(),
+                store_country="IN",
+            )
+        ],
+    }
+
+    class FakeCatalog:
+        def search(self, term: str, *, limit: int = 25, country: str = "IN") -> list[MusicTrack]:
+            low = term.casefold()
+            for key, hits in catalog_db.items():
+                if key in low:
+                    return hits
+            return []
+
+    disc = FreshMusicDiscovery(tmp_path, catalog=FakeCatalog(), ai_client=FakeAI())  # type: ignore[arg-type]
+    disc.store.set_discovery_cache("apple_rss_charts_in_us", {"tracks": []}, ttl_hours=6)
+    disc.store.set_discovery_cache("youtube_trending_music_in", {"titles": []}, ttl_hours=6)
+
+    batch = disc.discover_for_context(_ctx("r-ai"))
+    assert batch.ai_verified is True
+    assert "gemini_semantic_curator" in batch.sources_used
+    titles = [t.title for t in batch.tracks]
+    assert "Channa Mereya" in titles
+    assert "Channa Mereya (DJ Remix)" not in titles
+    assert "Fake Hallucinated Song" not in titles
+    assert all(t.editorial_source == "live_ai_verified" for t in batch.tracks)
+    assert (
+        _best_catalog_match(catalog_db["channa mereya"], "Channa Mereya", "Arijit Singh").track_id
+        == "apple-in-7002"
+    )  # type: ignore[union-attr]
+
+
+def test_ai_verified_beats_blind_trending_chart_hit() -> None:
+    engine = MusicRecommendationEngine()
+    ctx = _ctx("c-ai")
+    chart_hit = _track("9001", "Random Viral Party Hit", "Pop Star", source="live_chart_trending")
+    ai_pick = _track("9002", "Channa Mereya", "Arijit Singh", source="live_ai_verified")
+
+    rec = engine.recommend(
+        ctx,
+        tracks=(chart_hit, ai_pick),
+        allow_live_discovered=True,
+        trending_track_ids=frozenset({chart_hit.track_id}),
+    )
+    assert rec.options[0].track_title == "Channa Mereya"
+    assert "ai content-matched" in rec.provider_status.casefold()
+
+
+def test_genre_mismatch_blocks_dance_for_quiet_moods() -> None:
+    from reelstudio.music.discovery import _genre_mismatch
+
+    assert _genre_mismatch("Dance", "heartbreak") is True
+    assert _genre_mismatch("Electronic", "romance") is True
+    assert _genre_mismatch("Hip-Hop/Rap", "heartbreak") is True
+    assert _genre_mismatch("Rap", "shayari") is True
+    assert _genre_mismatch("Bollywood", "heartbreak") is False
+    assert _genre_mismatch("Dance", "humor") is False
+
+
+def test_regenerate_music_live_always_returns_three_fitting_songs_on_fallback(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from reelstudio.music.discovery import DiscoveryBatch, FreshMusicDiscovery
+    from reelstudio.pipeline.regenerate import regenerate_music_live
+
+    store = MusicStore(tmp_path)
+    store.save_tracks(
+        [
+            _track("11", "Winning Speech", "Karan Aujla", category="motivation"),
+            _track("21", "Agar Tum Saath Ho", "Arijit Singh", category="heartbreak"),
+            _track("22", "Channa Mereya", "Pritam & Arijit", category="heartbreak"),
+            _track("23", "Tum Hi Ho", "Mithoon", category="heartbreak"),
+            _track("24", "Maahi Ve", "A.R. Rahman", category="heartbreak"),
+        ]
+    )
+
+    def _fake_discover(self, context, **_kwargs):  # noqa: ARG001
+        return DiscoveryBatch(
+            tracks=(_track("11", "Winning Speech", "Karan Aujla", category="motivation"),),
+            trending_track_ids=frozenset({"apple-in-11"}),
+            queries_used=(),
+            sources_used=("apple_music_rss_charts",),
+            yt_trending_titles=(),
+            errors=("dns_resolution_failed",),
+            ai_verified=False,
+            ai_error="dns_resolution_failed",
+        )
+
+    monkeypatch.setattr(FreshMusicDiscovery, "discover_for_context", _fake_discover)
+    manifest = {
+        "text": "tumne toh bade aaram se keh diya alvida",
+        "language": "Hindi",
+        "category": "heartbreak",
+        "tone": "melancholic",
+        "music_recommendation": {
+            "options": [
+                {
+                    "option_id": "rec-track-apple-in-21",
+                    "track_title": "Agar Tum Saath Ho",
+                    "artist_name": "Arijit Singh",
+                }
+            ]
+        },
+    }
+    res = regenerate_music_live(tmp_path, manifest)
+    opts = res["options"]
+    assert len(opts) == 3
+    titles = [o["track_title"] for o in opts]
+    assert "Agar Tum Saath Ho" not in titles
+    assert "Winning Speech" not in titles
+    assert set(titles) == {"Channa Mereya", "Tum Hi Ho", "Maahi Ve"}

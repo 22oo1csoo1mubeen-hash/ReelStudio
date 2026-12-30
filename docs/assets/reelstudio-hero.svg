@@ -1,59 +1,142 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="440" viewBox="0 0 1400 440" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="460" viewBox="0 0 1400 460" role="img" aria-labelledby="title desc">
   <title id="title">ReelStudio</title>
-  <desc id="desc">Learn from references. Discover what's trending. Create something original.</desc>
+  <desc id="desc">Original, emotionally resonant multilingual Instagram Reels — crafted locally with fresh backgrounds, Indian-first music picks, local trend captions, and polite credits.</desc>
   <defs>
-    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#fffafd"/>
-      <stop offset="1" stop-color="#fff0f7"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff8f7"/>
+      <stop offset="0.5" stop-color="#fef1f2"/>
+      <stop offset="1" stop-color="#fce8ef"/>
     </linearGradient>
-    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#fa6b6d"/>
-      <stop offset=".54" stop-color="#e62477"/>
-      <stop offset="1" stop-color="#8f40b6"/>
-    </linearGradient>
-    <linearGradient id="type" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#33223e"/>
-      <stop offset=".55" stop-color="#7a365e"/>
-      <stop offset="1" stop-color="#392542"/>
-    </linearGradient>
-    <radialGradient id="pinkGlow">
-      <stop offset="0" stop-color="#ff76b8" stop-opacity=".34"/>
-      <stop offset="1" stop-color="#ff76b8" stop-opacity="0"/>
+    <radialGradient id="centerGlow" cx="50%" cy="46%" r="45%">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.92"/>
+      <stop offset="0.55" stop-color="#fff4f2" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#fef1f2" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="lavenderGlow">
-      <stop offset="0" stop-color="#c79aff" stop-opacity=".3"/>
-      <stop offset="1" stop-color="#c79aff" stop-opacity="0"/>
-    </radialGradient>
-    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="30"/>
+    <linearGradient id="ribbonLeft" x1="0" y1="0" x2="1" y2="0.6">
+      <stop offset="0" stop-color="#f26b8a" stop-opacity="0.72"/>
+      <stop offset="0.55" stop-color="#f7a09c" stop-opacity="0.48"/>
+      <stop offset="1" stop-color="#ffd7d2" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="ribbonLeft2" x1="0" y1="0.3" x2="1" y2="0.5">
+      <stop offset="0" stop-color="#e1377d" stop-opacity="0.52"/>
+      <stop offset="0.6" stop-color="#f47ea8" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#f9c3d4" stop-opacity="0.03"/>
+    </linearGradient>
+    <linearGradient id="ribbonRight" x1="1" y1="0" x2="0" y2="0.7">
+      <stop offset="0" stop-color="#d62875" stop-opacity="0.76"/>
+      <stop offset="0.52" stop-color="#f25d9a" stop-opacity="0.52"/>
+      <stop offset="1" stop-color="#fbb8d1" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="ribbonRight2" x1="1" y1="0.2" x2="0" y2="0.6">
+      <stop offset="0" stop-color="#ff6b98" stop-opacity="0.58"/>
+      <stop offset="0.55" stop-color="#f79bb6" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#ffdbe6" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="brandIcon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff7285"/>
+      <stop offset="0.52" stop-color="#ea2f7e"/>
+      <stop offset="1" stop-color="#c3206f"/>
+    </linearGradient>
+    <linearGradient id="studioGrad" x1="0" y1="0" x2="1" y2="0.2">
+      <stop offset="0" stop-color="#f35c8d"/>
+      <stop offset="0.5" stop-color="#e02977"/>
+      <stop offset="1" stop-color="#be1e6c"/>
+    </linearGradient>
+    <linearGradient id="ctaGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f4497c"/>
+      <stop offset="0.55" stop-color="#dd2476"/>
+      <stop offset="1" stop-color="#b91e78"/>
+    </linearGradient>
+    <linearGradient id="lineL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d9769e" stop-opacity="0"/>
+      <stop offset="1" stop-color="#d9769e" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="lineR" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d9769e" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#d9769e" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="btnShadow" x="-30%" y="-40%" width="160%" height="220%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#d42b74" flood-opacity="0.28"/>
     </filter>
-    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%">
-      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#9c547c" flood-opacity=".16"/>
+    <filter id="pillShadow" x="-20%" y="-40%" width="140%" height="220%">
+      <feDropShadow dx="0" dy="8" stdDeviation="14" flood-color="#7c3558" flood-opacity="0.09"/>
     </filter>
+    <filter id="iconGlow" x="-40%" y="-40%" width="180%" height="200%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#e0307b" flood-opacity="0.32"/>
+    </filter>
+    <clipPath id="cardClip">
+      <rect width="1400" height="460" rx="28"/>
+    </clipPath>
   </defs>
-  <rect width="1400" height="440" rx="30" fill="url(#paper)"/>
-  <ellipse cx="320" cy="96" rx="350" ry="190" fill="url(#pinkGlow)" filter="url(#soft)"/>
-  <ellipse cx="1140" cy="340" rx="300" ry="170" fill="url(#lavenderGlow)" filter="url(#soft)"/>
-  <rect x="36" y="30" width="1328" height="380" rx="28" fill="#fff" fill-opacity=".52" stroke="#fff" stroke-opacity=".9"/>
-  <g transform="translate(94 92)">
-    <rect width="54" height="54" rx="18" fill="url(#brand)"/>
-    <path d="M22 15v24l20-12z" fill="#fff"/>
-    <text x="0" y="116" fill="#9b668d" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="3">LOCAL CREATIVE WORKBENCH</text>
-    <text x="-3" y="196" fill="url(#type)" font-family="Georgia,'Book Antiqua',serif" font-size="66" font-weight="700" letter-spacing="-2">ReelStudio</text>
-    <text x="0" y="236" fill="#68596e" font-family="Segoe UI,Arial,sans-serif" font-size="18">Learn from references. Discover what's trending.</text>
-    <text x="0" y="264" fill="#68596e" font-family="Segoe UI,Arial,sans-serif" font-size="18">Create something original.</text>
-  </g>
-  <g filter="url(#shadow)" transform="translate(1000 76)">
-    <rect width="244" height="290" rx="23" fill="#fff" fill-opacity=".82" stroke="#fff"/>
-    <rect x="17" y="17" width="210" height="194" rx="16" fill="#352a3b"/>
-    <circle cx="73" cy="70" r="44" fill="#ec679c" fill-opacity=".48"/>
-    <circle cx="177" cy="120" r="65" fill="#79549b" fill-opacity=".45"/>
-    <path d="M17 180c42-38 65-25 95-56 37 35 72 28 115 4v67H17z" fill="#f8d6e6" fill-opacity=".74"/>
-    <path d="M105 90v50l42-25z" fill="#fff" fill-opacity=".95"/>
-    <rect x="17" y="228" width="128" height="9" rx="5" fill="#49364e" fill-opacity=".86"/>
-    <rect x="17" y="248" width="174" height="6" rx="3" fill="#ba9eb9" fill-opacity=".58"/>
-    <rect x="17" y="267" width="92" height="21" rx="10" fill="#fff0f7" stroke="#f3d2e1"/>
-    <circle cx="31" cy="277.5" r="4" fill="#d91968"/>
-    <rect x="41" y="274" width="57" height="7" rx="3.5" fill="#bd7599" fill-opacity=".72"/>
+
+  <g clip-path="url(#cardClip)">
+    <!-- Base blush silk canvas -->
+    <rect width="1400" height="460" fill="url(#bg)"/>
+    <ellipse cx="700" cy="215" rx="560" ry="230" fill="url(#centerGlow)"/>
+
+    <!-- Left flowing silk ribbons -->
+    <path d="M-40 310 C120 190, 260 350, 440 250 C520 205, 570 185, 640 200 C540 245, 450 300, 340 325 C210 355, 95 280, -40 390 Z" fill="url(#ribbonLeft)"/>
+    <path d="M-60 155 C110 120, 210 265, 385 215 C455 195, 520 150, 580 155 C480 205, 390 270, 275 268 C155 265, 65 205, -60 255 Z" fill="url(#ribbonLeft2)"/>
+    <path d="M-40 420 C160 310, 280 410, 500 320 C360 375, 220 435, -40 465 Z" fill="#f37c9f" fill-opacity="0.22"/>
+
+    <!-- Right flowing silk ribbons -->
+    <path d="M1440 120 C1270 215, 1130 95, 965 215 C885 270, 825 275, 760 255 C865 215, 965 150, 1080 125 C1205 98, 1320 185, 1440 45 Z" fill="url(#ribbonRight)"/>
+    <path d="M1460 305 C1285 335, 1175 180, 995 235 C920 258, 860 300, 795 292 C905 245, 1005 185, 1120 198 C1245 212, 1340 275, 1460 235 Z" fill="url(#ribbonRight2)"/>
+    <path d="M1440 390 C1250 320, 1090 425, 910 345 C1060 400, 1245 455, 1440 445 Z" fill="#d9327c" fill-opacity="0.18"/>
+
+    <!-- Top info bar matching the live UI -->
+    <g transform="translate(56 42)">
+      <g filter="url(#iconGlow)">
+        <rect width="38" height="38" rx="12" fill="url(#brandIcon)"/>
+        <path d="M15 11.5v15l12.5-7.5z" fill="#fff"/>
+      </g>
+      <text x="52" y="24" fill="#4f2c48" font-family="'Segoe UI', system-ui, sans-serif" font-size="14.5" font-weight="500">Local Creative Studio</text>
+    </g>
+
+    <g transform="translate(1196 52)">
+      <circle cx="8" cy="8" r="5" fill="#2ea86e"/>
+      <circle cx="8" cy="8" r="8.5" fill="#2ea86e" fill-opacity="0.18"/>
+      <text x="23" y="13" fill="#472841" font-family="'Segoe UI', system-ui, sans-serif" font-size="14" font-weight="500">Local engine ready</text>
+    </g>
+
+    <!-- Main Editorial Wordmark: Reel Studio -->
+    <text x="700" y="218" text-anchor="middle" font-family="'Playfair Display', Georgia, 'Times New Roman', serif" font-size="108" letter-spacing="-2.5">
+      <tspan fill="#2b0624" font-weight="700">Reel</tspan><tspan fill="url(#studioGrad)" font-style="italic" font-weight="600" dx="14">Studio</tspan>
+    </text>
+
+    <!-- Diamond ornament divider -->
+    <g transform="translate(700 244)">
+      <line x1="-220" y1="0" x2="-16" y2="0" stroke="url(#lineL)" stroke-width="1.2"/>
+      <rect x="-4" y="-4" width="8" height="8" transform="rotate(45)" fill="#e879a5"/>
+      <line x1="16" y1="0" x2="220" y2="0" stroke="url(#lineR)" stroke-width="1.2"/>
+    </g>
+
+    <!-- Concise tagline -->
+    <text x="700" y="280" text-anchor="middle" fill="#5c3248" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="500">
+      Original multilingual Reels · Fresh backgrounds · Indian-first music · Local trend captions
+    </text>
+
+    <!-- Mode selector + quantity pill preview -->
+    <g transform="translate(700 318)" filter="url(#pillShadow)">
+      <rect x="-195" y="0" width="236" height="46" rx="23" fill="#ffffff" fill-opacity="0.92" stroke="#f2cddb"/>
+      <rect x="-190" y="5" width="114" height="36" rx="18" fill="#fff0f5" stroke="#f2bfd4"/>
+      <text x="-133" y="28" text-anchor="middle" fill="#c9236d" font-family="'Segoe UI', system-ui, sans-serif" font-size="13.5" font-weight="600">Automatic</text>
+      <text x="-18" y="28" text-anchor="middle" fill="#5a3851" font-family="'Segoe UI', system-ui, sans-serif" font-size="13.5" font-weight="500">Custom</text>
+
+      <rect x="57" y="0" width="138" height="46" rx="23" fill="#ffffff" fill-opacity="0.92" stroke="#f2cddb"/>
+      <text x="84" y="28" text-anchor="middle" fill="#7c4e6c" font-family="'Segoe UI', system-ui, sans-serif" font-size="18" font-weight="500">−</text>
+      <text x="126" y="28" text-anchor="middle" fill="#2b0624" font-family="'Segoe UI', system-ui, sans-serif" font-size="13.5" font-weight="600">2 reels</text>
+      <text x="168" y="28" text-anchor="middle" fill="#7c4e6c" font-family="'Segoe UI', system-ui, sans-serif" font-size="18" font-weight="500">+</text>
+    </g>
+
+    <!-- Glowing Generate Reels button preview -->
+    <g transform="translate(700 382)" filter="url(#btnShadow)">
+      <rect x="-106" y="0" width="212" height="46" rx="23" fill="url(#ctaGrad)"/>
+      <path d="M-54 16v14l11.5-7z" fill="#fff"/>
+      <text x="10" y="28.5" text-anchor="middle" fill="#ffffff" font-family="'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="600">Generate reels</text>
+    </g>
+
+    <!-- Delicate outer glass border -->
+    <rect x="1" y="1" width="1398" height="458" rx="27" fill="none" stroke="#f1cedb" stroke-width="1.5"/>
   </g>
 </svg>

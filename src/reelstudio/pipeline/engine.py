@@ -1177,6 +1177,19 @@ class PipelineEngine:
             if item.get("record_status") != "usable":
                 rejected += 1
                 continue
+            from reelstudio.creativity.categories import assess_category_consistency
+
+            cat_check = assess_category_consistency(
+                str(item.get("display_text") or ""),
+                str(item.get("primary_category") or ""),
+                is_custom=bool(preferences.get("category")),
+            )
+            if cat_check.mismatch_detected:
+                if preferences.get("category") and cat_check.confidence == "high":
+                    rejected += 1
+                    continue
+                if cat_check.auto_corrected:
+                    item = {**item, "primary_category": cat_check.resolved_category}
             cid = str(item["candidate_id"])
             brief_path = brief_dir / f"{cid}.json"
             existing_brief = self.store.event(session_id, f"brief:{cid}")
@@ -1323,23 +1336,30 @@ class PipelineEngine:
                 music = prior_music
             else:
                 music_ctx = MusicContext.from_brief(brief)
-                candidate_tracks = list(music_store.tracks(curated_only=False))
+                candidate_tracks: list[Any] = []
                 trending_ids: frozenset[str] = frozenset()
+                used_fresh_only = False
                 if is_live_run:
                     try:
                         batch = music_discovery.discover_for_context(
                             music_ctx,
                             exclude_track_ids=set(recent_music_ids) | batch_music_ids,
-                            max_search_queries=1,
+                            exclude_identity_keys=set(recent_music_idents) | batch_music_idents,
+                            max_search_queries=2,
                         )
                         trending_ids = batch.trending_track_ids
                         if batch.tracks:
-                            by_id = {t.track_id: t for t in candidate_tracks}
-                            for fresh_t in batch.tracks:
-                                by_id[fresh_t.track_id] = fresh_t
-                            candidate_tracks = list(by_id.values())
+                            candidate_tracks = list(batch.tracks)
+                            # Do not let hundreds of cached old tracks drown out fresh picks!
+                            if batch.ai_verified or len(candidate_tracks) >= 3:
+                                used_fresh_only = True
                     except Exception:
                         pass
+                if not used_fresh_only:
+                    by_id = {t.track_id: t for t in music_store.tracks(curated_only=False)}
+                    for fresh_t in candidate_tracks:
+                        by_id[fresh_t.track_id] = fresh_t
+                    candidate_tracks = list(by_id.values())
                 rec_obj = music_engine.recommend(
                     music_ctx,
                     preferences=music_store.preferences(),
@@ -1364,6 +1384,22 @@ class PipelineEngine:
                 )
                 try:
                     music_store.save_recommendation(rec_obj)
+                    for idx_opt, opt in enumerate(rec_obj.options[:3]):
+                        if opt.track_title and opt.artist_name:
+                            opt_tid = (
+                                opt.option_id.rsplit("-track-", 1)[-1]
+                                if "-track-" in opt.option_id
+                                else opt.option_id
+                            )
+                            music_store.record_music_usage(
+                                track_id=opt_tid,
+                                title=opt.track_title,
+                                artist=opt.artist_name,
+                                reel_id=f"{cid}:{rec_obj.recommendation_id}:{idx_opt}",
+                                source_type="live_ai_verified"
+                                if used_fresh_only
+                                else "live_discovery",
+                            )
                 except Exception:
                     pass
                 music = rec_obj.to_dict()
@@ -2065,6 +2101,62 @@ class PipelineEngine:
             else "unknown"
         )
         creative_memory = CreativeMemory(self.root)
+        # Resolve captions for finalized selected Reels in ONE single batched request (never for
+        # rejected candidates, never failing video generation if caption generation fails!).
+        from reelstudio.creativity.captions import CaptionStore, generate_captions_batch
+        from reelstudio.media.attribution import resolve_background_credits
+
+        caption_store = CaptionStore(self.root)
+        is_live_caps = plan.get("live_generation") is True
+        captions_by_rev: dict[str, dict[str, Any]] = {}
+        need_caps: list[dict[str, str]] = []
+        for candidate in selected:
+            cached = caption_store.get(candidate.candidate_id, candidate.revision_id)
+            if cached and cached.get("status") == "ready":
+                captions_by_rev[candidate.revision_id] = cached
+                continue
+            by_text = caption_store.find_by_text(candidate.candidate_id, candidate.text)
+            if by_text and by_text.get("status") == "ready":
+                captions_by_rev[candidate.revision_id] = by_text
+                caption_store.save(
+                    candidate.candidate_id,
+                    candidate.revision_id,
+                    candidate.text,
+                    candidate.language,
+                    by_text,
+                )
+                continue
+            need_caps.append(
+                {
+                    "id": candidate.revision_id,
+                    "language": candidate.language,
+                    "category": candidate.category,
+                    "tone": candidate.tone,
+                    "text": candidate.text,
+                }
+            )
+        if need_caps:
+            try:
+                cap_client = load_intelligence_client(self.root) if is_live_caps else None
+                generated_caps, _cap_meta = generate_captions_batch(
+                    cap_client,
+                    need_caps,
+                    offline=not is_live_caps,
+                    recent_captions=caption_store.recent_captions(limit=24),
+                )
+                for candidate in selected:
+                    if candidate.revision_id in generated_caps:
+                        payload_cap = generated_caps[candidate.revision_id]
+                        captions_by_rev[candidate.revision_id] = payload_cap
+                        caption_store.save(
+                            candidate.candidate_id,
+                            candidate.revision_id,
+                            candidate.text,
+                            candidate.language,
+                            payload_cap,
+                        )
+            except Exception:
+                pass
         for candidate in selected:
             source = Path(str(candidate.render.get("path", "")))
             if not source.is_file():
@@ -2116,6 +2208,18 @@ class PipelineEngine:
                 "music_recommendation": candidate.music_recommendation,
                 "visual_treatment": candidate.render.get("visual_treatment"),
                 "transformation_lineage": candidate.render.get("transformation_lineage"),
+                "background_credits": resolve_background_credits(
+                    candidate.background,
+                    transformation_lineage=candidate.render.get("transformation_lineage"),
+                ),
+                "captions": captions_by_rev.get(candidate.revision_id)
+                or {
+                    "status": "unavailable",
+                    "options": [],
+                    "message": (
+                        "Captions temporarily unavailable; retry safely without re-rendering."
+                    ),
+                },
                 "quality_assessment": candidate.quality_assessment,
                 "originality": candidate.originality,
                 "ranking": asdict(ranking_row),
@@ -2724,34 +2828,24 @@ def _diverse_generation_slots(
     *,
     preferences: dict[str, str] | None = None,
 ) -> tuple[dict[str, str], ...]:
-    """Choose distinct low-repetition slots, or honor explicit custom requirements strictly."""
-    pool = _DIVERSITY_POOLS.get(language)
-    if pool is None:
+    """Choose distinct low-repetition category x technique x length slots.
+
+    Strictly honors explicit Custom preferences (category / format / tone) without override.
+    """
+    from reelstudio.creativity.techniques import select_adaptive_assignments
+
+    if language not in _DIVERSITY_POOLS:
         raise PipelineError(f"No creative diversity pool exists for {language}.")
-    prefs = preferences or {}
-    recent = history[-36:]
-    counts: dict[str, int] = {}
-    for record in recent:
-        category = str(record.get("primary_category", "")).casefold()
-        if category:
-            counts[category] = counts.get(category, 0) + 1
-    offset = int(hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:8], 16) % len(pool)
-    rotated = pool[offset:] + pool[:offset]
-    ranked = sorted(rotated, key=lambda slot: counts.get(slot["category"].casefold(), 0))
-    selected = list(ranked[:3])
-    if any(k in prefs for k in ("category", "format", "tone")):
-        custom_slots: list[dict[str, str]] = []
-        for idx in range(3):
-            base = dict(selected[idx % len(selected)])
-            if prefs.get("category"):
-                base["category"] = prefs["category"]
-            if prefs.get("format"):
-                base["format"] = _format_instruction(prefs["format"])
-            if prefs.get("tone"):
-                base["emotional_tone"] = prefs["tone"]
-            custom_slots.append(base)
-        return tuple(custom_slots)
-    return tuple(selected)
+    prefs = dict(preferences or {})
+    if prefs.get("format"):
+        prefs["format"] = _format_instruction(prefs["format"])
+    return select_adaptive_assignments(
+        language,
+        history,
+        session_id,
+        preferences=prefs,
+        count=3,
+    )
 
 
 def _matching_research(

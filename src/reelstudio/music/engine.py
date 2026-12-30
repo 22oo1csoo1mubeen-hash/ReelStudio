@@ -537,6 +537,19 @@ class MusicRecommendationEngine:
                 for option in options
             )
             if allow_live_discovered and any(
+                t.editorial_source == "live_ai_verified" for _, t in selected
+            ):
+                provider_status = (
+                    "AI content-matched + live Apple iTunes verified; "
+                    "check Instagram availability and rights manually"
+                )
+                limitations = (
+                    "Tracks were curated specifically for this Reel's text, mood, and pacing, "
+                    "then verified live against Apple iTunes Store metadata.",
+                    "Instagram audio availability, trending status, and usage rights require "
+                    "manual checks before posting.",
+                )
+            elif allow_live_discovered and any(
                 t.editorial_source in {"live_discovery", "live_chart_trending"} for _, t in selected
             ):
                 provider_status = (
@@ -608,6 +621,7 @@ def _rank_tracks(
     excluded_ident_set = {k.casefold() for k in exclude_identity_keys}
     for track in tracks:
         is_live = allow_live_discovered and track.editorial_source in {
+            "live_ai_verified",
             "live_discovery",
             "live_chart_trending",
         }
@@ -678,13 +692,16 @@ def _rank_tracks(
         )
         ident_key = f"{track.title.strip().casefold()}|{track.artist.strip().casefold()}"
         if is_live:
-            if (
+            if track.editorial_source == "live_ai_verified":
+                # Respect the content-aware AI rank order strongly over blind chart rank.
+                score += 0.34 + 0.16 * track.editorial_confidence
+            elif (
                 track.track_id in trending_track_ids
                 or track.editorial_source == "live_chart_trending"
             ):
-                score += 0.14
+                score += 0.06
             else:
-                score += 0.08
+                score += 0.05
         if track.track_id in recent_track_ids or ident_key in recent_ident_set:
             score -= 0.18 if allow_live_discovered else 0.16
         if track.artist.casefold() in recent_artist_names:

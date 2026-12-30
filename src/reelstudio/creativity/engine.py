@@ -16,11 +16,21 @@ from reelstudio.creativity.integrity import (
 )
 from reelstudio.creativity.knowledge import format_sanitized_context, retrieve_sanitized_context
 from reelstudio.creativity.models import ContentCandidate, ContentRequest, now_utc
+from reelstudio.creativity.profile import load_creative_profile
 from reelstudio.creativity.prompts import (
     PROMPT_VERSION,
     RESPONSE_SCHEMA,
     SYSTEM_INSTRUCTION,
+    V8_PROMPT_VERSION,
+    V8_SYSTEM_INSTRUCTION,
+    V9_PROMPT_VERSION,
+    V9_SYSTEM_INSTRUCTION,
+    V10_PROMPT_VERSION,
+    V10_SYSTEM_INSTRUCTION,
     build_prompt,
+    build_v8_prompt,
+    build_v9_prompt,
+    build_v10_prompt,
 )
 from reelstudio.creativity.store import ContentStore
 from reelstudio.intelligence.contracts import Capability, IntelligenceRequest
@@ -58,6 +68,23 @@ class ContentGenerationEngine:
         resumable_id = self.store.resumable_run_id(task_name) if task_key and resume_run else None
         run_id = resumable_id or str(uuid.uuid4())
         created_at = now_utc()
+        profile_cfg = load_creative_profile(self.root)
+        if profile_cfg.active_profile == "v10":
+            active_prompt_version = V10_PROMPT_VERSION
+            active_sys_instruction = V10_SYSTEM_INSTRUCTION
+            active_builder = build_v10_prompt
+        elif profile_cfg.active_profile == "v9":
+            active_prompt_version = V9_PROMPT_VERSION
+            active_sys_instruction = V9_SYSTEM_INSTRUCTION
+            active_builder = build_v9_prompt
+        elif profile_cfg.active_profile == "v8":
+            active_prompt_version = V8_PROMPT_VERSION
+            active_sys_instruction = V8_SYSTEM_INSTRUCTION
+            active_builder = build_v8_prompt
+        else:
+            active_prompt_version = PROMPT_VERSION
+            active_sys_instruction = SYSTEM_INSTRUCTION
+            active_builder = build_prompt
         request_data = {
             "language": request.language,
             "output_script": request.output_script,
@@ -65,7 +92,8 @@ class ContentGenerationEngine:
             "emotional_tone": request.emotional_tone,
             "format": request.format,
             "count": request.count,
-            "prompt_version": PROMPT_VERSION,
+            "prompt_version": active_prompt_version,
+            "creative_profile": profile_cfg.active_profile,
             "offline": offline,
         }
         context_items = ()
@@ -108,7 +136,20 @@ class ContentGenerationEngine:
                     selected[example["id"]] = example
             selected_examples = tuple(list(selected.values())[:4])
         context = format_sanitized_context(context_items)
-        prompt = build_prompt(
+        recent_concepts: tuple[str, ...] = ()
+        if not offline:
+            try:
+                seen_c: list[str] = []
+                for row in self.store.candidates()[-28:]:
+                    intent = " ".join(str(row.get("creative_intent") or "").split())
+                    if intent and len(intent) <= 100 and intent not in seen_c:
+                        seen_c.append(intent)
+                    if len(seen_c) >= 12:
+                        break
+                recent_concepts = tuple(seen_c)
+            except Exception:
+                recent_concepts = ()
+        prompt = active_builder(
             count=request.count,
             language=request.language,
             output_script=request.output_script,
@@ -124,6 +165,7 @@ class ContentGenerationEngine:
             research_formats=request.research_formats,
             research_topics=request.research_topics,
             research_trend_notes=request.research_trend_notes,
+            recent_concepts=recent_concepts,
         )
         request_data["prompt"] = prompt
         request_data["sanitized_knowledge_context"] = context
@@ -146,13 +188,13 @@ class ContentGenerationEngine:
                         capabilities=frozenset({Capability.TEXT, Capability.STRUCTURED}),
                         language=request.language,
                         response_schema=RESPONSE_SCHEMA,
-                        system_instruction=SYSTEM_INSTRUCTION,
+                        system_instruction=active_sys_instruction,
                         template_id="creative_eval",
                         temperature=0.82,
                         # Successful 3-candidate responses used 405-453 output tokens.
                         # Reserve 590 tokens for 3 (30% above the observed maximum) and
                         # scale by 130 per candidate with a 512-token floor.
-                        max_output_tokens=min(3000, max(512, 200 + request.count * 130)),
+                        max_output_tokens=min(3600, max(640, 260 + request.count * 180)),
                         context=context,
                     ),
                     allow_private_context=bool(context),
@@ -174,6 +216,16 @@ class ContentGenerationEngine:
             candidates = self._normalize(
                 payload["candidates"], request, context_items, run_id, provider, model
             )
+            # Build normalized exact-text history set (punctuation/case/whitespace stripped)
+            # so repeats like '...became...' vs '...became.' can never pass live generation.
+            from reelstudio.originality.models import normalize_text as _norm_text
+
+            historical_norm_texts = {
+                _norm_text(str(row.get("display_text") or ""))
+                for row in self.store.candidates()
+                if row.get("display_text") and row.get("run_id") != run_id
+            }
+            historical_norm_texts.discard("")
             usable = rejected = 0
             for candidate in candidates:
                 check = check_candidate(
@@ -194,6 +246,9 @@ class ContentGenerationEngine:
                 )
                 reasons = list(check.rejection_reasons)
                 warnings = list(check.warnings)
+                cand_norm = _norm_text(candidate.display_text)
+                if cand_norm and cand_norm in historical_norm_texts:
+                    reasons.append("exact_normalized_history_duplicate")
                 if self.font_catalog is None:
                     warnings.append("local_glyph_check_unavailable")
                 else:

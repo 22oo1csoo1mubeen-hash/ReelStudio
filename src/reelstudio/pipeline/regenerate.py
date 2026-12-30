@@ -119,22 +119,74 @@ def _save_rendered_revision(
     preview_path = destination / "preview.jpg"
     frame.resize((360, 640), Image.Resampling.LANCZOS).save(preview_path, quality=91)
 
+    from reelstudio.creativity.captions import CaptionStore, generate_captions_batch
+    from reelstudio.intelligence.config import load_intelligence_client
+    from reelstudio.media.attribution import resolve_background_credits
+
+    bg_dict = {
+        **asdict(brief.background),
+        "provenance": brief.background.source_page or None,
+        "authorized": brief.background.production_eligible is True,
+    }
+    lineage_dict = payload.get("transformation_lineage") or manifest.get("transformation_lineage")
+    credits_payload = resolve_background_credits(bg_dict, transformation_lineage=lineage_dict)
+
+    cap_store = CaptionStore(root)
+    if component == "content":
+        try:
+            cap_client = load_intelligence_client(root)
+            gen_caps, _ = generate_captions_batch(
+                cap_client,
+                [
+                    {
+                        "id": revision_id,
+                        "language": rec.language,
+                        "category": rec.category,
+                        "tone": rec.tone,
+                        "text": rec.text,
+                    }
+                ],
+                offline=False,
+                recent_captions=cap_store.recent_captions(limit=24),
+            )
+            captions_payload = gen_caps.get(revision_id) or {
+                "status": "unavailable",
+                "options": [],
+                "message": "Captions temporarily unavailable; retry safely.",
+            }
+            cap_store.save(candidate_id, revision_id, rec.text, rec.language, captions_payload)
+        except Exception:
+            captions_payload = {
+                "status": "unavailable",
+                "options": [],
+                "message": "Captions temporarily unavailable; retry safely.",
+            }
+    else:
+        existing_caps = manifest.get("captions")
+        if isinstance(existing_caps, dict) and existing_caps.get("status") == "ready":
+            captions_payload = existing_caps
+        else:
+            captions_payload = cap_store.find_by_text(candidate_id, rec.text) or {
+                "status": "unavailable",
+                "options": [],
+                "message": "No captions recorded for this Reel revision.",
+            }
+        if captions_payload.get("status") == "ready":
+            cap_store.save(candidate_id, revision_id, rec.text, rec.language, captions_payload)
+
     child = {
         **manifest,
         "revision_id": revision_id,
         "parent_revision_id": parent_revision_id,
         "text": rec.text,
-        "background": {
-            **asdict(brief.background),
-            "provenance": brief.background.source_page or None,
-            "authorized": brief.background.production_eligible is True,
-        },
+        "background": bg_dict,
+        "background_credits": credits_payload,
+        "captions": captions_payload,
         "typography": payload.get("composition", {}).get("typography_spec")
         or manifest.get("typography"),
         "music_recommendation": rec.music_recommendation,
         "visual_treatment": payload.get("visual_treatment") or manifest.get("visual_treatment"),
-        "transformation_lineage": payload.get("transformation_lineage")
-        or manifest.get("transformation_lineage"),
+        "transformation_lineage": lineage_dict,
         "quality_assessment": payload.get("quality_assessment")
         or manifest.get("quality_assessment"),
         "media_deleted": False,
@@ -159,10 +211,12 @@ def _save_rendered_revision(
 
 
 def regenerate_music_live(root: Path, manifest: dict[str, Any]) -> dict[str, Any]:
-    """Discover 3 fresh trending/contextual songs excluding all tracks currently shown."""
+    """Discover 3 fresh, content-matched songs excluding current & recent tracks."""
     store = MusicStore(root)
     engine = MusicRecommendationEngine()
     current_opts = (manifest.get("music_recommendation") or {}).get("options") or []
+    recent_ids = store.recent_used_track_ids(limit=24)
+    recent_idents = store.recent_used_identity_keys(limit=24)
     exclude_ids = {
         str(o.get("option_id") or "").rsplit("-track-", 1)[-1]
         for o in current_opts
@@ -174,6 +228,9 @@ def regenerate_music_live(root: Path, manifest: dict[str, Any]) -> dict[str, Any
         for o in current_opts
         if o.get("track_title")
     }
+    # Combine current + recent songs so repeated Regenerate clicks never bounce A <-> B.
+    ai_exclude_ids = set(exclude_ids) | set(recent_ids)
+    ai_exclude_idents = set(exclude_idents) | {k.casefold() for k in recent_idents}
     ctx = MusicContext(
         context_id=f"regen-{uuid.uuid4().hex[:8]}",
         text=str(manifest.get("text") or ""),
@@ -185,35 +242,141 @@ def regenerate_music_live(root: Path, manifest: dict[str, Any]) -> dict[str, Any
         visual_atmosphere=str((manifest.get("background") or {}).get("atmosphere") or "natural"),
         reading_time_seconds=5,
     )
-    candidates = list(store.tracks(curated_only=False))
+    candidates: list[Any] = []
     trending_ids: frozenset[str] = frozenset()
+    used_fresh_only = False
     try:
         batch = FreshMusicDiscovery(root).discover_for_context(
-            ctx, exclude_track_ids=exclude_ids, max_search_queries=2
+            ctx,
+            exclude_track_ids=ai_exclude_ids,
+            exclude_identity_keys=ai_exclude_idents,
+            max_search_queries=3,
         )
         trending_ids = batch.trending_track_ids
         if batch.tracks:
-            by_id = {t.track_id: t for t in candidates}
-            for t in batch.tracks:
-                by_id[t.track_id] = t
-            candidates = list(by_id.values())
+            candidates = list(batch.tracks)
+            if batch.ai_verified and len(candidates) >= 3:
+                used_fresh_only = True
     except Exception:
         pass
-    rec = engine.recommend(
-        ctx,
-        preferences=store.preferences(),
-        recent_styles=store.recent_primary_styles(limit=6),
-        tracks=tuple(candidates),
-        recent_track_ids=store.recent_used_track_ids(limit=10),
-        recent_artist_names=store.recent_used_artists(limit=5),
-        recent_identity_keys=store.recent_used_identity_keys(limit=10),
-        allow_live_discovered=True,
-        trending_track_ids=trending_ids,
-        exclude_track_ids=frozenset(exclude_ids),
-        exclude_identity_keys=frozenset(exclude_idents),
-    )
+
+    cat_low = ctx.category.casefold().strip() or "life"
+
+    def _named_count(recommendation: Any) -> int:
+        return sum(1 for o in recommendation.options[:3] if o.track_title and o.artist_name)
+
+    def _recommend_from(pool: list[Any], *, allow_recent: bool = False) -> Any:
+        return engine.recommend(
+            ctx,
+            preferences=store.preferences(),
+            recent_styles=store.recent_primary_styles(limit=6),
+            tracks=tuple(pool),
+            recent_track_ids=frozenset() if allow_recent else recent_ids,
+            recent_artist_names=store.recent_used_artists(limit=6),
+            recent_identity_keys=frozenset() if allow_recent else recent_idents,
+            allow_live_discovered=True,
+            trending_track_ids=trending_ids,
+            exclude_track_ids=frozenset(exclude_ids),
+            exclude_identity_keys=frozenset(exclude_idents),
+        )
+
+    def _store_pool_for_category() -> list[Any]:
+        by_id = {t.track_id: t for t in candidates}
+        for t in store.tracks(curated_only=False):
+            t_cats = {c.casefold() for c in t.category_tags}
+            if cat_low in t_cats:
+                by_id.setdefault(t.track_id, t)
+        return list(by_id.values())
+
+    if not used_fresh_only:
+        candidates = _store_pool_for_category()
+
+    rec = _recommend_from(candidates, allow_recent=False)
+    # Guarantee 3 fitting songs: if fewer than 3 named tracks matched (e.g. brief API/DNS blip
+    # or tight recent-song cooldowns), top up from category-matched MusicStore tracks while
+    # still excluding the songs currently displayed on this Reel.
+    if _named_count(rec) < 3:
+        expanded = _store_pool_for_category()
+        rec = _recommend_from(expanded, allow_recent=False)
+    if _named_count(rec) < 3:
+        expanded = _store_pool_for_category()
+        rec = _recommend_from(expanded, allow_recent=True)
+    # If the engine still returned fewer than 3 distinct songs (e.g., all options scored close
+    # under strict artist dedupe), fill remaining slots with best unused same-category tracks.
+    if _named_count(rec) < 3:
+        from dataclasses import replace as _replace
+
+        from reelstudio.music.models import MusicOption
+
+        chosen_idents = {
+            f"{str(o.track_title).strip().casefold()}|{str(o.artist_name).strip().casefold()}"
+            for o in rec.options
+            if o.track_title and o.artist_name
+        }
+        existing_named = [o for o in rec.options if o.track_title and o.artist_name]
+        fallback_tracks = [
+            t
+            for t in _store_pool_for_category()
+            if cat_low in {c.casefold() for c in t.category_tags}
+            and f"{t.title.strip().casefold()}|{t.artist.strip().casefold()}" not in chosen_idents
+            and f"{t.title.strip().casefold()}|{t.artist.strip().casefold()}" not in exclude_idents
+            and t.track_id not in exclude_ids
+        ]
+        fallback_tracks.sort(
+            key=lambda t: (
+                0 if t.editorial_source == "live_ai_verified" else 1 if t.curated else 2,
+                -(t.editorial_confidence or 0.0),
+            )
+        )
+        for t in fallback_tracks:
+            if len(existing_named) >= 3:
+                break
+            ident = f"{t.title.strip().casefold()}|{t.artist.strip().casefold()}"
+            if ident in chosen_idents:
+                continue
+            chosen_idents.add(ident)
+            existing_named.append(
+                MusicOption(
+                    option_id=f"{rec.recommendation_id}-track-{t.track_id}",
+                    rank=len(existing_named) + 1,
+                    title=t.title,
+                    track_title=t.title,
+                    artist_name=t.artist,
+                    mood=", ".join(t.mood_tags) or ctx.emotional_tone,
+                    energy=t.energy,
+                    tempo=t.tempo,
+                    vocal_preference=t.vocal_preference,
+                    rationale=(
+                        f"Matched for {ctx.category} from verified metadata; check Instagram "
+                        "audio availability manually."
+                    ),
+                    fit_score=0.72,
+                    status="verified_track",
+                    source_provider=t.source_provider,
+                    source_url=t.source_url,
+                )
+            )
+        if existing_named:
+            ranked = tuple(
+                _replace(opt, rank=idx + 1) for idx, opt in enumerate(existing_named[:3])
+            )
+            rec = _replace(rec, options=ranked)
     try:
         store.save_recommendation(rec)
+        for idx_opt, opt in enumerate(rec.options[:3]):
+            if opt.track_title and opt.artist_name:
+                opt_tid = (
+                    opt.option_id.rsplit("-track-", 1)[-1]
+                    if "-track-" in opt.option_id
+                    else opt.option_id
+                )
+                store.record_music_usage(
+                    track_id=opt_tid,
+                    title=opt.track_title,
+                    artist=opt.artist_name,
+                    reel_id=f"regen:{rec.recommendation_id}:{idx_opt}",
+                    source_type="live_ai_verified" if used_fresh_only else "live_discovery",
+                )
     except Exception:
         pass
     return rec.to_dict()
@@ -426,6 +589,10 @@ def regenerate_content(
     """Generate 1 fresh Gemini line for the same language/category and re-render on same bg."""
     from reelstudio.creativity.engine import ContentGenerationEngine
     from reelstudio.creativity.models import ContentRequest
+    from reelstudio.creativity.techniques import (
+        infer_technique_from_text,
+        select_adaptive_assignments,
+    )
     from reelstudio.intelligence.config import load_intelligence_client
 
     brief = _load_brief(manifest)
@@ -442,21 +609,33 @@ def regenerate_content(
     lang = str(manifest.get("language") or brief.content.language or "English")
     cat = str(manifest.get("category") or brief.content.category or "life")
     old_text = str(manifest.get("text") or "").strip()
+    old_tech = infer_technique_from_text(
+        old_text, format_label=str(manifest.get("writing_format") or ""), category=cat
+    )
+    history = [
+        *gen.store.candidates()[-30:],
+        {"primary_category": cat, "writing_technique": old_tech, "display_text": old_text},
+    ]
+    slots = select_adaptive_assignments(
+        lang,
+        history,
+        f"regen:{manifest['candidate_id']}:{uuid.uuid4().hex[:6]}",
+        preferences={"category": cat},
+        count=2,
+    )
     result = gen._generate(
         ContentRequest(
             language=lang,  # type: ignore[arg-type]
             category=cat,
             count=2,
             creative_guidance=(
-                "Write a completely fresh, original line distinct from prior wording. "
-                "Keep it short, natural, and emotionally grounded."
+                "Write a completely fresh, original thought using a DIFFERENT concept, "
+                "angle, and length from the prior line. Prefer sharp, natural, emotionally "
+                "memorable phrasing over explanations."
             ),
         ),
         offline=False,
-        slots=(
-            {"category": cat, "format": str(manifest.get("writing_format") or "one-liner")},
-            {"category": cat, "format": "short expression"},
-        ),
+        slots=slots,
         task_key=f"regen-content:{manifest['candidate_id']}:{uuid.uuid4().hex[:8]}",
         resume_run=False,
     )

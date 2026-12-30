@@ -266,15 +266,22 @@ def enforce_approved_storage_cap(
 
 
 def pending_unreviewed_reels(packages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Return packages that have neither explicit 'approved' nor 'rejected' for their revision."""
-    pending: list[dict[str, Any]] = []
-    seen: set[tuple[str, str]] = set()
+    """Return latest-revision packages lacking explicit 'approved' or 'rejected' review.
+
+    Superseded revisions from regeneration are ignored because only each candidate's
+    latest revision is shown for owner review in Today's reels.
+    """
+    latest_by_candidate: dict[str, dict[str, Any]] = {}
     for item in packages:
         cid = str(item.get("candidate_id") or "")
         rid = str(item.get("revision_id") or "")
-        if not cid or not rid or (cid, rid) in seen:
+        if not cid or not rid:
             continue
-        seen.add((cid, rid))
+        latest_by_candidate[cid] = item
+
+    pending: list[dict[str, Any]] = []
+    for item in latest_by_candidate.values():
+        rid = str(item.get("revision_id") or "")
         rev = item.get("review")
         if (
             isinstance(rev, dict)

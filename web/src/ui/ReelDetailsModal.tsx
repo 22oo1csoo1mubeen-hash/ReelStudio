@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowDownToLine, Calendar, Check, Copy, Music2, X } from 'lucide-react'
+import { ArrowDownToLine, Calendar, Check, ChevronRight, Copy, MessageSquareText, Music2, X } from 'lucide-react'
+import CaptionsCreditsModal from './CaptionsCreditsModal'
 import type { Package } from './types'
 
 interface ReelDetailsModalProps {
@@ -34,12 +35,15 @@ export default function ReelDetailsModal({
   onCopyMusic,
 }: ReelDetailsModalProps) {
   const [closing, setClosing] = useState(false)
+  const [captionsOpen, setCaptionsOpen] = useState(false)
   const [copiedText, setCopiedText] = useState(false)
   const [copiedTrackIdx, setCopiedTrackIdx] = useState<number | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const closingRef = useRef(false)
+  const captionsOpenRef = useRef(false)
+  captionsOpenRef.current = captionsOpen
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
@@ -76,6 +80,7 @@ export default function ReelDetailsModal({
 
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (captionsOpenRef.current) return
         event.preventDefault()
         triggerClose()
         return
@@ -247,6 +252,20 @@ export default function ReelDetailsModal({
 
           <p className="pr-modal-disclaimer">Music suggestions only · Silent video</p>
 
+          <button
+            type="button"
+            className="rs2-details-row pr-cc-trigger"
+            aria-haspopup="dialog"
+            aria-expanded={captionsOpen}
+            onClick={() => setCaptionsOpen(true)}
+          >
+            <span className="rs-cc-trigger-label">
+              <MessageSquareText size={15} strokeWidth={2.1} aria-hidden="true" />
+              <span>Captions and Credits</span>
+            </span>
+            <ChevronRight size={16} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+
           <div className="pr-modal-download-wrap">
             {canDownload ? (
               <a className="pr-modal-download-btn" href={downloadHref}>
@@ -267,6 +286,13 @@ export default function ReelDetailsModal({
           </div>
         </div>
       </div>
+      {captionsOpen && (
+        <CaptionsCreditsModal
+          item={item}
+          nested
+          onClose={() => setCaptionsOpen(false)}
+        />
+      )}
     </div>,
     document.body,
   )

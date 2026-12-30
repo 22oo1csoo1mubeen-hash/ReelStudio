@@ -332,6 +332,8 @@ class RankingEngine:
         self, item: CandidateRecord, name: str, checks: list[dict[str, Any]]
     ) -> tuple[float | None, float, dict[str, Any], str | None]:
         if name == "content":
+            from reelstudio.creativity.quality import evaluate_writing_quality
+
             chosen = [
                 c for c in checks if c.get("dimension") in {"content", "language", "readability"}
             ]
@@ -343,11 +345,32 @@ class RankingEngine:
             density = _reading_density(chosen)
             if density is not None:
                 values.append(density)
+            base_score = sum(values) / len(values)
+            craft = evaluate_writing_quality(
+                item.text,
+                language=item.language,
+                category=item.category,
+                format_label=item.writing_format,
+            )
+            # Blend measurable readability/integrity (40%) with honest textual craft (60%)
+            # so clear, natural writing outranks cryptic pseudo-depth fragments.
+            blended = 0.40 * base_score + 0.60 * craft.score
             return (
-                sum(values) / len(values),
-                0.5,
-                {"measured_checks": len(values), "reading_density_proxy": density},
-                "Naturalness and emotional connection remain human judgments.",
+                blended,
+                0.60,
+                {
+                    "measured_checks": len(values),
+                    "reading_density_proxy": density,
+                    "writing_craft_score": round(craft.score, 2),
+                    "length_bucket": craft.length_bucket,
+                    "writing_technique": craft.technique,
+                    "direction_group": craft.direction_group,
+                    "pseudo_depth_flags": list(craft.pseudo_depth_flags),
+                    "category_flags": list(craft.category_flags),
+                    "craft_signals": {k: round(v, 3) for k, v in craft.signals.items()},
+                    "craft_flags": list(craft.negative_flags),
+                },
+                "Heuristic textual craft signals only; resonance remains a human judgment.",
             )
         if name == "visual":
             evidence = {}
@@ -560,6 +583,41 @@ class RankingEngine:
                 if left and right and str(left).casefold() != str(right).casefold():
                     score += points
                     reasons.append(f"Different {label} adds pair diversity.")
+            from reelstudio.creativity.categories import emotional_cluster, uses_discovery_frame
+            from reelstudio.creativity.techniques import (
+                direction_group_for,
+                infer_technique_from_text,
+            )
+            from reelstudio.originality.engine import extract_sentence_skeleton
+
+            c1 = emotional_cluster(first.text, first.category)
+            c2 = emotional_cluster(second.text, second.category)
+            if c1 == c2:
+                score -= 3.2
+                reasons.append(f"Shared emotional cluster ({c1}) reduces pair variety.")
+            else:
+                score += 1.2
+                reasons.append("Distinct emotional clusters strengthen pair variety.")
+            g1 = direction_group_for(
+                infer_technique_from_text(
+                    first.text, format_label=first.writing_format, category=first.category
+                )
+            )
+            g2 = direction_group_for(
+                infer_technique_from_text(
+                    second.text, format_label=second.writing_format, category=second.category
+                )
+            )
+            if g1 != g2:
+                score += 0.9
+                reasons.append("Pairs an experience Reel with an insight Reel.")
+            if uses_discovery_frame(first.text) and uses_discovery_frame(second.text):
+                score -= 3.0
+                reasons.append("Both Reels reuse the 'finding an old X' discovery frame.")
+            s1, s2 = extract_sentence_skeleton(first.text), extract_sentence_skeleton(second.text)
+            if s1 and s1 == s2:
+                score -= 3.5
+                reasons.append(f"Repeated sentence skeleton ({s1}) reduces pair diversity.")
             if same_concept:
                 score -= 4.0
                 reasons.append("Shared concept identifier reduces pair diversity.")

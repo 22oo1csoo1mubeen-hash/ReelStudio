@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowUp, Check, CircleHelp, Play, X } from 'lucide-react'
-import { getProviderBudget, getState, regenerateComponent, regenerateMusic, resumeRun, reviewBackground, startRun, submitFeedback, submitReview, withdrawFeedback } from './api'
+import { AlertCircle, ArrowUp, Check, Play, X } from 'lucide-react'
+import { getProviderBudget, getState, markDownloaded, regenerateComponent, regenerateMusic, resumeRun, reviewBackground, startRun, submitFeedback, submitReview, withdrawFeedback } from './api'
 import HeroSection from './HeroSection'
 import PreviousReelsSection from './PreviousReelsSection'
 import ReelsSection from './ReelsSection'
@@ -56,7 +56,32 @@ export default function App() {
       const next = await getState(100)
       setData(next)
       setBudget(next.provider_budget)
-      setError('')
+      if (Array.isArray(next.downloaded_revisions)) {
+        const serverRevs = next.downloaded_revisions
+        const serverSet = new Set(serverRevs)
+        let localOnly: string[] = []
+        try {
+          const raw = window.localStorage.getItem('rs_downloaded_revs')
+          const parsed: unknown = raw ? JSON.parse(raw) : []
+          if (Array.isArray(parsed)) {
+            localOnly = parsed.filter((v): v is string => typeof v === 'string' && !serverSet.has(v))
+          }
+        } catch {
+          localOnly = []
+        }
+        if (localOnly.length > 0) {
+          const merged = [...new Set([...serverRevs, ...localOnly])]
+          setDownloadedRevs(merged)
+          void markDownloaded({ keys: localOnly }).catch(() => undefined)
+        } else {
+          setDownloadedRevs(serverRevs)
+          try {
+            window.localStorage.setItem('rs_downloaded_revs', JSON.stringify(serverRevs))
+          } catch {
+            // Ignore storage quota errors
+          }
+        }
+      }
       if (next.preferences) {
         const saved = next.preferences
         setQuantity(Number(saved.quantity || 2))
@@ -92,6 +117,14 @@ export default function App() {
     const timer = window.setTimeout(() => setNotice(''), 4200)
     return () => window.clearTimeout(timer)
   }, [notice])
+  useEffect(() => {
+    if (!error) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setError('')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [error])
 
   const sessions = data?.sessions || []
   const latest = sessions[0]
@@ -175,6 +208,9 @@ export default function App() {
       } catch {
         // Ignore storage quota errors
       }
+      void markDownloaded({ candidate_id: item.candidate_id, revision_id: item.revision_id }).catch(
+        () => undefined,
+      )
       // Defer state removal briefly so the browser finishes initiating the attachment download.
       window.setTimeout(() => setDownloadedRevs(next), 80)
     }
@@ -352,13 +388,6 @@ export default function App() {
       onCopyMusic={copySong}
       onCopyText={copyText}
     />
-    {(error || notice) && (
-      <div className="rs-notices">
-        {error && <div className="notice error-notice" role="alert"><CircleHelp size={18} />{error}<button type="button" onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
-        {notice && <div className="notice success-notice" role="status"><Check size={17} />{notice}<button type="button" onClick={() => setNotice('')} aria-label="Dismiss notice"><X size={16} /></button></div>}
-      </div>
-    )}
-
     <footer className="rs-footer">
       <div className="rs-footer-ornament" aria-hidden="true">
         <span className="rs-footer-line" />
@@ -398,6 +427,43 @@ export default function App() {
     </div>
 
     <main className="page-shell page-shell--modals">
+      {notice && (
+        <div className="rs-toast-stack" role="status" aria-live="polite">
+          <div className="rs-toast-pill">
+            <Check size={16} strokeWidth={2.5} aria-hidden="true" />
+            <span>{notice}</span>
+            <button type="button" onClick={() => setNotice('')} aria-label="Dismiss notice">
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <div className="rs-alert-backdrop" role="presentation">
+          <button
+            type="button"
+            className="rs-alert-scrim"
+            aria-label="Dismiss warning"
+            onClick={() => setError('')}
+          />
+          <section className="rs-alert-dialog" role="alertdialog" aria-modal="true" aria-labelledby="rs-alert-title">
+            <button type="button" className="rs-alert-close" onClick={() => setError('')} aria-label="Close warning">
+              <X size={18} />
+            </button>
+            <div className="rs-alert-icon" aria-hidden="true">
+              <AlertCircle size={24} strokeWidth={2.2} />
+            </div>
+            <h3 id="rs-alert-title">Action needed</h3>
+            <p className="rs-alert-message">{error}</p>
+            <div className="rs-alert-actions">
+              <button type="button" className="rs-alert-btn" onClick={() => setError('')}>
+                Got it
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {rejecting && <div className="modal-backdrop" role="presentation"><section className="modal-card reject-modal" role="dialog" aria-modal="true" aria-labelledby="reject-title"><button type="button" className="modal-close" onClick={() => { setRejecting(''); setRejectReasonCode(''); setRejectRatings({}) }} aria-label="Close"><X /></button><p className="eyebrow">Reject &amp; detailed feedback</p><h3 id="reject-title">Why are you rejecting this reel?</h3><p>Rate any spec (Skip leaves it unchanged; 1 = needs a lot of work, 5 = great). Safe aggregate note cues stay private on this device; raw notes are never sent to Gemini.</p><div className="feedback-fields">{[['content', 'Content'], ['naturalness', 'Naturalness'], ['originality', 'Originality'], ['background_fit', 'Background fit'], ['typography', 'Typography'], ['emotional_fit', 'Emotional fit'], ['music', 'Music'], ['publishability', 'Willingness to publish']].map(([key, label]) => <label key={key}>{label}<select value={rejectRatings[key] || ''} onChange={(event) => setRejectRatings({ ...rejectRatings, [key]: event.target.value })}><option value="">Skip</option>{[1, 2, 3, 4, 5].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>)}</div><label>Main reason<select value={rejectReasonCode} onChange={(e) => setRejectReasonCode(e.target.value)}><option value="">Select reason (optional)</option><option value="generic_content">Generic content</option><option value="unnatural_writing">Unnatural writing</option><option value="repeated_concept">Repeated concept</option><option value="unsuitable_background">Unsuitable background</option><option value="poor_visual_treatment">Poor visual treatment</option><option value="typography_problem">Typography problem</option><option value="unsuitable_song">Unsuitable song</option><option value="other">Other</option></select></label><label>Notes (optional)<textarea value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="What should change?" /></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => { setRejecting(''); setRejectReasonCode(''); setRejectRatings({}) }}>Keep reviewing</button><button type="button" className="danger-button" onClick={async () => { const item = todayPackages.find((x) => x.candidate_id === rejecting); if (!item) return; const cleanRatings = Object.fromEntries(Object.entries(rejectRatings).filter(([, value]) => value).map(([key, value]) => [key, Number(value)])); await review(item, 'rejected', rejectReasonCode || reason); if (Object.keys(cleanRatings).length || reason.trim() || rejectReasonCode) { try { await submitFeedback({ candidate_id: item.candidate_id, revision_id: item.revision_id, ratings: cleanRatings, favorite: false, notes: reason, decision: 'rejected', reason_codes: rejectReasonCode ? [rejectReasonCode] : [] }) } catch { /* review already saved */ } } }}>Submit rejection</button></div></section></div>}
       {typoItem && <div className="modal-backdrop" role="presentation"><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="typo-title"><button type="button" className="modal-close" onClick={() => setTypoItem(null)} aria-label="Close"><X /></button><p className="eyebrow">Typography regeneration</p><h3 id="typo-title">Adjust font, size &amp; placement</h3><div className="settings-grid"><label>Font<select value={typoFont} onChange={(e) => setTypoFont(e.target.value)}><option value="auto">Auto (next font)</option><option value="Cormorant Garamond">Cormorant Garamond</option><option value="Inter">Inter</option><option value="Caveat">Caveat</option></select></label><label>Size (px)<select value={typoSize} onChange={(e) => setTypoSize(e.target.value)}><option value="auto">Keep current</option>{[48, 54, 60, 66, 72, 78, 84, 92, 100].map((s) => <option key={s} value={s}>{s} px</option>)}</select></label><label>Alignment<select value={typoAlign} onChange={(e) => setTypoAlign(e.target.value)}><option value="auto">Keep current</option><option value="center">Center</option><option value="left">Left</option><option value="right">Right</option></select></label><label>Placement<select value={typoAnchor} onChange={(e) => setTypoAnchor(e.target.value)}><option value="auto">Keep current</option><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></label></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setTypoItem(null)}>Cancel</button><button type="button" className="primary-button" disabled={regenBusy} onClick={() => void runRegeneration('typography', typoItem, { font_family: typoFont, target_size_px: typoSize, alignment: typoAlign, preferred_anchor: typoAnchor })}>{regenBusy ? 'Rendering…' : 'Apply & re-render'}</button></div></section></div>}
