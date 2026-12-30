@@ -357,12 +357,10 @@ def test_quality_evaluator_separates_pseudo_depth_from_clear_human_writing() -> 
         ),
     ]
     strong_scores = [
-        evaluate_writing_quality(t, language=lang, category=c).score
-        for lang, c, t in strong_lines
+        evaluate_writing_quality(t, language=lang, category=c).score for lang, c, t in strong_lines
     ]
     weak_scores = [
-        evaluate_writing_quality(t, language=lang, category=c).score
-        for lang, c, t in weak_lines
+        evaluate_writing_quality(t, language=lang, category=c).score for lang, c, t in weak_lines
     ]
     assert min(strong_scores) > max(weak_scores) + 8.0
     assert max(weak_scores) < 70.0

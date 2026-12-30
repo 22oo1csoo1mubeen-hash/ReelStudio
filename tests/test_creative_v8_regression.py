@@ -39,9 +39,9 @@ def _fp(cid: str, text: str, lang: str = "English", cat: str = "life") -> Creati
     )
 
 
-def test_reversible_creative_profile_defaults_to_v9_and_critic_off(tmp_path: Path) -> None:
+def test_reversible_creative_profile_defaults_to_v10_and_critic_off(tmp_path: Path) -> None:
     cfg = load_creative_profile(Path(__file__).resolve().parents[1])
-    assert cfg.active_profile == "v9"
+    assert cfg.active_profile == "v10"
     assert cfg.enable_ai_critic is False
 
     custom_cfg = tmp_path / "config"

@@ -1,13 +1,13 @@
 provider: pixabay
 providers:
   - pixabay
-  - wikimedia
+  - unsplash
+  - coverr
   - nasa
+  - pexels
+  - wikimedia
   - archive
   - openverse
-  - coverr
-  - unsplash
-  - pexels
 search_cache_hours: 24
 minimum_request_interval_seconds: 1.0
 per_query_limit: 12

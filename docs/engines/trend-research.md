@@ -1,4 +1,4 @@
-﻿# Trend research and memory
+# Trend research and memory
 
 ## Status
 
@@ -13,7 +13,7 @@ Trend analysis is implemented as a conservative, local evidence layer. The compl
 5. Aggregate retained observations into trend memory and recommendations only when source relevance and time support it.
 6. Expire or delete provider data according to the relevant provider rules. Do not turn absence of data into a negative claim.
 
-`src/reelstudio/research/` owns source collection and query feedback; `src/reelstudio/trends/` owns analysis and memory. Meta and Tavily evidence remain separate. Meta data is not sent to Tavily or an AI model.
+`src/reelstudio/research/` owns source collection, query feedback, trend analysis, and memory (`trends.py`). Meta and Tavily evidence remain separate. Meta data is not sent to Tavily or an AI model.
 
 ## Evidence and limitations
 
