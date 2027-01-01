@@ -10,6 +10,7 @@ import threading
 import time
 import uuid
 from dataclasses import replace
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -1826,11 +1827,27 @@ class _Handler(BaseHTTPRequestHandler):
             if not target.is_file():
                 self._json(404, {"error": "Artifact is unavailable."})
                 return
-            self._file(target, evaluation=(kind == "export" and export_mode == "evaluation"))
+            download_name: str | None = None
+            if kind == "export" and export_mode in {"evaluation", "production"}:
+                session_id = str(manifest.get("session_id", ""))
+                session_row = (
+                    self.app.store.session(session_id)
+                    if _IDENTIFIER.fullmatch(session_id)
+                    else None
+                )
+                created_at = str(
+                    (session_row or {}).get("created_at") or manifest.get("created_at") or ""
+                )
+                download_name = _download_filename(manifest, created_at=created_at)
+            self._file(
+                target,
+                evaluation=(kind == "export" and export_mode == "evaluation"),
+                download_name=download_name,
+            )
             return
         self._json(404, {"error": "Artifact not found."})
 
-    def _file(self, path: Path, evaluation: bool = False) -> None:
+    def _file(self, path: Path, evaluation: bool = False, download_name: str | None = None) -> None:
         data_size = path.stat().st_size
         start, end = 0, data_size - 1
         range_header = self.headers.get("Range")
@@ -1855,11 +1872,17 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Accept-Ranges", "bytes")
         if status == 206:
             self.send_header("Content-Range", f"bytes {start}-{end}/{data_size}")
-        if evaluation:
+        if download_name:
+            self.send_header(
+                "Content-Disposition",
+                f'attachment; filename="{download_name}"',
+            )
+        elif evaluation:
             self.send_header(
                 "Content-Disposition",
                 f'attachment; filename="evaluation-{path.parent.parent.name}.mp4"',
             )
+        if evaluation:
             self.send_header("X-ReelStudio-Export", "evaluation-only")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
@@ -1909,3 +1932,44 @@ class _Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
         except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
             return
+
+
+def _download_filename(manifest: dict[str, Any], *, created_at: str = "") -> str:
+    """Build a clean, ASCII-safe, unique MP4 filename for browser downloads."""
+    date_part = ""
+    raw_date = created_at or str(manifest.get("created_at") or "")
+    if raw_date:
+        try:
+            dt = datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
+            date_part = (dt.astimezone() if dt.tzinfo else dt).strftime("%Y-%m-%d")
+        except ValueError:
+            match = re.match(r"(\d{4}-\d{2}-\d{2})", raw_date)
+            if match:
+                date_part = match.group(1)
+    if not date_part:
+        date_part = datetime.now().strftime("%Y-%m-%d")
+
+    def _slug(value: object, max_len: int = 24) -> str:
+        ascii_only = re.sub(r"[^a-z0-9]+", "-", str(value or "").casefold()).strip("-")
+        return ascii_only[:max_len].strip("-")
+
+    parts = ["ReelStudio", date_part]
+    lang = _slug(manifest.get("language"), 16)
+    cat = _slug(manifest.get("category"), 20)
+    if lang:
+        parts.append(lang)
+    if cat:
+        parts.append(cat)
+
+    raw_words = re.findall(r"[A-Za-z0-9]+", str(manifest.get("text") or "").casefold())[:5]
+    snippet = "-".join(raw_words)[:32].strip("-")
+    if snippet:
+        parts.append(snippet)
+    elif not lang and not cat:
+        parts.append("reel")
+
+    rev_clean = re.sub(r"[^a-z0-9]", "", str(manifest.get("revision_id") or "").casefold())
+    if rev_clean:
+        parts.append(rev_clean[-4:])
+
+    return f"{'-'.join(parts)}.mp4"

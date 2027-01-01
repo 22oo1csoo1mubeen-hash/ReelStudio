@@ -516,6 +516,26 @@ def test_web_video_range_evaluation_download_and_production_block(tmp_path: Path
         ) as response:
             assert response.status == 200
             assert response.headers["X-ReelStudio-Export"] == "evaluation-only"
+            disposition = response.headers["Content-Disposition"]
+            assert disposition.startswith('attachment; filename="ReelStudio-')
+            assert disposition.endswith('.mp4"')
+            assert "evaluation-" not in disposition
+            assert candidate_id not in disposition
+        from reelstudio.webapp import _download_filename
+
+        assert (
+            _download_filename(
+                {
+                    "language": "Hindi",
+                    "category": "Heartbreak",
+                    "text": 'Tumne toh "bade aaram" se alvida keh diya 🥀',
+                    "revision_id": "abc:r-9a4c12ef",
+                },
+                created_at="2027-01-01T10:00:00+00:00",
+            )
+            == "ReelStudio-2027-01-01-hindi-heartbreak-tumne-toh-bade-aaram-se-12ef.mp4"
+        )
+        assert _download_filename({}, created_at="2027-01-01") == "ReelStudio-2027-01-01-reel.mp4"
         try:
             urllib.request.urlopen(f"{base}/api/export/production/{candidate_id}/{revision_id}")
         except urllib.error.HTTPError as exc:
